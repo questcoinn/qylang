@@ -164,6 +164,10 @@ public:
     // 새로 복사해야 한다 (깊은 복사). 열거형은 안의 값을 바꿀 수 없으므로 내용을 공유해도 된다.
     bool contains_array(Type t);
 
+    // 열거형 e의 변형 값과 그 안의 구조체·열거형을 따라가다 e가 다시 나오는가 (배열 안은 보지 않는다).
+    // 이런 열거형은 크기가 정해지지 않아 변형 값을 힙에 둔다 (D6)
+    bool enum_boxed(Type e);
+
     // trait을 target 타입에 구현한 impl 번호. 없으면 -1
     int find_impl(int trait, Type target) const;
 
@@ -173,6 +177,7 @@ public:
     void clear();
 
 private:
+    std::map<Type, bool> boxed_;
     std::vector<Type> array_elems_;
     std::vector<AdtInst> adts_;
     std::map<std::string, int> adt_ids_;

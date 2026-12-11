@@ -20,6 +20,13 @@ sudo apt install build-essential cmake libgc-dev
 
 Fedora는 `sudo dnf install gcc cmake gc-devel`, Arch는 `sudo pacman -S base-devel cmake gc`로 설치한다. GC를 다른 경로에 설치했다면 `cmake -S . -B build -DCMAKE_PREFIX_PATH=<설치 경로>`로 알려 준다.
 
+LLVM 백엔드(`--backend=llvm`)를 쓰려면 LLVM 개발 패키지도 설치한다. 없으면 C 백엔드만 빌드된다. CMake가 찾았는지는 설정할 때 출력하는 `LLVM ...: LLVM 백엔드를 넣습니다` 줄로 알 수 있다.
+
+```bash
+sudo apt install llvm-dev   # Debian/Ubuntu
+brew install llvm           # macOS
+```
+
 ## 빌드
 
 ```bash
@@ -37,6 +44,8 @@ cmake --build build
 | 옵션·환경 변수 | 설명 |
 |---|---|
 | `-o <파일>` | 출력 파일 |
+| `--backend=llvm` | C 대신 LLVM으로 코드를 만든다 ([internals/llvm.md](internals/llvm.md)). LLVM을 넣고 빌드했을 때만 쓸 수 있다 |
+| `--emit-llvm` | 실행 파일 대신 LLVM IR을 출력한다 (`--backend=llvm`과 함께) |
 | `-g` | 디버그 정보를 넣는다. 디버거에서 qylang 소스 줄을 본다. 최적화하지 않는다(`-O0`) |
 | `--emit-c` | 실행 파일 대신 생성한 C 코드를 출력한다 |
 | `--emit-ir` | 실행 파일 대신 중간 표현(IR)을 출력한다 |

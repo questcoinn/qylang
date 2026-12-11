@@ -1,6 +1,6 @@
 # 컴파일 과정
 
-`qylang build foo.qy`는 소스를 C 코드로 바꾼 뒤 시스템 C 컴파일러로 실행 파일을 만든다(D4). 이 문서는 각 단계가 무엇을 하고 어느 파일에 있는지 적는다.
+`qylang build foo.qy`는 소스를 C 코드로 바꾼 뒤 시스템 C 컴파일러로 실행 파일을 만든다(D4). `--backend=llvm`이면 C 코드 대신 LLVM으로 오브젝트 파일을 만든다([llvm.md](llvm.md)). 이 문서는 각 단계가 무엇을 하고 어느 파일에 있는지 적는다.
 
 ```
 소스(.qy) ─ lexer ─ parser ─ sema ─ lower ─ codegen_c ─ C 코드 ─ cc ─ 실행 파일
@@ -16,6 +16,7 @@
 | 의미 분석 | [src/sema.cpp](../../src/sema.cpp) | 이름 해석, 타입 검사와 추론, `match` 검사, 경고, 이름 제안 |
 | IR 변환 | [src/lower.cpp](../../src/lower.cpp) | AST를 고수준 IR로 바꾼다. 단형화와 값 복사를 여기서 한다 ([ir.md](ir.md)) |
 | C 코드 생성 | [src/codegen_c.cpp](../../src/codegen_c.cpp) | IR을 C 코드로 출력한다 |
+| LLVM 코드 생성 | [src/codegen_llvm.cpp](../../src/codegen_llvm.cpp) | `--backend=llvm`일 때 C 코드 생성 대신 IR을 LLVM IR로 바꾸고 오브젝트 파일을 만든다 ([llvm.md](llvm.md)) |
 | C 컴파일 | [src/driver.cpp](../../src/driver.cpp) | C 컴파일러를 불러 런타임, GC와 함께 링크한다 |
 
 ## 모듈 읽기
@@ -88,4 +89,5 @@
 - C 코드를 임시 파일에 쓰고 C 컴파일러를 `-std=c11 -O2`로 부른다. `-g`면 `-O0 -g`로 부른다. C 컴파일러는 환경 변수 `QY_CC`, 없으면 PATH의 `cc`다. `QY_CC`에는 실행 파일 하나만 쓰고 인자는 붙일 수 없다.
 - C 컴파일러가 실패하면 생성된 C 파일을 지우지 않고 경로를 알려 준다.
 - Boehm GC는 정적 라이브러리(`libgc.a`)가 있으면 그것으로 링크해, 만든 실행 파일이 GC 패키지 없이도 돌게 한다. Linux에서는 `-lpthread`를 함께 넘긴다. GC 위치는 빌드할 때 CMake가 찾는다.
-- `--emit-ir`은 IR을, `--emit-c`는 C 코드를 출력하고 실행 파일은 만들지 않는다.
+- `--emit-ir`은 IR을, `--emit-c`는 C 코드를, `--emit-llvm`은 LLVM IR을 출력하고 실행 파일은 만들지 않는다.
+- `--backend=llvm`이면 LLVM이 만든 오브젝트 파일을 C 컴파일러로 `qy_runtime.c`, `qy_runtime_llvm.c`와 함께 링크한다.

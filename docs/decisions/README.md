@@ -9,7 +9,7 @@
 | D1 | [목적: 학습 중심, 작은 범위로 끝까지](d01-learning-first-small-scope.md) | |
 | D2 | [구현 언어: C++20과 CMake](d02-compiler-in-cpp20.md) | |
 | D3 | [메모리 관리: 추적형 GC (Boehm GC로 시작)](d03-tracing-gc-with-boehm.md) | Boehm GC를 직접 만든 GC로 교체 |
-| D4 | [백엔드: C 코드로 변환, 나중에 LLVM](d04-c-backend-then-llvm.md) | LLVM 백엔드 (6단계) |
+| D4 | [백엔드: C 코드로 변환, 나중에 LLVM](d04-c-backend-then-llvm.md) | LLVM 백엔드가 C만큼 빨라지면 기본 백엔드 정하기 |
 | D5 | [중간 표현: 고수준 IR 하나](d05-single-high-level-ir.md) | SSA는 LLVM에 맡김 |
 | D6 | [열거형 표현: 자기 자신을 담지 않으면 값 안에 담기](d06-enum-inline-unless-recursive.md) | 재귀 열거형의 할당이 문제가 되면 다시 검토 |
 
@@ -55,3 +55,4 @@
 | 2026-12-11 | print를 std.io로 옮기기, Display 트레잇 | 사용자 제안. 입출력을 std 모듈로 모으는 방향과 맞춘다. `io.print`와 `Display` 제약을 질의응답으로 결정 |
 | 2026-12-11 | 반환할 때 복사하지 않고 넘기기 | 벤치마크에서 찾은 필요 없는 복사. 언어 규칙은 그대로 두고 컴파일러 최적화로 처리 |
 | 2026-12-11 | 자기 자신을 담지 않는 열거형은 변형 값을 값 안에 담기 (D6) | 벤치마크에서 열거형 할당이 가장 많았다. 언어 규칙은 그대로 두고 코드 생성기가 표현만 바꿈 |
+| 2026-12-11 | LLVM 백엔드는 런타임을 포인터로 받는 감싸는 함수(`qyl_*`)로 부름 | 구조체를 값으로 넘기는 C 호출 규약을 플랫폼마다 LLVM IR에서 맞추지 않기 위해. 호출이 한 번 더 생기는 비용이 있다 |

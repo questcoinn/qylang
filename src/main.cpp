@@ -16,13 +16,15 @@ namespace {
 void print_usage() {
     std::fprintf(stderr,
                  "사용법:\n"
-                 "  qylang build <파일.qy> [-o <출력 파일>] [-g] [--emit-c | --emit-ir]\n"
+                 "  qylang build <파일.qy> [-o <출력 파일>] [-g] [--backend=c|llvm] [--emit-c | --emit-ir | --emit-llvm]\n"
                  "  qylang --version\n"
                  "\n"
-                 "  -g         디버그 정보를 넣는다. 디버거에서 qylang 소스 줄을 본다 (최적화하지 않음)\n"
-                 "  --emit-c   실행 파일 대신 생성한 C 코드를 출력한다 (-o가 없으면 표준 출력)\n"
-                 "  --emit-ir  실행 파일 대신 중간 표현(IR)을 출력한다 (-o가 없으면 표준 출력)\n"
-                 "  QY_CC      사용할 C 컴파일러 (기본값: cc)\n");
+                 "  -g               디버그 정보를 넣는다. 디버거에서 qylang 소스 줄을 본다 (최적화하지 않음)\n"
+                 "  --backend=llvm   C 대신 LLVM으로 코드를 만든다 (LLVM을 넣고 빌드했을 때만)\n"
+                 "  --emit-c         실행 파일 대신 생성한 C 코드를 출력한다 (-o가 없으면 표준 출력)\n"
+                 "  --emit-ir        실행 파일 대신 중간 표현(IR)을 출력한다 (-o가 없으면 표준 출력)\n"
+                 "  --emit-llvm      실행 파일 대신 LLVM IR을 출력한다 (--backend=llvm과 함께)\n"
+                 "  QY_CC            사용할 C 컴파일러 (기본값: cc)\n");
 }
 
 }  // namespace
@@ -56,6 +58,12 @@ int main(int argc, char** argv) {
             }
             opts.output = args[++i];
             opts.output_given = true;
+        } else if (args[i] == "--backend=c") {
+            opts.llvm = false;
+        } else if (args[i] == "--backend=llvm") {
+            opts.llvm = true;
+        } else if (args[i] == "--emit-llvm") {
+            opts.emit_llvm = true;
         } else if (args[i] == "-g") {
             opts.debug = true;
         } else if (args[i] == "--emit-c") {
@@ -72,6 +80,18 @@ int main(int argc, char** argv) {
 
     if (opts.input.empty()) {
         print_usage();
+        return 2;
+    }
+    if (opts.llvm && !qy::have_llvm()) {
+        std::fprintf(stderr, "qylang: 이 qylang은 LLVM 없이 빌드되어 --backend=llvm을 쓸 수 없습니다\n");
+        return 2;
+    }
+    if (opts.emit_llvm && !opts.llvm) {
+        std::fprintf(stderr, "qylang: --emit-llvm은 --backend=llvm과 함께 씁니다\n");
+        return 2;
+    }
+    if (opts.llvm && (opts.debug || opts.emit_c)) {
+        std::fprintf(stderr, "qylang: --backend=llvm은 아직 -g와 --emit-c를 지원하지 않습니다\n");
         return 2;
     }
 

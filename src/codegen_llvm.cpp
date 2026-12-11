@@ -1,0 +1,771 @@
+// IR → LLVM IR → 오브젝트 파일. 값 표현과 런타임 호출 규칙 (docs/internals/llvm.md)
+
+#include "codegen_llvm.hpp"
+
+#include <functional>
+#include <map>
+#include <tuple>
+
+#include <llvm/IR/IRBuilder.h>
+#include <llvm/IR/LLVMContext.h>
+#include <llvm/IR/LegacyPassManager.h>
+#include <llvm/IR/Module.h>
+#include <llvm/IR/Verifier.h>
+#include <llvm/MC/TargetRegistry.h>
+#include <llvm/Passes/PassBuilder.h>
+#include <llvm/Support/FileSystem.h>
+#include <llvm/Support/TargetSelect.h>
+#include <llvm/Support/raw_ostream.h>
+#include <llvm/Target/TargetMachine.h>
+#include <llvm/Target/TargetOptions.h>
+#include <llvm/TargetParser/Host.h>
+#include <llvm/TargetParser/Triple.h>
+
+namespace qy {
+
+namespace {
+
+// 함수 이름에 쓸 수 있는 글자만 남긴다 (C 백엔드와 같은 이름을 쓰면 디버거·프로파일러에서 알아보기 쉽다)
+std::string ident(const std::string& s) {
+    std::string out;
+    for (char c : s) {
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
+            out.push_back(c);
+        } else if (!out.empty() && out.back() != '_') {
+            out.push_back('_');
+        }
+    }
+    while (!out.empty() && out.back() == '_') out.pop_back();
+    return out;
+}
+
+class LGen {
+public:
+    LGen(const ir::Program& prog, llvm::Module& m)
+        : prog_(prog), m_(m), ctx_(m.getContext()), b_(ctx_), tt_(type_table()), dl_(m.getDataLayout()) {
+        ptr_ = b_.getPtrTy();
+        i64_ = b_.getInt64Ty();
+        i32_ = b_.getInt32Ty();
+        i8_ = b_.getInt8Ty();
+        i1_ = b_.getInt1Ty();
+        str_ty_ = llvm::StructType::create(ctx_, {ptr_, i64_}, "qy_str");
+        arr_ty_ = llvm::StructType::create(ctx_, {ptr_, i64_, i64_}, "qy_arr");
+        loc_ty_ = llvm::StructType::create(ctx_, {ptr_, i32_, i32_}, "qy_loc");
+        caller_ = new llvm::GlobalVariable(m_, loc_ty_, false, llvm::GlobalValue::ExternalLinkage, nullptr,
+                                           "qy_caller");
+    }
+
+    void run() {
+        for (size_t i = 0; i < prog_.fns.size(); ++i) fns_.push_back(declare_fn(i));
+        for (size_t i = 0; i < prog_.fns.size(); ++i) define_fn(i);
+    }
+
+private:
+    // ---- 타입 ----
+
+    llvm::Type* ty(Type t) {
+        switch (t.kind) {
+            case Type::Kind::Int: return i64_;
+            case Type::Kind::Bool: return i1_;
+            case Type::Kind::Str: return str_ty_;
+            case Type::Kind::Array: return arr_ty_;
+            case Type::Kind::Struct: return struct_ty(t);
+            case Type::Kind::Enum: return enum_ty(t);
+            default: return i8_;  // () 와 값이 없는 타입은 자리만 차지한다
+        }
+    }
+
+    llvm::StructType* struct_ty(Type t) {
+        auto it = adts_.find(t);
+        if (it != adts_.end()) return it->second;
+        const StructDef& def = tt_.sdef(t);
+        auto* st = llvm::StructType::create(ctx_, "qys" + std::to_string(t.id) + "_" + ident(def.name));
+        adts_[t] = st;
+        std::vector<llvm::Type*> fields;
+        for (size_t i = 0; i < def.fields.size(); ++i) fields.push_back(ty(tt_.field_type(t, static_cast<int>(i))));
+        if (fields.empty()) fields.push_back(i8_);
+        st->setBody(fields);
+        return st;
+    }
+
+    // 변형 값들을 담는 구조체. 값이 없는 변형이면 nullptr
+    llvm::StructType* payload_ty(Type e, int v) {
+        std::vector<Type> payload = tt_.payload_types(e, v);
+        if (payload.empty()) return nullptr;
+        std::vector<llvm::Type*> fields;
+        for (Type p : payload) fields.push_back(ty(p));
+        return llvm::StructType::get(ctx_, fields);
+    }
+
+    // 힙에 두는 열거형은 {i32 tag, ptr}, 나머지는 {i32 tag, [n x i64] 변형 값 자리} (D6)
+    llvm::StructType* enum_ty(Type e) {
+        auto it = adts_.find(e);
+        if (it != adts_.end()) return it->second;
+        auto* st = llvm::StructType::create(ctx_, "qye" + std::to_string(e.id) + "_" + ident(tt_.edef(e).name));
+        adts_[e] = st;
+        if (tt_.enum_boxed(e)) {
+            st->setBody({i32_, ptr_});
+            return st;
+        }
+        uint64_t max_size = 0;
+        for (size_t v = 0; v < tt_.edef(e).variants.size(); ++v) {
+            if (llvm::StructType* p = payload_ty(e, static_cast<int>(v))) {
+                max_size = std::max<uint64_t>(max_size, dl_.getTypeAllocSize(p).getFixedValue());
+            }
+        }
+        if (max_size == 0) {
+            st->setBody({i32_});
+        } else {
+            st->setBody({i32_, llvm::ArrayType::get(i64_, (max_size + 7) / 8)});
+        }
+        return st;
+    }
+
+    llvm::Constant* size_of(Type t) {
+        return llvm::ConstantInt::get(i64_, dl_.getTypeAllocSize(ty(t)).getFixedValue());
+    }
+
+    // ---- 상수와 런타임 ----
+
+    llvm::FunctionCallee rt(const char* name, llvm::Type* ret, std::vector<llvm::Type*> params,
+                            bool noreturn = false) {
+        llvm::FunctionCallee f = m_.getOrInsertFunction(name, llvm::FunctionType::get(ret, params, false));
+        if (noreturn) {
+            if (auto* fn = llvm::dyn_cast<llvm::Function>(f.getCallee())) fn->setDoesNotReturn();
+        }
+        return f;
+    }
+
+    llvm::Constant* cstr(const std::string& s) {
+        auto it = cstrs_.find(s);
+        if (it != cstrs_.end()) return it->second;
+        llvm::GlobalVariable* gv = b_.CreateGlobalString(s, ".str", 0, &m_);
+        gv->setUnnamedAddr(llvm::GlobalValue::UnnamedAddr::Global);
+        cstrs_[s] = gv;
+        return gv;
+    }
+
+    llvm::Constant* str_const(const std::string& s) {
+        return llvm::ConstantStruct::get(str_ty_, {cstr(s), llvm::ConstantInt::get(i64_, s.size())});
+    }
+
+    // 패닉 위치. 런타임에는 주소로 넘긴다
+    llvm::Constant* loc(ir::SrcLoc l) {
+        auto key = std::make_tuple(l.file, l.line, l.col);
+        auto it = locs_.find(key);
+        if (it != locs_.end()) return it->second;
+        llvm::Constant* init = llvm::ConstantStruct::get(
+            loc_ty_, {cstr(prog_.files[l.file]), llvm::ConstantInt::get(i32_, l.line), llvm::ConstantInt::get(i32_, l.col)});
+        auto* gv = new llvm::GlobalVariable(m_, loc_ty_, true, llvm::GlobalValue::PrivateLinkage, init, ".loc");
+        locs_[key] = gv;
+        return gv;
+    }
+
+    // 지금 함수의 맨 앞 블록에 지역 변수 자리를 만든다
+    llvm::AllocaInst* slot(llvm::Type* t) {
+        llvm::Function* f = b_.GetInsertBlock()->getParent();
+        llvm::IRBuilder<> eb(&f->getEntryBlock(), f->getEntryBlock().begin());
+        return eb.CreateAlloca(t);
+    }
+
+    // 값을 지역 변수 자리에 넣고 주소를 돌려준다 (런타임 함수는 구조체를 주소로 받는다)
+    llvm::Value* spill(llvm::Value* v) {
+        llvm::AllocaInst* a = slot(v->getType());
+        b_.CreateStore(v, a);
+        return a;
+    }
+
+    // 값을 want 타입에 맞춘다. () 자리에 넘긴 0이나 i1/i64 차이를 메운다
+    llvm::Value* coerce(llvm::Value* v, llvm::Type* want) {
+        if (!v) return llvm::Constant::getNullValue(want);
+        if (v->getType() == want) return v;
+        if (v->getType()->isIntegerTy() && want->isIntegerTy()) return b_.CreateIntCast(v, want, false);
+        return v;
+    }
+
+    llvm::Value* truthy(llvm::Value* i64v) { return b_.CreateICmpNE(i64v, llvm::ConstantInt::get(i64_, 0)); }
+
+    // 실행이 끊긴 뒤(break, return, panic)의 문장을 담을 블록
+    void start_dead_block() {
+        llvm::Function* f = b_.GetInsertBlock()->getParent();
+        b_.SetInsertPoint(llvm::BasicBlock::Create(ctx_, "dead", f));
+    }
+
+    // ---- 함수 ----
+
+    llvm::Function* declare_fn(size_t index) {
+        const ir::Function& fn = prog_.fns[index];
+        std::vector<llvm::Type*> params;
+        for (int i = 0; i < fn.num_params; ++i) {
+            const ir::LocalInfo& p = fn.locals[i];
+            params.push_back(p.is_ref ? ptr_ : ty(p.type));
+        }
+        llvm::Type* ret = fn.ret == Type::Unit ? b_.getVoidTy() : ty(fn.ret);
+        bool is_main = static_cast<int>(index) == prog_.main_fn;
+        std::string name = is_main ? "qy_main" : "qyf" + std::to_string(index) + "_" + ident(fn.name);
+        return llvm::Function::Create(llvm::FunctionType::get(ret, params, false),
+                                      is_main ? llvm::GlobalValue::ExternalLinkage : llvm::GlobalValue::InternalLinkage,
+                                      name, m_);
+    }
+
+    void define_fn(size_t index) {
+        const ir::Function& fn = prog_.fns[index];
+        fn_ = &fn;
+        llvm::Function* f = fns_[index];
+        b_.SetInsertPoint(llvm::BasicBlock::Create(ctx_, "entry", f));
+        locals_.assign(fn.locals.size(), nullptr);
+        for (size_t i = 0; i < fn.locals.size(); ++i) {
+            const ir::LocalInfo& info = fn.locals[i];
+            if (info.is_param && info.is_ref) {
+                locals_[i] = f->getArg(static_cast<unsigned>(i));
+                continue;
+            }
+            llvm::Type* t = ty(info.type);
+            llvm::AllocaInst* a = b_.CreateAlloca(t);
+            locals_[i] = a;
+            b_.CreateStore(info.is_param ? static_cast<llvm::Value*>(f->getArg(static_cast<unsigned>(i)))
+                                         : llvm::Constant::getNullValue(t),
+                           a);
+        }
+        emit_block(fn.body);
+        if (!b_.GetInsertBlock()->getTerminator()) {
+            if (fn.ret == Type::Unit) {
+                b_.CreateRetVoid();
+            } else {
+                b_.CreateRet(llvm::Constant::getNullValue(ty(fn.ret)));
+            }
+        }
+    }
+
+    // ---- 값과 저장 위치 ----
+
+    llvm::Value* val(const ir::Value& v) {
+        if (auto* c = std::get_if<ir::ConstInt>(&v)) return llvm::ConstantInt::get(i64_, c->value, true);
+        if (auto* c = std::get_if<ir::ConstBool>(&v)) return llvm::ConstantInt::get(i1_, c->value);
+        if (auto* c = std::get_if<ir::ConstStr>(&v)) return str_const(c->bytes);
+        ir::LocalId id = std::get<ir::Local>(v).id;
+        return b_.CreateLoad(ty(fn_->locals[id].type), locals_[id]);
+    }
+
+    // 변형 v의 값 구조체 주소. addr는 열거형 값의 주소다
+    llvm::Value* payload_addr(Type e, llvm::Value* addr) {
+        llvm::Value* p = b_.CreateStructGEP(enum_ty(e), addr, 1);
+        return tt_.enum_boxed(e) ? b_.CreateLoad(ptr_, p) : p;
+    }
+
+    std::pair<llvm::Value*, Type> place(const ir::Place& p) {
+        llvm::Value* a = locals_[p.base];
+        Type t = fn_->locals[p.base].type;
+        for (const ir::Proj& proj : p.projs) {
+            if (auto* f = std::get_if<ir::ProjField>(&proj)) {
+                a = b_.CreateStructGEP(ty(t), a, static_cast<unsigned>(f->index));
+                t = tt_.field_type(t, f->index);
+            } else if (auto* v = std::get_if<ir::ProjVariant>(&proj)) {
+                a = b_.CreateStructGEP(payload_ty(t, v->variant), payload_addr(t, a), static_cast<unsigned>(v->index));
+                t = tt_.payload_types(t, v->variant)[v->index];
+            } else {
+                const auto& ix = std::get<ir::ProjIndex>(proj);
+                Type elem = tt_.elem(t);
+                a = b_.CreateCall(rt("qyl_arr_at", ptr_, {ptr_, i64_, i64_, ptr_}),
+                                  {a, val(ix.index), size_of(elem), loc(ix.loc)});
+                t = elem;
+            }
+        }
+        return {a, t};
+    }
+
+    // 배열 원소마다 body(원소 주소)를 부른다. start번째 원소부터 돈다
+    void for_each_elem(llvm::Value* arr_addr, Type elem, const std::function<void(llvm::Value*)>& body,
+                       int64_t start = 0) {
+        llvm::Function* f = b_.GetInsertBlock()->getParent();
+        llvm::Value* data = b_.CreateLoad(ptr_, b_.CreateStructGEP(arr_ty_, arr_addr, 0));
+        llvm::Value* len = b_.CreateLoad(i64_, b_.CreateStructGEP(arr_ty_, arr_addr, 1));
+        llvm::BasicBlock* pre = b_.GetInsertBlock();
+        auto* head = llvm::BasicBlock::Create(ctx_, "each", f);
+        auto* step = llvm::BasicBlock::Create(ctx_, "each.body", f);
+        auto* done = llvm::BasicBlock::Create(ctx_, "each.done", f);
+        b_.CreateBr(head);
+        b_.SetInsertPoint(head);
+        llvm::PHINode* i = b_.CreatePHI(i64_, 2);
+        i->addIncoming(llvm::ConstantInt::get(i64_, start), pre);
+        b_.CreateCondBr(b_.CreateICmpSLT(i, len), step, done);
+        b_.SetInsertPoint(step);
+        body(b_.CreateGEP(ty(elem), data, i));
+        i->addIncoming(b_.CreateAdd(i, llvm::ConstantInt::get(i64_, 1)), b_.GetInsertBlock());
+        b_.CreateBr(head);
+        b_.SetInsertPoint(done);
+    }
+
+    // ---- 깊은 복사와 구조 비교 ----
+
+    llvm::Value* copy(Type t, llvm::Value* v) { return b_.CreateCall(copy_fn(t), {v}); }
+
+    llvm::Function* copy_fn(Type t) {
+        auto it = copy_fns_.find(t);
+        if (it != copy_fns_.end()) return it->second;
+        llvm::Type* lt = ty(t);
+        auto* f = llvm::Function::Create(llvm::FunctionType::get(lt, {lt}, false), llvm::GlobalValue::InternalLinkage,
+                                         "qy_copy", m_);
+        copy_fns_[t] = f;
+        llvm::IRBuilderBase::InsertPointGuard guard(b_);
+        b_.SetInsertPoint(llvm::BasicBlock::Create(ctx_, "entry", f));
+        llvm::Value* v = f->getArg(0);
+        if (t.is_array()) {
+            Type elem = tt_.elem(t);
+            llvm::Value* out = slot(arr_ty_);
+            b_.CreateCall(rt("qyl_arr_copy", b_.getVoidTy(), {ptr_, ptr_, i64_}), {out, spill(v), size_of(elem)});
+            if (tt_.contains_array(elem)) {
+                for_each_elem(out, elem, [&](llvm::Value* e) {
+                    b_.CreateStore(copy(elem, b_.CreateLoad(ty(elem), e)), e);
+                });
+            }
+            b_.CreateRet(b_.CreateLoad(arr_ty_, out));
+        } else {
+            const StructDef& def = tt_.sdef(t);
+            for (size_t i = 0; i < def.fields.size(); ++i) {
+                Type ft = tt_.field_type(t, static_cast<int>(i));
+                if (!tt_.contains_array(ft)) continue;
+                unsigned k = static_cast<unsigned>(i);
+                v = b_.CreateInsertValue(v, copy(ft, b_.CreateExtractValue(v, k)), k);
+            }
+            b_.CreateRet(v);
+        }
+        return f;
+    }
+
+    llvm::Value* eq(Type t, llvm::Value* a, llvm::Value* b) {
+        if (t == Type::Int || t == Type::Bool) return b_.CreateICmpEQ(a, b);
+        if (t == Type::Unit) return b_.getTrue();
+        if (t == Type::Str) {
+            return truthy(b_.CreateCall(rt("qyl_str_eq", i64_, {ptr_, ptr_}), {spill(a), spill(b)}));
+        }
+        return b_.CreateCall(eq_fn(t), {a, b});
+    }
+
+    llvm::Function* eq_fn(Type t) {
+        auto it = eq_fns_.find(t);
+        if (it != eq_fns_.end()) return it->second;
+        llvm::Type* lt = ty(t);
+        auto* f = llvm::Function::Create(llvm::FunctionType::get(i1_, {lt, lt}, false),
+                                         llvm::GlobalValue::InternalLinkage, "qy_eq", m_);
+        eq_fns_[t] = f;
+        llvm::IRBuilderBase::InsertPointGuard guard(b_);
+        b_.SetInsertPoint(llvm::BasicBlock::Create(ctx_, "entry", f));
+        llvm::Value* a = f->getArg(0);
+        llvm::Value* b = f->getArg(1);
+        auto ret_false_unless = [&](llvm::Value* ok) {
+            auto* no = llvm::BasicBlock::Create(ctx_, "ne", f);
+            auto* next = llvm::BasicBlock::Create(ctx_, "next", f);
+            b_.CreateCondBr(ok, next, no);
+            b_.SetInsertPoint(no);
+            b_.CreateRet(b_.getFalse());
+            b_.SetInsertPoint(next);
+        };
+        if (t.is_array()) {
+            Type elem = tt_.elem(t);
+            ret_false_unless(b_.CreateICmpEQ(b_.CreateExtractValue(a, 1), b_.CreateExtractValue(b, 1)));
+            llvm::Value* bdata = b_.CreateExtractValue(b, 0);
+            llvm::Value* adata = b_.CreateExtractValue(a, 0);
+            for_each_elem(spill(a), elem, [&](llvm::Value* pa) {
+                llvm::Value* i = b_.CreatePtrDiff(ty(elem), pa, adata);
+                llvm::Value* pb = b_.CreateGEP(ty(elem), bdata, i);
+                ret_false_unless(eq(elem, b_.CreateLoad(ty(elem), pa), b_.CreateLoad(ty(elem), pb)));
+            });
+            b_.CreateRet(b_.getTrue());
+        } else if (t.is_struct()) {
+            llvm::Value* r = b_.getTrue();
+            for (size_t i = 0; i < tt_.sdef(t).fields.size(); ++i) {
+                unsigned k = static_cast<unsigned>(i);
+                r = b_.CreateAnd(r, eq(tt_.field_type(t, static_cast<int>(i)), b_.CreateExtractValue(a, k),
+                                       b_.CreateExtractValue(b, k)));
+            }
+            b_.CreateRet(r);
+        } else {
+            ret_false_unless(b_.CreateICmpEQ(b_.CreateExtractValue(a, 0), b_.CreateExtractValue(b, 0)));
+            llvm::Value* pa = spill(a);
+            llvm::Value* pb = spill(b);
+            auto* other = llvm::BasicBlock::Create(ctx_, "same", f);
+            llvm::SwitchInst* sw = b_.CreateSwitch(b_.CreateExtractValue(a, 0), other);
+            for (size_t v = 0; v < tt_.edef(t).variants.size(); ++v) {
+                llvm::StructType* pt = payload_ty(t, static_cast<int>(v));
+                if (!pt) continue;
+                auto* bb = llvm::BasicBlock::Create(ctx_, "variant", f);
+                sw->addCase(b_.getInt32(static_cast<uint32_t>(v)), bb);
+                b_.SetInsertPoint(bb);
+                llvm::Value* xa = payload_addr(t, pa);
+                llvm::Value* xb = payload_addr(t, pb);
+                llvm::Value* r = b_.getTrue();
+                std::vector<Type> payload = tt_.payload_types(t, static_cast<int>(v));
+                for (size_t i = 0; i < payload.size(); ++i) {
+                    llvm::Type* et = ty(payload[i]);
+                    unsigned k = static_cast<unsigned>(i);
+                    r = b_.CreateAnd(r, eq(payload[i], b_.CreateLoad(et, b_.CreateStructGEP(pt, xa, k)),
+                                           b_.CreateLoad(et, b_.CreateStructGEP(pt, xb, k))));
+                }
+                b_.CreateRet(r);
+            }
+            b_.SetInsertPoint(other);
+            b_.CreateRet(b_.getTrue());
+        }
+        return f;
+    }
+
+    // ---- 계산 ----
+
+    llvm::Value* rvalue(const ir::Rvalue& rv) {
+        if (auto* u = std::get_if<ir::Use>(&rv)) return val(u->value);
+        if (auto* r = std::get_if<ir::Read>(&rv)) {
+            auto [a, t] = place(r->place);
+            return b_.CreateLoad(ty(t), a);
+        }
+        if (auto* c = std::get_if<ir::Copy>(&rv)) return copy(c->type, coerce(val(c->value), ty(c->type)));
+        if (auto* u = std::get_if<ir::Unary>(&rv)) {
+            llvm::Value* x = val(u->operand);
+            return u->op == ir::UnOp::Neg ? b_.CreateSub(llvm::ConstantInt::get(i64_, 0), x) : b_.CreateNot(x);
+        }
+        if (auto* bin = std::get_if<ir::Binary>(&rv)) return binary(*bin);
+        if (auto* c = std::get_if<ir::Call>(&rv)) return call(*c);
+        if (auto* in = std::get_if<ir::Intrinsic>(&rv)) return intrinsic(*in);
+        if (auto* lit = std::get_if<ir::StructLit>(&rv)) {
+            llvm::Type* st = ty(lit->type);
+            llvm::Value* v = llvm::Constant::getNullValue(st);
+            for (size_t i = 0; i < lit->fields.size(); ++i) {
+                unsigned k = static_cast<unsigned>(i);
+                v = b_.CreateInsertValue(v, coerce(val(lit->fields[i]), st->getStructElementType(k)), k);
+            }
+            return v;
+        }
+        if (auto* lit = std::get_if<ir::ArrayLit>(&rv)) {
+            if (lit->elems.empty()) return llvm::Constant::getNullValue(arr_ty_);
+            Type elem = tt_.elem(lit->type);
+            llvm::Type* et = ty(elem);
+            auto* at = llvm::ArrayType::get(et, lit->elems.size());
+            llvm::Value* tmp = slot(at);
+            for (size_t i = 0; i < lit->elems.size(); ++i) {
+                b_.CreateStore(coerce(val(lit->elems[i]), et), b_.CreateConstGEP2_64(at, tmp, 0, i));
+            }
+            llvm::Value* out = slot(arr_ty_);
+            b_.CreateCall(rt("qyl_arr_from", b_.getVoidTy(), {ptr_, i64_, i64_, ptr_}),
+                          {out, llvm::ConstantInt::get(i64_, lit->elems.size()), size_of(elem), tmp});
+            return b_.CreateLoad(arr_ty_, out);
+        }
+        if (auto* lit = std::get_if<ir::EnumLit>(&rv)) return enum_lit(*lit);
+        if (auto* tag = std::get_if<ir::Tag>(&rv)) {
+            auto [a, t] = place(tag->place);
+            return b_.CreateSExt(b_.CreateLoad(i32_, b_.CreateStructGEP(ty(t), a, 0)), i64_);
+        }
+        const auto& fill = std::get<ir::ArrayFill>(rv);
+        Type elem = tt_.elem(fill.type);
+        llvm::Value* out = slot(arr_ty_);
+        b_.CreateCall(rt("qyl_arr_fill", b_.getVoidTy(), {ptr_, i64_, i64_, ptr_, ptr_}),
+                      {out, val(fill.count), size_of(elem), spill(coerce(val(fill.elem), ty(elem))), loc(fill.loc)});
+        // [값; n]: 원소가 배열을 담고 있으면 원소마다 따로 복사해야 서로 공유하지 않는다
+        if (tt_.contains_array(elem)) {
+            for_each_elem(out, elem, [&](llvm::Value* e) {
+                b_.CreateStore(copy(elem, b_.CreateLoad(ty(elem), e)), e);
+            }, 1);
+        }
+        return b_.CreateLoad(arr_ty_, out);
+    }
+
+    llvm::Value* enum_lit(const ir::EnumLit& lit) {
+        llvm::StructType* et = enum_ty(lit.type);
+        llvm::Constant* tag = llvm::ConstantInt::get(i32_, lit.variant);
+        llvm::StructType* pt = payload_ty(lit.type, lit.variant);
+        auto store_payload = [&](llvm::Value* p) {
+            for (size_t i = 0; i < lit.args.size(); ++i) {
+                unsigned k = static_cast<unsigned>(i);
+                b_.CreateStore(coerce(val(lit.args[i]), pt->getElementType(k)), b_.CreateStructGEP(pt, p, k));
+            }
+        };
+        if (tt_.enum_boxed(lit.type)) {
+            llvm::Value* v = b_.CreateInsertValue(llvm::Constant::getNullValue(et), tag, 0);
+            if (!pt) return v;
+            llvm::Value* p = b_.CreateCall(rt("qy_alloc", ptr_, {i64_}),
+                                           {llvm::ConstantInt::get(i64_, dl_.getTypeAllocSize(pt).getFixedValue())});
+            store_payload(p);
+            return b_.CreateInsertValue(v, p, 1);
+        }
+        llvm::Value* a = slot(et);
+        b_.CreateStore(llvm::Constant::getNullValue(et), a);
+        b_.CreateStore(tag, b_.CreateStructGEP(et, a, 0));
+        if (pt) store_payload(b_.CreateStructGEP(et, a, 1));
+        return b_.CreateLoad(et, a);
+    }
+
+    llvm::Value* call(const ir::Call& c) {
+        llvm::Function* f = fns_[c.fn];
+        std::vector<llvm::Value*> args;
+        if (c.self_ref) args.push_back(place(*c.self_ref).first);
+        for (const ir::Value& v : c.args) {
+            args.push_back(coerce(val(v), f->getFunctionType()->getParamType(static_cast<unsigned>(args.size()))));
+        }
+        llvm::CallInst* r = b_.CreateCall(f, args);
+        return f->getReturnType()->isVoidTy() ? nullptr : r;
+    }
+
+    llvm::Value* binary(const ir::Binary& bin) {
+        llvm::Value* l = coerce(val(bin.lhs), ty(bin.operand_type));
+        llvm::Value* r = coerce(val(bin.rhs), ty(bin.operand_type));
+        if (bin.op == ir::BinOp::Eq) return eq(bin.operand_type, l, r);
+        if (bin.op == ir::BinOp::Ne) return b_.CreateNot(eq(bin.operand_type, l, r));
+        if (bin.operand_type == Type::Str) {
+            if (bin.op == ir::BinOp::Add) {
+                llvm::Value* out = slot(str_ty_);
+                b_.CreateCall(rt("qyl_str_concat", b_.getVoidTy(), {ptr_, ptr_, ptr_}), {out, spill(l), spill(r)});
+                return b_.CreateLoad(str_ty_, out);
+            }
+            l = b_.CreateCall(rt("qyl_str_cmp", i64_, {ptr_, ptr_}), {spill(l), spill(r)});
+            r = llvm::ConstantInt::get(i64_, 0);
+        }
+        switch (bin.op) {
+            // 정수 오버플로는 2의 보수로 감싼다. nsw를 붙이지 않으므로 LLVM에서도 정의된 동작이다
+            case ir::BinOp::Add: return b_.CreateAdd(l, r);
+            case ir::BinOp::Sub: return b_.CreateSub(l, r);
+            case ir::BinOp::Mul: return b_.CreateMul(l, r);
+            case ir::BinOp::Div: return div_mod(true, l, r, bin.loc);
+            case ir::BinOp::Mod: return div_mod(false, l, r, bin.loc);
+            case ir::BinOp::Lt: return b_.CreateICmpSLT(l, r);
+            case ir::BinOp::Le: return b_.CreateICmpSLE(l, r);
+            case ir::BinOp::Gt: return b_.CreateICmpSGT(l, r);
+            case ir::BinOp::Ge: return b_.CreateICmpSGE(l, r);
+            default: return l;
+        }
+    }
+
+    // 0으로 나누면 패닉한다. INT64_MIN / -1은 오버플로이므로 -1로 나눌 때는 sdiv 대신 부호만 바꾼다
+    llvm::Value* div_mod(bool is_div, llvm::Value* l, llvm::Value* r, ir::SrcLoc at) {
+        llvm::Function* f = b_.GetInsertBlock()->getParent();
+        auto* zero = llvm::BasicBlock::Create(ctx_, "div.zero", f);
+        auto* ok = llvm::BasicBlock::Create(ctx_, "div.ok", f);
+        b_.CreateCondBr(b_.CreateICmpEQ(r, llvm::ConstantInt::get(i64_, 0)), zero, ok);
+        b_.SetInsertPoint(zero);
+        b_.CreateCall(rt("qyl_panic", b_.getVoidTy(), {ptr_, ptr_}, true),
+                      {loc(at), cstr(is_div ? "0으로 나누었습니다" : "0으로 나머지 연산을 했습니다")});
+        b_.CreateUnreachable();
+        b_.SetInsertPoint(ok);
+        llvm::Value* minus_one = b_.CreateICmpEQ(r, llvm::ConstantInt::get(i64_, -1, true));
+        llvm::Value* safe = b_.CreateSelect(minus_one, llvm::ConstantInt::get(i64_, 1), r);
+        if (is_div) return b_.CreateSelect(minus_one, b_.CreateSub(llvm::ConstantInt::get(i64_, 0), l), b_.CreateSDiv(l, safe));
+        return b_.CreateSelect(minus_one, llvm::ConstantInt::get(i64_, 0), b_.CreateSRem(l, safe));
+    }
+
+    llvm::Value* intrinsic(const ir::Intrinsic& in) {
+        auto arg = [&](size_t i) { return val(in.args[i]); };
+        auto sarg = [&](size_t i) { return spill(coerce(arg(i), str_ty_)); };
+        llvm::Type* void_ = b_.getVoidTy();
+        // 결과를 out 자리로 받는 런타임 함수를 부르고 결과를 읽는다
+        auto out_call = [&](const char* name, llvm::Type* out_ty, std::vector<llvm::Type*> params,
+                            std::vector<llvm::Value*> args) {
+            llvm::Value* out = slot(out_ty);
+            params.insert(params.begin(), ptr_);
+            args.insert(args.begin(), out);
+            b_.CreateCall(rt(name, void_, params), args);
+            return b_.CreateLoad(out_ty, out);
+        };
+        switch (in.op) {
+            case Builtin::ArrLen: return b_.CreateExtractValue(arg(0), 1);
+            case Builtin::StrLen: return b_.CreateExtractValue(arg(0), 1);
+            case Builtin::ArrPush: {
+                llvm::Value* target = place(*in.target).first;
+                llvm::Value* p = b_.CreateCall(rt("qy_arr_push", ptr_, {ptr_, i64_}), {target, size_of(in.elem)});
+                b_.CreateStore(coerce(arg(0), ty(in.elem)), p);
+                return nullptr;
+            }
+            case Builtin::ArrPop: {
+                llvm::Value* target = place(*in.target).first;
+                llvm::Value* p = b_.CreateCall(rt("qyl_arr_pop", ptr_, {ptr_, i64_, ptr_}),
+                                               {target, size_of(in.elem), loc(in.loc)});
+                return b_.CreateLoad(ty(in.elem), p);
+            }
+            case Builtin::StrByteAt:
+                return b_.CreateCall(rt("qyl_str_byte_at", i64_, {ptr_, i64_, ptr_}), {sarg(0), arg(1), loc(in.loc)});
+            case Builtin::StrSlice:
+                return out_call("qyl_str_slice", str_ty_, {ptr_, i64_, i64_, ptr_}, {sarg(0), arg(1), arg(2), loc(in.loc)});
+            case Builtin::StrSplit:
+                return out_call("qyl_str_split", arr_ty_, {ptr_, ptr_, ptr_}, {sarg(0), sarg(1), loc(in.loc)});
+            case Builtin::StrSplitWs: return out_call("qyl_str_split_ws", arr_ty_, {ptr_}, {sarg(0)});
+            case Builtin::StrLines: return out_call("qyl_str_lines", arr_ty_, {ptr_}, {sarg(0)});
+            case Builtin::StrTrim: return out_call("qyl_str_trim", str_ty_, {ptr_}, {sarg(0)});
+            case Builtin::StrContains:
+                return truthy(b_.CreateCall(rt("qyl_str_contains", i64_, {ptr_, ptr_}), {sarg(0), sarg(1)}));
+            case Builtin::StrStartsWith:
+                return truthy(b_.CreateCall(rt("qyl_str_starts_with", i64_, {ptr_, ptr_}), {sarg(0), sarg(1)}));
+            case Builtin::StrParseOk:
+                return truthy(b_.CreateCall(rt("qyl_str_parse_ok", i64_, {ptr_}), {sarg(0)}));
+            case Builtin::StrParseValue: return b_.CreateCall(rt("qyl_str_parse_value", i64_, {ptr_}), {sarg(0)});
+            case Builtin::IntToStr: return out_call("qyl_int_to_str", str_ty_, {i64_}, {coerce(arg(0), i64_)});
+            case Builtin::BoolToStr: return out_call("qyl_bool_to_str", str_ty_, {i64_}, {coerce(arg(0), i64_)});
+            case Builtin::HashInt: return b_.CreateCall(rt("qy_hash_int", i64_, {i64_}), {coerce(arg(0), i64_)});
+            case Builtin::HashBool: return b_.CreateCall(rt("qy_hash_int", i64_, {i64_}), {coerce(arg(0), i64_)});
+            case Builtin::HashStr: return b_.CreateCall(rt("qyl_hash_str", i64_, {ptr_}), {sarg(0)});
+            case Builtin::Args: return out_call("qyl_args", arr_ty_, {}, {});
+            case Builtin::ReadFile: return out_call("qyl_read_file", str_ty_, {ptr_}, {sarg(0)});
+            case Builtin::WriteFile:
+                b_.CreateCall(rt("qyl_write_file", void_, {ptr_, ptr_}), {sarg(0), sarg(1)});
+                return nullptr;
+            case Builtin::ReadStdin: return out_call("qyl_read_stdin", str_ty_, {}, {});
+            case Builtin::ReadLine: return out_call("qyl_read_line", str_ty_, {}, {});
+            case Builtin::StdinEof: return truthy(b_.CreateCall(rt("qyl_stdin_eof", i64_, {}), {}));
+            case Builtin::IoError: return out_call("qyl_io_error", str_ty_, {}, {});
+            case Builtin::None:
+            case Builtin::Print:
+            case Builtin::Panic:
+            case Builtin::StrToInt:
+                break;  // lowering이 따로 처리한다
+        }
+        return nullptr;
+    }
+
+    // ---- 문장 ----
+
+    void emit_block(const ir::Block& block) {
+        for (const ir::Stmt& s : block) emit_stmt(s);
+    }
+
+    void emit_stmt(const ir::Stmt& stmt) {
+        const auto& k = stmt.kind;
+        if (auto* s = std::get_if<ir::Assign>(&k)) {
+            llvm::Value* v = rvalue(s->rvalue);
+            auto [a, t] = place(s->dst);
+            b_.CreateStore(coerce(v, ty(t)), a);
+        } else if (auto* s = std::get_if<ir::Eval>(&k)) {
+            rvalue(s->rvalue);
+        } else if (auto* s = std::get_if<ir::Print>(&k)) {
+            b_.CreateCall(rt("qyl_print_str", b_.getVoidTy(), {ptr_}), {spill(coerce(val(s->value), str_ty_))});
+        } else if (auto* s = std::get_if<ir::If>(&k)) {
+            emit_if(*s);
+        } else if (auto* s = std::get_if<ir::Loop>(&k)) {
+            llvm::Function* f = b_.GetInsertBlock()->getParent();
+            auto* head = llvm::BasicBlock::Create(ctx_, "loop", f);
+            auto* exit = llvm::BasicBlock::Create(ctx_, "loop.exit", f);
+            b_.CreateBr(head);
+            b_.SetInsertPoint(head);
+            loops_.push_back({head, exit});
+            emit_block(s->body);
+            loops_.pop_back();
+            if (!b_.GetInsertBlock()->getTerminator()) b_.CreateBr(head);
+            b_.SetInsertPoint(exit);
+        } else if (std::holds_alternative<ir::Break>(k)) {
+            b_.CreateBr(loops_.back().second);
+            start_dead_block();
+        } else if (std::holds_alternative<ir::Continue>(k)) {
+            b_.CreateBr(loops_.back().first);
+            start_dead_block();
+        } else if (auto* s = std::get_if<ir::Return>(&k)) {
+            if (fn_->ret == Type::Unit || !s->value) {
+                b_.CreateRetVoid();
+            } else {
+                b_.CreateRet(coerce(val(*s->value), ty(fn_->ret)));
+            }
+            start_dead_block();
+        } else if (auto* s = std::get_if<ir::Panic>(&k)) {
+            llvm::Value* at = s->at_caller ? static_cast<llvm::Value*>(caller_) : loc(s->loc);
+            b_.CreateCall(rt("qyl_panic_str", b_.getVoidTy(), {ptr_, ptr_}, true),
+                          {at, spill(coerce(val(s->message), str_ty_))});
+            b_.CreateUnreachable();
+            start_dead_block();
+        } else if (auto* s = std::get_if<ir::SetCaller>(&k)) {
+            b_.CreateStore(b_.CreateLoad(loc_ty_, loc(s->loc)), caller_);
+        } else {
+            b_.CreateUnreachable();
+            start_dead_block();
+        }
+    }
+
+    void emit_if(const ir::If& s) {
+        llvm::Function* f = b_.GetInsertBlock()->getParent();
+        auto* then_bb = llvm::BasicBlock::Create(ctx_, "then", f);
+        auto* else_bb = llvm::BasicBlock::Create(ctx_, "else", f);
+        auto* merge = llvm::BasicBlock::Create(ctx_, "endif", f);
+        b_.CreateCondBr(coerce(val(s.cond), i1_), then_bb, else_bb);
+        b_.SetInsertPoint(then_bb);
+        emit_block(s.then_block);
+        if (!b_.GetInsertBlock()->getTerminator()) b_.CreateBr(merge);
+        b_.SetInsertPoint(else_bb);
+        emit_block(s.else_block);
+        if (!b_.GetInsertBlock()->getTerminator()) b_.CreateBr(merge);
+        b_.SetInsertPoint(merge);
+    }
+
+    const ir::Program& prog_;
+    llvm::Module& m_;
+    llvm::LLVMContext& ctx_;
+    llvm::IRBuilder<> b_;
+    TypeTable& tt_;
+    const llvm::DataLayout& dl_;
+
+    llvm::Type *ptr_, *i64_, *i32_, *i8_, *i1_;
+    llvm::StructType *str_ty_, *arr_ty_, *loc_ty_;
+    llvm::GlobalVariable* caller_;
+
+    std::vector<llvm::Function*> fns_;
+    std::map<Type, llvm::StructType*> adts_;
+    std::map<Type, llvm::Function*> copy_fns_, eq_fns_;
+    std::map<std::string, llvm::Constant*> cstrs_;
+    std::map<std::tuple<uint32_t, uint32_t, uint32_t>, llvm::Constant*> locs_;
+
+    const ir::Function* fn_ = nullptr;
+    std::vector<llvm::Value*> locals_;                                  // 지역 변수의 주소
+    std::vector<std::pair<llvm::BasicBlock*, llvm::BasicBlock*>> loops_;  // continue, break 대상
+};
+
+void optimize(llvm::Module& m, llvm::TargetMachine* tm) {
+    llvm::LoopAnalysisManager lam;
+    llvm::FunctionAnalysisManager fam;
+    llvm::CGSCCAnalysisManager cgam;
+    llvm::ModuleAnalysisManager mam;
+    llvm::PassBuilder pb(tm);
+    pb.registerModuleAnalyses(mam);
+    pb.registerCGSCCAnalyses(cgam);
+    pb.registerFunctionAnalyses(fam);
+    pb.registerLoopAnalyses(lam);
+    pb.crossRegisterProxies(lam, fam, cgam, mam);
+    llvm::ModulePassManager mpm = pb.buildPerModuleDefaultPipeline(llvm::OptimizationLevel::O2);
+    mpm.run(m, mam);
+}
+
+}  // namespace
+
+std::string generate_llvm(const ir::Program& program, const LlvmOptions& opts) {
+    static const bool initialized = [] {
+        llvm::InitializeNativeTarget();
+        llvm::InitializeNativeTargetAsmPrinter();
+        return true;
+    }();
+    (void)initialized;
+
+    llvm::Triple triple(llvm::sys::getDefaultTargetTriple());
+    std::string error;
+    const llvm::Target* target = llvm::TargetRegistry::lookupTarget(triple, error);
+    if (!target) return "LLVM 대상을 찾지 못했습니다: " + error;
+    std::unique_ptr<llvm::TargetMachine> tm(
+        target->createTargetMachine(triple, "generic", "", llvm::TargetOptions(), llvm::Reloc::PIC_));
+
+    llvm::LLVMContext ctx;
+    llvm::Module m("qylang", ctx);
+    m.setTargetTriple(triple);
+    m.setDataLayout(tm->createDataLayout());
+    LGen(program, m).run();
+
+    std::string verify;
+    llvm::raw_string_ostream vs(verify);
+    if (llvm::verifyModule(m, &vs)) return "만든 LLVM IR이 올바르지 않습니다 (컴파일러 버그):\n" + verify;
+    if (opts.optimize) optimize(m, tm.get());
+
+    std::error_code ec;
+    llvm::raw_fd_ostream out(opts.output, ec, llvm::sys::fs::OF_None);
+    if (ec) return "파일에 쓸 수 없습니다: " + opts.output + ": " + ec.message();
+    if (opts.emit_ir) {
+        m.print(out, nullptr);
+        return "";
+    }
+    llvm::legacy::PassManager pm;
+    if (tm->addPassesToEmitFile(pm, out, nullptr, llvm::CodeGenFileType::ObjectFile)) {
+        return "이 대상에서는 오브젝트 파일을 만들 수 없습니다";
+    }
+    pm.run(m);
+    return "";
+}
+
+}  // namespace qy

@@ -142,35 +142,9 @@ private:
 
     // ---- 타입 정의 ----
 
-    // 자기 자신을 값으로 담는 열거형(재귀 열거형)은 변형 값을 GC 힙에 두고 {tag, p}로 나타낸다.
+    // 자기 자신을 값으로 담는 열거형은 변형 값을 GC 힙에 두고 {tag, p}로 나타낸다.
     // 나머지 열거형은 변형 값을 {tag, u} 안에 바로 담는다 (docs/internals/runtime.md#열거형).
-    bool boxed(Type e) {
-        auto it = boxed_.find(e);
-        if (it != boxed_.end()) return it->second;
-        std::set<Type> visited;
-        std::function<bool(Type)> reaches = [&](Type t) {
-            if (t == e) return true;
-            if (!t.is_adt() || !visited.insert(t).second) return false;
-            if (t.is_struct()) {
-                for (size_t i = 0; i < tt_.sdef(t).fields.size(); ++i) {
-                    if (reaches(tt_.field_type(t, static_cast<int>(i)))) return true;
-                }
-                return false;
-            }
-            for (size_t v = 0; v < tt_.edef(t).variants.size(); ++v) {
-                for (Type p : tt_.payload_types(t, static_cast<int>(v))) {
-                    if (reaches(p)) return true;
-                }
-            }
-            return false;
-        };
-        bool r = false;
-        for (size_t v = 0; v < tt_.edef(e).variants.size() && !r; ++v) {
-            for (Type p : tt_.payload_types(e, static_cast<int>(v))) r = r || reaches(p);
-        }
-        boxed_[e] = r;
-        return r;
-    }
+    bool boxed(Type e) { return tt_.enum_boxed(e); }
 
     void emit_payload_struct(Type e, int v) {
         std::vector<Type> payload = tt_.payload_types(e, v);
@@ -678,7 +652,6 @@ private:
     std::vector<Type> arrays_, structs_, enums_;
     std::set<Type> eq_seen_;
     std::vector<Type> eq_types_;
-    std::map<Type, bool> boxed_;
 };
 
 }  // namespace

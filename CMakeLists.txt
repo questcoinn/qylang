@@ -44,6 +44,31 @@ add_executable(qylang
   src/codegen_c.cpp
 )
 
+# LLVM 백엔드는 선택 사항이다. LLVM을 찾으면 --backend=llvm을 쓸 수 있고, 없으면 C 백엔드만 쓴다.
+# Debian/Ubuntu는 sudo apt install llvm-dev, macOS는 brew install llvm. 다른 곳에 있으면 -DLLVM_DIR=<.../lib/cmake/llvm>.
+option(QY_WITH_LLVM "LLVM 백엔드를 넣는다 (LLVM을 찾았을 때만)" ON)
+if(QY_WITH_LLVM)
+  find_package(LLVM CONFIG QUIET
+    HINTS /usr/lib/llvm-21/lib/cmake/llvm /opt/homebrew/opt/llvm/lib/cmake/llvm /usr/local/opt/llvm/lib/cmake/llvm)
+endif()
+if(LLVM_FOUND)
+  message(STATUS "LLVM ${LLVM_PACKAGE_VERSION}: LLVM 백엔드를 넣습니다 (${LLVM_DIR})")
+  target_sources(qylang PRIVATE src/codegen_llvm.cpp)
+  target_include_directories(qylang SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
+  separate_arguments(QY_LLVM_DEFS NATIVE_COMMAND ${LLVM_DEFINITIONS})
+  target_compile_definitions(qylang PRIVATE ${QY_LLVM_DEFS} QY_HAVE_LLVM=1)
+  if(LLVM_LINK_LLVM_DYLIB OR TARGET LLVM)
+    target_link_libraries(qylang PRIVATE LLVM)
+  else()
+    llvm_map_components_to_libnames(QY_LLVM_LIBS core support passes target native)
+    target_link_libraries(qylang PRIVATE ${QY_LLVM_LIBS})
+  endif()
+elseif(QY_WITH_LLVM)
+  message(STATUS "LLVM을 찾지 못했습니다: C 백엔드만 넣습니다")
+else()
+  message(STATUS "QY_WITH_LLVM=OFF: C 백엔드만 넣습니다")
+endif()
+
 target_compile_options(qylang PRIVATE -Wall -Wextra -Wpedantic)
 target_compile_definitions(qylang PRIVATE
   QY_VERSION="${PROJECT_VERSION}"

@@ -202,7 +202,8 @@ C 코드를 만들려면 변수 타입을 알아야 해서, 3단계에 있던 �
   - [x] 반환할 때 가변 지역 변수를 복사하지 않고 넘기기
 - [x] 자기 자신을 담지 않는 열거형을 힙에 할당하지 않기
 - [ ] 필요하면 SSA IR을 추가한다
-- [ ] 필요하면 LLVM 등 다른 백엔드를 추가한다
+- [x] LLVM 백엔드를 추가한다 (`--backend=llvm`, [internals/llvm.md](internals/llvm.md)). 기본은 아직 C 백엔드다
+- [ ] LLVM 백엔드를 C 백엔드만큼 빠르게 하고 기본 백엔드를 정한다
 - [x] 디버그 정보 출력: `qylang build -g`가 `#line` 지시어를 넣는다 ([internals/pipeline.md](internals/pipeline.md#디버그-정보))
 - [ ] 크로스 컴파일 지원 (D4에서 정한 플랫폼)
 

@@ -1,5 +1,6 @@
 #include "types.hpp"
 
+#include <functional>
 #include <set>
 
 namespace qy {
@@ -17,6 +18,7 @@ void TypeTable::clear() {
     array_elems_.clear();
     adts_.clear();
     adt_ids_.clear();
+    boxed_.clear();
     vars_.clear();
     param_names = nullptr;
 }
@@ -142,6 +144,34 @@ bool TypeTable::contains_array(Type t) {
         if (contains_array(field_type(t, static_cast<int>(i)))) return true;
     }
     return false;
+}
+
+bool TypeTable::enum_boxed(Type e) {
+    auto it = boxed_.find(e);
+    if (it != boxed_.end()) return it->second;
+    std::set<Type> visited;
+    std::function<bool(Type)> reaches = [&](Type t) {
+        if (t == e) return true;
+        if (!t.is_adt() || !visited.insert(t).second) return false;
+        if (t.is_struct()) {
+            for (size_t i = 0; i < sdef(t).fields.size(); ++i) {
+                if (reaches(field_type(t, static_cast<int>(i)))) return true;
+            }
+            return false;
+        }
+        for (size_t v = 0; v < edef(t).variants.size(); ++v) {
+            for (Type p : payload_types(t, static_cast<int>(v))) {
+                if (reaches(p)) return true;
+            }
+        }
+        return false;
+    };
+    bool r = false;
+    for (size_t v = 0; v < edef(e).variants.size() && !r; ++v) {
+        for (Type p : payload_types(e, static_cast<int>(v))) r = r || reaches(p);
+    }
+    boxed_[e] = r;
+    return r;
 }
 
 int TypeTable::find_impl(int trait, Type target) const {
