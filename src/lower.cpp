@@ -20,6 +20,12 @@
 //   받은 쪽이 어딘가에 저장하면 그때 복사한다. 처음 구현이라 필요보다 조금 더 복사할 수 있다.
 //   열거형 값은 만든 뒤 바꿀 수 없으므로 공유해도 된다 (D18).
 //
+// 반환할 때 넘기기 (D23)
+//   가변 지역 변수(let mut)는 항상 자기 내용을 혼자 가진다. 저장할 때 복사하기 때문이다.
+//   반환식은 함수에서 마지막으로 계산하므로, 그 안에서 한 번만 쓰고 반복문 안에 있지 않은
+//   가변 지역 변수는 그 뒤로 쓰이지 않는다. 그런 변수는 복사하지 않고 그대로 넘긴다(move).
+//     return Ok(Json.Arr(items))   // items를 복사하지 않는다
+//
 // match (D18)
 //   팔을 차례로 시험한다. ok 변수가 false인 동안만 다음 팔을 본다.
 //     ok = false
@@ -65,6 +71,97 @@ LocalId place_root(const Expr& e) {
     if (auto* i = std::get_if<IndexExpr>(&e.kind)) return place_root(*i->base);
     return kNoLocal;
 }
+
+// 식 안에서 변수 이름이 몇 번 나오는지 센다. 반복문 안에서 나오면 여러 번 계산되므로 2로 센다.
+class NameCounter {
+public:
+    std::map<LocalId, int> counts;
+
+    void expr(const Expr& e, bool in_loop) {
+        std::visit([&](const auto& node) { visit(node, in_loop); }, e.kind);
+    }
+
+private:
+    void add(LocalId id, bool in_loop) {
+        if (id != kNoLocal) counts[id] += in_loop ? 2 : 1;
+    }
+    void opt(const ExprPtr& e, bool in_loop) {
+        if (e) expr(*e, in_loop);
+    }
+    void block(const Block& b, bool in_loop) {
+        for (const Stmt& st : b.stmts) stmt(st, in_loop);
+        opt(b.tail, in_loop);
+    }
+    void stmt(const Stmt& st, bool in_loop) {
+        std::visit([&](const auto& s) { visit_stmt(s, in_loop); }, st.kind);
+    }
+
+    void visit(const IntLit&, bool) {}
+    void visit(const BoolLit&, bool) {}
+    void visit(const StrLit&, bool) {}
+    void visit(const UnitLit&, bool) {}
+    void visit(const NameExpr& n, bool in_loop) { add(n.local, in_loop); }
+    void visit(const UnaryExpr& u, bool in_loop) { expr(*u.operand, in_loop); }
+    void visit(const BinaryExpr& b, bool in_loop) {
+        expr(*b.lhs, in_loop);
+        expr(*b.rhs, in_loop);
+    }
+    void visit(const CallExpr& c, bool in_loop) {
+        expr(*c.callee, in_loop);
+        for (const ExprPtr& a : c.args) expr(*a, in_loop);
+    }
+    void visit(const FieldExpr& f, bool in_loop) { expr(*f.base, in_loop); }
+    void visit(const IndexExpr& i, bool in_loop) {
+        expr(*i.base, in_loop);
+        expr(*i.index, in_loop);
+    }
+    void visit(const StructLit& l, bool in_loop) {
+        for (const StructLitField& f : l.fields) expr(*f.value, in_loop);
+    }
+    void visit(const EnumLit& l, bool in_loop) {
+        for (const ExprPtr& a : l.args) expr(*a, in_loop);
+    }
+    void visit(const ArrayLit& l, bool in_loop) {
+        for (const ExprPtr& x : l.elems) expr(*x, in_loop);
+    }
+    void visit(const ArrayFill& f, bool in_loop) {
+        expr(*f.elem, in_loop);
+        expr(*f.count, in_loop);
+    }
+    void visit(const IfExpr& i, bool in_loop) {
+        expr(*i.cond, in_loop);
+        block(i.then_block, in_loop);
+        opt(i.else_expr, in_loop);
+    }
+    void visit(const BlockExpr& b, bool in_loop) { block(b.block, in_loop); }
+    void visit(const MatchExpr& m, bool in_loop) {
+        expr(*m.scrutinee, in_loop);
+        for (const MatchArm& arm : m.arms) {
+            opt(arm.guard, in_loop);
+            expr(*arm.body, in_loop);
+        }
+    }
+    void visit(const TryExpr& t, bool in_loop) { expr(*t.inner, in_loop); }
+
+    void visit_stmt(const ExprStmt& s, bool in_loop) { expr(*s.expr, in_loop); }
+    void visit_stmt(const LetStmt& s, bool in_loop) { expr(*s.init, in_loop); }
+    void visit_stmt(const AssignStmt& s, bool in_loop) {
+        expr(*s.target, in_loop);
+        expr(*s.value, in_loop);
+    }
+    void visit_stmt(const ReturnStmt& s, bool in_loop) { opt(s.value, in_loop); }
+    void visit_stmt(const BreakStmt&, bool) {}
+    void visit_stmt(const ContinueStmt&, bool) {}
+    void visit_stmt(const WhileStmt& s, bool) {
+        expr(*s.cond, true);
+        block(s.body, true);
+    }
+    void visit_stmt(const ForStmt& s, bool) {
+        expr(*s.iter, true);
+        opt(s.range_end, true);
+        block(s.body, true);
+    }
+};
 
 // 프로그램 전체: 함수 인스턴스(함수 번호 + 타입 인자)를 만들고 번호를 매긴다
 class ProgramLowerer {
@@ -113,13 +210,28 @@ public:
         }
 
         cur_ = &out_.body;
-        std::optional<ir::Value> value = lower_block(fn_.body);
+        // 본문의 마지막 식은 반환식이다. 문장을 먼저 내리고 마지막 식은 넘기기를 허용하며 내린다
+        bool diverged = false;
+        for (const Stmt& stmt : fn_.body.stmts) {
+            lower_stmt(stmt);
+            if (stmt.diverges) {
+                diverged = true;
+                break;
+            }
+        }
         if (fn_.body.type == Type::Never) {
             // 모든 경로가 이미 return했다. C 컴파일러에 이를 알려 경고를 막는다.
+            if (!diverged && fn_.body.tail) lower_expr(*fn_.body.tail);
             if (ret_ != Type::Unit) emit(ir::Unreachable{});
+        } else if (!diverged && fn_.body.tail) {
+            with_moves(*fn_.body.tail, [&] {
+                std::optional<ir::Value> value = lower_expr(*fn_.body.tail);
+                if (ret_ == Type::Unit) return;
+                if (!value) value = ir::ConstInt{0};  // 오지 않는다 (sema가 막는다)
+                emit(ir::Return{own(*value, ret_)});
+            });
         } else if (ret_ != Type::Unit) {
-            if (!value) value = ir::ConstInt{0};  // 오지 않는다 (sema가 막는다)
-            emit(ir::Return{own(*value, ret_)});
+            emit(ir::Return{ir::ConstInt{0}});  // 오지 않는다 (sema가 막는다)
         }
         return std::move(out_);
     }
@@ -148,6 +260,20 @@ private:
         if (aliases) alias_temps_.insert(t);
         emit(ir::Assign{ir::place_of(t), std::move(rv)});
         return ir::Local{t};
+    }
+
+    // 반환식 e를 내리는 동안, e 안에서 한 번만 쓰는 가변 지역 변수를 복사 없이 넘기게 한다 (D23)
+    void with_moves(const Expr& e, const std::function<void()>& body) {
+        NameCounter counter;
+        counter.expr(e, false);
+        std::unordered_set<ir::LocalId> saved = std::move(movable_);
+        movable_.clear();
+        for (auto [id, n] : counter.counts) {
+            const LocalInfo& local = fn_.locals[id];
+            if (n == 1 && local.is_mut && !local.is_param) movable_.insert(static_cast<ir::LocalId>(id));
+        }
+        body();
+        movable_ = std::move(saved);
     }
 
     // 문장을 cur_ 대신 target에 쌓는다
@@ -179,6 +305,7 @@ private:
     // 저장할 값을 준비한다. 공유할 수 있는 배열이 든 값이면 깊은 복사본을 만든다.
     ir::Value own(const ir::Value& v, Type type) {
         if (!may_alias(v) || !tt_.contains_array(type)) return v;
+        if (auto* local = std::get_if<ir::Local>(&v); local && movable_.count(local->id)) return v;
         return assign_temp(type, ir::Copy{v, type});
     }
 
@@ -290,7 +417,8 @@ private:
             emit(ir::Return{std::nullopt});
             return;
         }
-        std::optional<ir::Value> value = lower_owned(*s.value);
+        std::optional<ir::Value> value;
+        with_moves(*s.value, [&] { value = lower_owned(*s.value); });
         if (!value) return;
         if (ret_ == Type::Unit) {
             emit(ir::Return{std::nullopt});
@@ -776,6 +904,7 @@ private:
     ir::Function out_;
     ir::Block* cur_ = nullptr;
     std::unordered_set<ir::LocalId> alias_temps_;  // 다른 저장 위치와 내용을 공유할 수 있는 임시 변수
+    std::unordered_set<ir::LocalId> movable_;      // 반환식에서 복사 없이 넘길 가변 지역 변수 (D23)
 };
 
 ir::Program ProgramLowerer::run() {

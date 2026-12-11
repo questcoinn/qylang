@@ -1,0 +1,130 @@
+// 반환할 때 가변 지역 변수를 복사하지 않고 넘겨도(move) 값 타입 의미론이 지켜진다 (D23)
+import std.io
+
+struct Pair {
+    a: [int],
+    b: [int],
+}
+
+struct Bag {
+    items: [int],
+} impl {
+    // mut self는 호출한 쪽의 값이다. 넘기면 안 되고 복사해야 한다
+    fn take(mut self) => [int] {
+        self.items.push(9)
+        self.items
+    }
+}
+
+enum Box {
+    Full([int])
+    Empty
+}
+
+// 마지막 식으로 돌려준다
+fn build(n: int) => [int] {
+    let mut v: [int] = []
+    for i in 0..n {
+        v.push(i)
+    }
+    v
+}
+
+// 열거형·Option 안에 담아 return한다
+fn boxed() => Box {
+    let mut v = [1, 2]
+    v.push(3)
+    return Box.Full(v)
+}
+
+fn maybe(flag: bool) => Option<[int]> {
+    let mut v = [7]
+    v.push(8)
+    if flag {
+        return Some(v)
+    }
+    None
+}
+
+// 반복문 안의 return
+fn first_long() => [int] {
+    let mut v: [int] = []
+    while true {
+        v.push(v.len())
+        if v.len() >= 3 {
+            return v
+        }
+    }
+    v
+}
+
+// 같은 변수를 두 번 쓰면 둘 중 하나는 복사해야 한다
+fn twice() => Pair {
+    let mut v = [1]
+    v.push(2)
+    Pair { a: v, b: v }
+}
+
+// 반환식 안의 반복문에서 쓰면 반복마다 복사해야 한다
+fn repeated() => [[int]] {
+    let mut v = [5]
+    v.push(6)
+    {
+        let mut out: [[int]] = []
+        for _ in 0..3 {
+            out.push(v)
+        }
+        out
+    }
+}
+
+// 매개변수는 호출한 쪽과 내용을 공유하므로 복사해야 한다
+fn same(a: [int]) => [int] {
+    a
+}
+
+fn show(v: [int]) => str {
+    let mut s = "["
+    for i, x in v {
+        if i > 0 {
+            s += ","
+        }
+        s += x.to_str()
+    }
+    s + "]"
+}
+
+fn main() {
+    let mut a = build(3)
+    a.push(10)
+    io.print(show(a))
+
+    match boxed() {
+        Box.Full(v) => io.print(show(v))
+        Box.Empty => io.print("비어 있음")
+    }
+    io.print(show(maybe(true).unwrap()))
+    io.print(maybe(false).is_none())
+    io.print(show(first_long()))
+
+    let mut p = twice()
+    p.a.push(3)
+    p.b[0] = 100
+    io.print(show(p.a) + " " + show(p.b))
+
+    let mut r = repeated()
+    r[0].push(7)
+    r[1][0] = 0
+    io.print(show(r[0]) + " " + show(r[1]) + " " + show(r[2]))
+
+    let orig = [1, 2]
+    let mut c = same(orig)
+    c.push(3)
+    io.print(show(orig) + " " + show(c))
+
+    let mut bag = Bag { items: [1] }
+    let mut got = bag.take()
+    got.push(5)
+    bag.items[0] = 50
+    io.print(show(bag.items) + " " + show(got))
+}
