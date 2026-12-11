@@ -1,0 +1,8 @@
+// std.io를 가져왔으면 io.print를 제안한다
+import std.io
+
+fn main() {
+    print(1)
+    io.print([1, 2])
+    io.print(())
+}

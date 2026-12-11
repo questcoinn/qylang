@@ -1,13 +1,20 @@
-tests/errors/io_errors.qy:2:23: 에러: 함수 'read_file'의 인자 1: str 필요 (현재: int)
- 2 |     let x = read_file(1)
-   |                       ^
-tests/errors/io_errors.qy:3:5: 에러: 함수 'write_file'의 인자 수: 2개 필요 (현재: 1개)
- 3 |     write_file("a")
-   |     ^^^^^^^^^^^^^^^
-tests/errors/io_errors.qy:4:18: 에러: 변수 'y': int 필요 (현재: [str])
- 4 |     let y: int = args()
-   |                  ^^^^^^
-tests/errors/io_errors.qy:5:13: 에러: 함수 'read_stdin'의 인자 수: 0개 필요 (현재: 1개)
- 5 |     let z = read_stdin(1)
-   |             ^^^^^^^^^^^^^
-에러 4개로 컴파일을 중단했습니다.
+tests/errors/io_errors.qy:5:26: 에러: 함수 'read_file'의 인자 1: str 필요 (현재: int)
+ 5 |     let x = fs.read_file(1)
+   |                          ^
+tests/errors/io_errors.qy:6:5: 에러: 함수 'write_file'의 인자 수: 2개 필요 (현재: 1개)
+ 6 |     fs.write_file("a")
+   |     ^^^^^^^^^^^^^^^^^^
+tests/errors/io_errors.qy:7:18: 에러: 변수 'y': int 필요 (현재: [str])
+ 7 |     let y: int = env.args()
+   |                  ^^^^^^^^^^
+tests/errors/io_errors.qy:8:13: 에러: 알 수 없는 함수 'read_file'
+ 8 |     let z = read_file("a")
+   |             ^^^^^^^^^
+   = 도움말: 비슷한 이름이 있습니다: 'fs.read_file'
+tests/errors/io_errors.qy:9:13: 에러: 내부 함수는 표준 라이브러리 안에서만 쓸 수 있습니다: '__qy_read_stdin'
+ 9 |     let w = __qy_read_stdin()
+   |             ^^^^^^^^^^^^^^^
+tests/errors/io_errors.qy:10:16: 에러: 모듈 'fs'에 'missing' 선언이 없습니다
+ 10 |     let v = fs.missing()
+    |                ^^^^^^^
+에러 6개로 컴파일을 중단했습니다.

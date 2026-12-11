@@ -47,8 +47,9 @@ using Value = std::variant<ConstInt, ConstBool, ConstStr, Local>;
 
 // 패닉 메시지에 쓸 qylang 소스 위치
 struct SrcLoc {
-    uint32_t line;
-    uint32_t col;
+    uint32_t file = 0;  // Program::files의 인덱스
+    uint32_t line = 0;
+    uint32_t col = 0;
 };
 
 // ---- 저장 위치 ----
@@ -60,7 +61,12 @@ struct ProjIndex {
     Value index;  // int
     SrcLoc loc;   // 범위를 벗어났을 때 패닉 위치
 };
-using Proj = std::variant<ProjField, ProjIndex>;
+// 열거형 값이 variant 변형일 때 그 index번째 값. 변형이 맞는지는 먼저 Tag로 확인한다
+struct ProjVariant {
+    int variant;
+    int index;
+};
+using Proj = std::variant<ProjField, ProjIndex, ProjVariant>;
 
 struct Place {
     LocalId base;
@@ -92,10 +98,11 @@ struct Binary {
     BinOp op;
     Value lhs;
     Value rhs;
-    Type operand_type;  // int 또는 str (str이면 Add는 연결, 비교는 바이트 사전순)
+    Type operand_type;  // int, str(Add는 연결, 비교는 바이트 사전순), ==와 !=는 모든 값 타입 (구조 비교)
     SrcLoc loc;         // Div, Mod에서 0으로 나누기 패닉 위치
 };
-// 사용자 함수·메서드 호출. self_ref가 있으면 mut self 메서드라 그 위치의 주소를 첫 인자로 넘긴다.
+// 사용자 함수·메서드 호출. fn은 IR 함수 번호다 (제네릭 함수는 타입 인자마다 따로 만든다).
+// self_ref가 있으면 mut self 메서드라 그 위치의 주소를 첫 인자로 넘긴다.
 struct Call {
     FnId fn;
     std::vector<Value> args;
@@ -123,8 +130,19 @@ struct ArrayFill {
     Value count;
     SrcLoc loc;  // 개수가 음수일 때 패닉 위치
 };
+// 열거형 값 만들기. 값은 GC 힙에 두고 바꾸지 않으므로 여러 곳에서 공유해도 된다
+struct EnumLit {
+    Type type;
+    int variant;
+    std::vector<Value> args;
+};
+// 열거형 값이 어느 변형인가 (int)
+struct Tag {
+    Place place;
+};
 
-using Rvalue = std::variant<Use, Read, Copy, Unary, Binary, Call, Intrinsic, StructLit, ArrayLit, ArrayFill>;
+using Rvalue =
+    std::variant<Use, Read, Copy, Unary, Binary, Call, Intrinsic, StructLit, ArrayLit, ArrayFill, EnumLit, Tag>;
 
 // ---- 문장 ----
 
@@ -163,10 +181,15 @@ struct Unreachable {};
 struct Panic {
     Value message;  // str
     SrcLoc loc;
+    bool at_caller = false;  // prelude 안의 panic: 위치 대신 prelude 함수를 부른 위치(qy_caller)를 보여 준다
+};
+// prelude 함수를 부르기 직전에 부른 위치를 기록한다
+struct SetCaller {
+    SrcLoc loc;
 };
 
 struct Stmt {
-    std::variant<Assign, Eval, Print, If, Loop, Break, Continue, Return, Unreachable, Panic> kind;
+    std::variant<Assign, Eval, Print, If, Loop, Break, Continue, Return, Unreachable, Panic, SetCaller> kind;
 };
 
 // ---- 함수와 프로그램 ----
@@ -179,7 +202,7 @@ struct LocalInfo {
 };
 
 struct Function {
-    std::string name;  // 메서드면 "Point.dist2"
+    std::string name;  // 메서드면 "Point.dist2", 제네릭이면 "max<int>"
     std::vector<LocalInfo> locals;  // 앞쪽 num_params개가 매개변수
     int num_params = 0;
     Type ret = Type::Unit;
@@ -187,8 +210,9 @@ struct Function {
 };
 
 struct Program {
-    std::string source_path;
-    std::vector<Function> fns;  // 번호는 AST의 FnId와 같다
+    std::vector<std::string> files;  // 소스 파일 경로 (SrcLoc::file)
+    std::vector<Function> fns;
+    int main_fn = 0;
 };
 
 inline Place place_of(LocalId id) { return Place{id, {}}; }

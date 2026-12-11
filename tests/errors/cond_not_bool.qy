@@ -1,6 +1,8 @@
+import std.io
+
 fn main() {
     if 1 {
-        print(1)
+        io.print(1)
     }
     while "x" {
     }

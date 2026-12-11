@@ -1,0 +1,4 @@
+tests/errors/modlib/cyc_b.qy:2:1: 에러: 모듈을 서로 가져오는 순환이 있습니다 (modlib.cyc_a → modlib.cyc_b → modlib.cyc_a)
+ 2 | import modlib.cyc_a
+   | ^^^^^^^^^^^^^^^^^^^
+에러 1개로 컴파일을 중단했습니다.

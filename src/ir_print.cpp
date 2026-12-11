@@ -54,6 +54,7 @@ public:
 
     std::string run() {
         for (const Function& fn : prog_.fns) print_fn(fn);
+        // 같은 함수 인스턴스가 여러 번 나오지 않으므로 이름이 겹치지 않는다
         return out_;
     }
 
@@ -98,9 +99,11 @@ private:
         TypeTable& tt = type_table();
         for (const Proj& proj : p.projs) {
             if (auto* f = std::get_if<ProjField>(&proj)) {
-                const FieldDef& fd = tt.def(t).fields[f->index];
-                s += "." + fd.name;
-                t = fd.type;
+                s += "." + tt.sdef(t).fields[f->index].name;
+                t = tt.field_type(t, f->index);
+            } else if (auto* v = std::get_if<ProjVariant>(&proj)) {
+                s += "." + tt.edef(t).variants[v->variant].name + "." + std::to_string(v->index);
+                t = tt.payload_types(t, v->variant)[v->index];
             } else {
                 s += "[" + value(std::get<ProjIndex>(proj).index) + "]";
                 t = tt.elem(t);
@@ -127,6 +130,11 @@ private:
         }
         if (auto* lit = std::get_if<StructLit>(&rv)) return type_name(lit->type) + " { " + args(lit->fields) + " }";
         if (auto* lit = std::get_if<ArrayLit>(&rv)) return "[" + args(lit->elems) + "]";
+        if (auto* lit = std::get_if<EnumLit>(&rv)) {
+            std::string s = type_name(lit->type) + "." + type_table().edef(lit->type).variants[lit->variant].name;
+            return lit->args.empty() ? s : s + "(" + args(lit->args) + ")";
+        }
+        if (auto* tag = std::get_if<Tag>(&rv)) return "tag " + place(tag->place);
         const ArrayFill& fill = std::get<ArrayFill>(rv);
         return "[" + value(fill.elem) + "; " + value(fill.count) + "]";
     }
@@ -140,6 +148,15 @@ private:
             case Builtin::ReadFile: return "read_file";
             case Builtin::WriteFile: return "write_file";
             case Builtin::ReadStdin: return "read_stdin";
+            case Builtin::ReadLine: return "read_line";
+            case Builtin::StdinEof: return "stdin_eof";
+            case Builtin::IoError: return "io_error";
+            case Builtin::StrToInt: return "str_to_int";
+            case Builtin::StrParseOk: return "str_parse_ok";
+            case Builtin::StrParseValue: return "str_parse_value";
+            case Builtin::HashInt: return "hash_int";
+            case Builtin::HashStr: return "hash_str";
+            case Builtin::HashBool: return "hash_bool";
             case Builtin::ArrLen: return "arr_len";
             case Builtin::ArrPush: return "arr_push";
             case Builtin::ArrPop: return "arr_pop";
@@ -198,7 +215,9 @@ private:
         } else if (auto* s = std::get_if<Return>(&k)) {
             line(depth, s->value ? "return " + value(*s->value) : "return");
         } else if (auto* s = std::get_if<Panic>(&k)) {
-            line(depth, "panic " + value(s->message));
+            line(depth, std::string(s->at_caller ? "panic_at_caller " : "panic ") + value(s->message));
+        } else if (std::holds_alternative<SetCaller>(k)) {
+            line(depth, "set_caller");
         } else {
             line(depth, "unreachable");
         }

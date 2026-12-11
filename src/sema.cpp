@@ -3,19 +3,15 @@
 #include <algorithm>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace qy {
 
 namespace {
-
-// actual 타입의 값을 expected 자리에 쓸 수 있는가.
-// Never(값을 만들지 않고 빠져나감)와 Error(이미 보고함)는 어디든 맞는 것으로 본다.
-bool compatible(Type actual, Type expected) {
-    return actual == expected || actual == Type::Never || actual == Type::Error || expected == Type::Error;
-}
 
 bool skip(Type t) { return t == Type::Never || t == Type::Error; }
 
@@ -63,61 +59,70 @@ std::string suggestion(const std::string& name, const std::vector<std::string>& 
     return best.empty() ? "" : "비슷한 이름이 있습니다: '" + best + "'";
 }
 
+template <typename Map>
+std::vector<std::string> keys_of(const Map& m) {
+    std::vector<std::string> names;
+    for (const auto& [name, v] : m) names.push_back(name);
+    return names;
+}
+
 // ---- 내장 함수와 내장 메서드 ----
 
-const std::vector<std::string> kBuiltinFns = {"print", "panic", "args", "read_file", "write_file", "read_stdin"};
+const std::vector<std::string> kBuiltinFns = {"panic"};
 
-struct MethodSig {
+struct BuiltinSig {
     Builtin builtin;
     std::vector<Type> params;  // self 제외
     Type ret;
-    bool mut_self;
+    bool mut_self = false;
 };
 
-// int, bool, str, 배열에 붙은 내장 메서드
-std::optional<MethodSig> builtin_method(Type recv, const std::string& name) {
+// 표준 라이브러리 안에서만 쓰는 내부 함수
+std::optional<BuiltinSig> internal_fn(const std::string& name) {
     TypeTable& tt = type_table();
-    if (recv.is_array()) {
-        Type elem = tt.elem(recv);
-        if (name == "len") return MethodSig{Builtin::ArrLen, {}, Type::Int, false};
-        if (name == "push") return MethodSig{Builtin::ArrPush, {elem}, Type::Unit, true};
-        if (name == "pop") return MethodSig{Builtin::ArrPop, {}, elem, true};
-        return std::nullopt;
-    }
-    if (recv == Type::Str) {
-        Type strs = tt.array_of(Type::Str);
-        if (name == "len") return MethodSig{Builtin::StrLen, {}, Type::Int, false};
-        if (name == "byte_at") return MethodSig{Builtin::StrByteAt, {Type::Int}, Type::Int, false};
-        if (name == "slice") return MethodSig{Builtin::StrSlice, {Type::Int, Type::Int}, Type::Str, false};
-        if (name == "split") return MethodSig{Builtin::StrSplit, {Type::Str}, strs, false};
-        if (name == "split_whitespace") return MethodSig{Builtin::StrSplitWs, {}, strs, false};
-        if (name == "lines") return MethodSig{Builtin::StrLines, {}, strs, false};
-        if (name == "trim") return MethodSig{Builtin::StrTrim, {}, Type::Str, false};
-        if (name == "contains") return MethodSig{Builtin::StrContains, {Type::Str}, Type::Bool, false};
-        if (name == "starts_with") return MethodSig{Builtin::StrStartsWith, {Type::Str}, Type::Bool, false};
-        return std::nullopt;
-    }
-    if (recv == Type::Int && name == "to_str") return MethodSig{Builtin::IntToStr, {}, Type::Str, false};
-    if (recv == Type::Bool && name == "to_str") return MethodSig{Builtin::BoolToStr, {}, Type::Str, false};
+    if (name == "__qy_print") return BuiltinSig{Builtin::Print, {Type::Str}, Type::Unit};
+    if (name == "__qy_int_to_str") return BuiltinSig{Builtin::IntToStr, {Type::Int}, Type::Str};
+    if (name == "__qy_bool_to_str") return BuiltinSig{Builtin::BoolToStr, {Type::Bool}, Type::Str};
+    if (name == "__qy_args") return BuiltinSig{Builtin::Args, {}, tt.array_of(Type::Str)};
+    if (name == "__qy_read_file") return BuiltinSig{Builtin::ReadFile, {Type::Str}, Type::Str};
+    if (name == "__qy_write_file") return BuiltinSig{Builtin::WriteFile, {Type::Str, Type::Str}, Type::Unit};
+    if (name == "__qy_read_stdin") return BuiltinSig{Builtin::ReadStdin, {}, Type::Str};
+    if (name == "__qy_read_line") return BuiltinSig{Builtin::ReadLine, {}, Type::Str};
+    if (name == "__qy_stdin_eof") return BuiltinSig{Builtin::StdinEof, {}, Type::Bool};
+    if (name == "__qy_io_error") return BuiltinSig{Builtin::IoError, {}, Type::Str};
     return std::nullopt;
-}
-
-std::vector<std::string> builtin_method_names(Type recv) {
-    if (recv.is_array()) return {"len", "push", "pop"};
-    if (recv == Type::Str) {
-        return {"len", "byte_at", "slice", "split", "split_whitespace", "lines", "trim", "contains", "starts_with"};
-    }
-    if (recv == Type::Int || recv == Type::Bool) return {"to_str"};
-    return {};
 }
 
 // 식이 가리키는 저장 위치의 뿌리 변수. a, a.x, a[i].y 모두 a다. 저장 위치가 아니면(임시 값) kNoLocal.
 LocalId place_root(const Expr& e) {
     if (auto* n = std::get_if<NameExpr>(&e.kind)) return n->local;
-    if (auto* f = std::get_if<FieldExpr>(&e.kind)) return place_root(*f->base);
+    if (auto* f = std::get_if<FieldExpr>(&e.kind)) return f->field >= 0 ? place_root(*f->base) : kNoLocal;
     if (auto* i = std::get_if<IndexExpr>(&e.kind)) return place_root(*i->base);
     return kNoLocal;
 }
+
+// 모듈의 최상위 이름
+struct Item {
+    enum class Kind { Struct, Enum, Trait, Fn } kind;
+    int id;  // 구조체·열거형 선언 번호, 트레잇 번호(TypeTable), 함수 번호
+};
+
+// 이름 경로(a.b.c)를 해석한 결과
+struct PathRes {
+    enum class Kind { Error, Module, Struct, Enum, Trait, Fn, Variant } kind;
+    int id = -1;       // 모듈 번호, 선언 번호, 트레잇 번호, 함수 번호, 변형이면 열거형 선언 번호
+    int variant = -1;
+    std::string name;  // 보여 줄 이름
+};
+
+// ---- match 빠짐 검사용 생성자 ----
+
+struct Ctor {
+    enum class Kind { Variant, Bool, Int, Str } kind;
+    int64_t i = 0;
+    std::string s;
+    bool operator==(const Ctor& o) const { return kind == o.kind && i == o.i && s == o.s; }
+};
 
 class Sema {
 public:
@@ -125,46 +130,186 @@ public:
 
     void run() {
         tt_.clear();
-        collect_structs();
+        tt_.traits.push_back(TraitDef{"Eq", {}, -1, true, {}});
+        tt_.traits.push_back(TraitDef{"Hash", {}, -1, true, {{"hash", -1}}});
+
+        declare_items();
+        build_import_tables();
+        resolve_type_decls();
+        check_recursive_structs();
+        resolve_impl_targets();
         collect_signatures();
+        check_impls();
         check_main();
-        for (FnDecl& fn : prog_.fns) check_fn(fn);
+        for (size_t i = 0; i < prog_.fns.size(); ++i) {
+            if (prog_.fns[i].has_body) check_fn(prog_.fns[i]);
+        }
     }
 
 private:
-    // ---- 선언 ----
+    // ================= 선언 모으기 =================
 
-    void collect_structs() {
-        // 이름을 먼저 모두 등록해야 필드가 뒤에 선언된 구조체를 가리킬 수 있다
-        for (const StructDecl& s : prog_.structs) {
-            if (s.name == "int" || s.name == "bool" || s.name == "str") {
-                diag_.error(s.name_span, "기본 타입 이름은 구조체 이름으로 쓸 수 없습니다: '" + s.name + "'");
-            } else if (struct_ids_.count(s.name)) {
-                diag_.error(s.name_span, "이미 선언된 구조체 '" + s.name + "'");
-            } else {
-                struct_ids_[s.name] = static_cast<int>(tt_.structs.size());
+    void declare_items() {
+        items_.assign(prog_.modules.size(), {});
+        auto add = [&](int module, const std::string& name, Span span, Item item, bool exported) {
+            auto& table = items_[module];
+            if (name == "int" || name == "bool" || name == "str") {
+                if (item.kind == Item::Kind::Struct) {
+                    diag_.error(span, "기본 타입 이름은 구조체 이름으로 쓸 수 없습니다: '" + name + "'");
+                } else {
+                    diag_.error(span, "기본 타입 이름은 이름으로 쓸 수 없습니다: '" + name + "'");
+                }
+                return;
             }
+            if (auto it = table.find(name); it != table.end()) {
+                if (it->second.kind == Item::Kind::Struct && item.kind == Item::Kind::Struct) {
+                    diag_.error(span, "이미 선언된 구조체 '" + name + "'");
+                } else if (it->second.kind == Item::Kind::Fn && item.kind == Item::Kind::Fn) {
+                    diag_.error(span, "이미 선언된 함수 '" + name + "'");
+                } else {
+                    diag_.error(span, "이미 선언된 이름 '" + name + "'");
+                }
+                return;
+            }
+            table[name] = item;
+            if (prog_.modules[module].is_prelude && exported) prelude_[name] = item;
+        };
+
+        for (size_t i = 0; i < prog_.structs.size(); ++i) {
+            const StructDecl& s = prog_.structs[i];
             StructDef def;
             def.name = s.name;
             def.name_span = s.name_span;
+            def.module = s.module;
+            def.exported = s.exported;
             tt_.structs.push_back(std::move(def));
+            add(s.module, s.name, s.name_span, {Item::Kind::Struct, static_cast<int>(i)}, s.exported);
+        }
+        for (size_t i = 0; i < prog_.enums.size(); ++i) {
+            const EnumDecl& e = prog_.enums[i];
+            EnumDef def;
+            def.name = e.name;
+            def.name_span = e.name_span;
+            def.module = e.module;
+            def.exported = e.exported;
+            tt_.enums.push_back(std::move(def));
+            add(e.module, e.name, e.name_span, {Item::Kind::Enum, static_cast<int>(i)}, e.exported);
+        }
+        for (size_t i = 0; i < prog_.traits.size(); ++i) {
+            const TraitDecl& t = prog_.traits[i];
+            int id = static_cast<int>(tt_.traits.size());
+            tt_.traits.push_back(TraitDef{t.name, t.name_span, t.module, t.exported, {}});
+            trait_ids_.push_back(id);
+            if (t.name == "Eq" || t.name == "Hash") {
+                diag_.error(t.name_span, "기본 제공 트레잇과 같은 이름은 쓸 수 없습니다: '" + t.name + "'");
+                continue;
+            }
+            add(t.module, t.name, t.name_span, {Item::Kind::Trait, id}, t.exported);
+        }
+        for (size_t i = 0; i < prog_.fns.size(); ++i) {
+            const FnDecl& fn = prog_.fns[i];
+            if (fn.owner_kind != OwnerKind::None) continue;
+            if (std::find(kBuiltinFns.begin(), kBuiltinFns.end(), fn.name) != kBuiltinFns.end() ||
+                fn.name.rfind("__qy_", 0) == 0) {
+                diag_.error(fn.name_span, "내장 함수와 같은 이름으로 함수를 선언할 수 없습니다: '" + fn.name + "'");
+                continue;
+            }
+            if (fn.name == "main" && fn.module != 0) {
+                diag_.error(fn.name_span, "main 함수는 처음 컴파일하는 파일에만 둘 수 있습니다");
+            }
+            add(fn.module, fn.name, fn.name_span, {Item::Kind::Fn, static_cast<int>(i)}, fn.exported);
+        }
+    }
+
+    void build_import_tables() {
+        imports_.assign(prog_.modules.size(), {});
+        for (size_t m = 0; m < prog_.modules.size(); ++m) {
+            for (const ImportDecl& imp : prog_.modules[m].imports) {
+                if (imp.module < 0) continue;
+                const std::string& alias = prog_.modules[imp.module].name;
+                if (imports_[m].count(alias)) {
+                    diag_.error(imp.span, "같은 이름의 모듈을 이미 가져왔습니다: '" + alias + "'");
+                    continue;
+                }
+                if (items_[m].count(alias)) {
+                    diag_.error(imp.span, "가져온 모듈 이름과 같은 이름의 선언이 있습니다: '" + alias + "'");
+                }
+                imports_[m][alias] = imp.module;
+            }
+        }
+    }
+
+    // 구조체·열거형의 타입 매개변수, 필드, 변형
+    void resolve_type_decls() {
+        // 타입 매개변수를 먼저 모두 정해야 필드가 다른 제네릭 타입의 제약을 검사할 수 있다
+        for (size_t i = 0; i < prog_.structs.size(); ++i) {
+            tt_.structs[i].generics = resolve_generics(prog_.structs[i].generics, prog_.structs[i].module, {});
+        }
+        for (size_t i = 0; i < prog_.enums.size(); ++i) {
+            tt_.enums[i].generics = resolve_generics(prog_.enums[i].generics, prog_.enums[i].module, {});
         }
         for (size_t i = 0; i < prog_.structs.size(); ++i) {
             const StructDecl& s = prog_.structs[i];
-            StructDef& def = tt_.structs[i];
+            module_ = s.module;
+            std::vector<TypeParamInfo> generics = tt_.structs[i].generics;
+            ctx_ = &generics;
             for (const FieldDecl& f : s.fields) {
-                if (def.field_index.count(f.name)) {
+                if (tt_.structs[i].field_index.count(f.name)) {
                     diag_.error(f.name_span, "이 구조체에 이미 '" + f.name + "' 필드가 있습니다");
                     continue;
                 }
+                Type t = resolve_type(f.type);
+                StructDef& def = tt_.structs[i];
                 def.field_index[f.name] = static_cast<int>(def.fields.size());
-                def.fields.push_back(FieldDef{f.name, f.name_span, resolve_type(f.type)});
+                def.fields.push_back(FieldDef{f.name, f.name_span, t});
             }
         }
-        check_recursive_structs();
+        for (size_t i = 0; i < prog_.enums.size(); ++i) {
+            const EnumDecl& e = prog_.enums[i];
+            module_ = e.module;
+            std::vector<TypeParamInfo> generics = tt_.enums[i].generics;
+            ctx_ = &generics;
+            for (const VariantDecl& v : e.variants) {
+                if (tt_.enums[i].variant_index.count(v.name)) {
+                    diag_.error(v.name_span, "이 열거형에 이미 '" + v.name + "' 변형이 있습니다");
+                    continue;
+                }
+                VariantDef def{v.name, v.name_span, {}};
+                for (const TypeExpr& t : v.payload) def.payload.push_back(resolve_type(t));
+                EnumDef& ed = tt_.enums[i];
+                ed.variant_index[v.name] = static_cast<int>(ed.variants.size());
+                ed.variants.push_back(std::move(def));
+            }
+            if (prog_.modules[e.module].is_prelude) {
+                if (e.name == "Option") prog_.option_enum = static_cast<int>(i);
+                if (e.name == "Result") prog_.result_enum = static_cast<int>(i);
+                for (size_t v = 0; v < e.variants.size(); ++v) {
+                    bare_variants_[e.variants[v].name] = {static_cast<int>(i), static_cast<int>(v)};
+                }
+            }
+        }
+        ctx_ = nullptr;
     }
 
-    // 구조체가 자기 자신을 값으로 담으면 크기가 무한하다. 배열은 내용을 힙에 두므로 괜찮다.
+    std::vector<TypeParamInfo> resolve_generics(const std::vector<GenericParam>& gs, int module,
+                                                std::vector<TypeParamInfo> prefix) {
+        module_ = module;
+        std::vector<TypeParamInfo> out = std::move(prefix);
+        for (const GenericParam& g : gs) {
+            bool dup = false;
+            for (const TypeParamInfo& p : out) dup = dup || p.name == g.name;
+            if (dup) diag_.error(g.span, "타입 매개변수 이름이 겹칩니다: '" + g.name + "'");
+            TypeParamInfo info{g.name, g.span, {}};
+            for (const TypeExpr& b : g.bounds) {
+                int t = resolve_trait(b);
+                if (t >= 0) info.bounds.push_back(t);
+            }
+            out.push_back(std::move(info));
+        }
+        return out;
+    }
+
+    // 구조체가 자기 자신을 값으로 담으면 크기가 무한하다. 배열과 열거형은 내용을 힙에 두므로 괜찮다.
     void check_recursive_structs() {
         std::vector<int> state(tt_.structs.size(), 0);  // 0: 아직, 1: 방문 중, 2: 끝
         std::vector<int> path;                          // 지금 방문 중인 구조체들
@@ -173,18 +318,20 @@ private:
             path.push_back(id);
             for (const FieldDef& f : tt_.structs[id].fields) {
                 if (!f.type.is_struct()) continue;
-                if (state[f.type.id] == 1) {
-                    // 순환을 이루는 구조체들: path에서 f.type부터 끝까지
-                    auto from = std::find(path.begin(), path.end(), f.type.id);
+                int target = tt_.inst(f.type).decl;
+                if (state[target] == 1) {
+                    // 순환을 이루는 구조체들: path에서 target부터 끝까지
+                    auto from = std::find(path.begin(), path.end(), target);
                     std::string cycle;
                     for (auto it = from; it != path.end(); ++it) cycle += tt_.structs[*it].name + " → ";
-                    cycle += tt_.structs[f.type.id].name;
+                    cycle += tt_.structs[target].name;
                     std::string msg = from + 1 == path.end()
                                           ? "구조체가 자기 자신을 값으로 담고 있어 크기가 무한합니다 (" + cycle + ")"
                                           : "구조체들이 서로를 값으로 담고 있어 크기가 무한합니다 (" + cycle + ")";
-                    diag_.error(f.span, msg, "배열로 감싸면 됩니다 (예: " + f.name + ": [" + type_name(f.type) + "])");
-                } else if (state[f.type.id] == 0) {
-                    visit(f.type.id);
+                    diag_.error(f.span, msg,
+                                "배열이나 Option으로 감싸면 됩니다 (예: " + f.name + ": Option<" + type_name(f.type) + ">)");
+                } else if (state[target] == 0) {
+                    visit(target);
                 }
             }
             path.pop_back();
@@ -195,15 +342,82 @@ private:
         }
     }
 
+    // impl 트레잇 for 타입: 트레잇과 대상 타입을 정하고 등록한다
+    void resolve_impl_targets() {
+        impl_ids_.assign(prog_.impls.size(), -1);
+        for (size_t i = 0; i < prog_.impls.size(); ++i) {
+            const ImplDecl& d = prog_.impls[i];
+            module_ = d.module;
+            ctx_ = nullptr;
+            int trait = resolve_trait(d.trait);
+            Type target = resolve_type(d.target);
+            if (trait < 0 || target == Type::Error) continue;
+            if (trait == kEqTrait || trait == kHashTrait) {
+                diag_.error(d.trait.span, "기본 제공 트레잇은 직접 구현할 수 없습니다: '" + tt_.traits[trait].name + "'");
+                continue;
+            }
+            if (target.is_array() || target == Type::Unit) {
+                diag_.error(d.target.span, "트레잇은 int, bool, str, 구조체, 열거형에만 구현할 수 있습니다");
+                continue;
+            }
+            if (tt_.has_param(target) || (target.is_adt() && !tt_.inst(target).args.empty())) {
+                diag_.error(d.target.span, "제네릭 타입에는 아직 트레잇을 구현할 수 없습니다");
+                continue;
+            }
+            int target_module = -1;
+            if (target.is_struct()) target_module = tt_.sdef(target).module;
+            if (target.is_enum()) target_module = tt_.edef(target).module;
+            if (tt_.traits[trait].module != d.module && target_module != d.module) {
+                diag_.error(d.span, "트레잇이나 타입 중 하나는 이 모듈에 선언되어 있어야 합니다");
+                continue;
+            }
+            if (tt_.find_impl(trait, target) >= 0) {
+                diag_.error(d.span, "이 타입에는 이미 같은 트레잇을 구현했습니다: '" + type_name(target) + "' (트레잇 '" +
+                                        tt_.traits[trait].name + "')");
+                continue;
+            }
+            impl_ids_[i] = static_cast<int>(tt_.impls.size());
+            tt_.impls.push_back(ImplDef{trait, target, d.module, {}});
+        }
+    }
+
+    // 함수와 메서드의 시그니처
     void collect_signatures() {
         for (size_t i = 0; i < prog_.fns.size(); ++i) {
             FnDecl& fn = prog_.fns[i];
             auto id = static_cast<FnId>(i);
-            if (fn.is_method()) {
-                auto it = struct_ids_.find(fn.owner);
-                fn.owner_id = it == struct_ids_.end() ? -1 : it->second;
-                if (fn.owner_id >= 0) {
-                    StructDef& def = tt_.structs[fn.owner_id];
+            module_ = fn.module;
+
+            std::vector<TypeParamInfo> owner_params;
+            Type self_type = Type::Error;
+            if (fn.owner_kind == OwnerKind::Struct) {
+                owner_params = tt_.structs[fn.owner_decl].generics;
+                self_type = tt_.struct_of(fn.owner_decl, param_args(owner_params.size()));
+            } else if (fn.owner_kind == OwnerKind::Enum) {
+                owner_params = tt_.enums[fn.owner_decl].generics;
+                self_type = tt_.enum_of(fn.owner_decl, param_args(owner_params.size()));
+            } else if (fn.owner_kind == OwnerKind::TraitImpl) {
+                int impl = impl_ids_[fn.owner_decl];
+                if (impl >= 0) self_type = tt_.impls[impl].target;
+            }
+            if ((fn.owner_kind == OwnerKind::Trait || fn.owner_kind == OwnerKind::TraitImpl) && !fn.generics.empty()) {
+                diag_.error(fn.generics[0].span, "트레잇 메서드에는 타입 매개변수를 둘 수 없습니다");
+            }
+            fn.type_params = resolve_generics(fn.generics, fn.module, owner_params);
+            fn.self_type = self_type;
+            ctx_ = &fn.type_params;
+
+            fn.param_types.clear();
+            for (size_t p = 0; p < fn.params.size(); ++p) {
+                bool is_self = p == 0 && fn.self_kind != SelfKind::None;
+                fn.param_types.push_back(is_self ? self_type : resolve_type(fn.params[p].type));
+            }
+            fn.ret_type = fn.ret ? resolve_type(*fn.ret) : Type::Unit;
+            ctx_ = nullptr;
+
+            switch (fn.owner_kind) {
+                case OwnerKind::Struct: {
+                    StructDef& def = tt_.structs[fn.owner_decl];
                     if (def.field_index.count(fn.name)) {
                         diag_.error(fn.name_span, "필드와 같은 이름의 메서드는 만들 수 없습니다: '" + fn.name + "'");
                     } else if (def.methods.count(fn.name)) {
@@ -211,55 +425,463 @@ private:
                     } else {
                         def.methods[fn.name] = id;
                     }
+                    break;
                 }
-            } else if (is_builtin(fn.name)) {
-                diag_.error(fn.name_span, "내장 함수와 같은 이름으로 함수를 선언할 수 없습니다: '" + fn.name + "'");
-            } else if (fn_ids_.count(fn.name)) {
-                diag_.error(fn.name_span, "이미 선언된 함수 '" + fn.name + "'");
-            } else {
-                fn_ids_[fn.name] = id;
+                case OwnerKind::Enum: {
+                    EnumDef& def = tt_.enums[fn.owner_decl];
+                    if (def.variant_index.count(fn.name)) {
+                        diag_.error(fn.name_span, "변형과 같은 이름의 메서드는 만들 수 없습니다: '" + fn.name + "'");
+                    } else if (def.methods.count(fn.name)) {
+                        diag_.error(fn.name_span, "이미 선언된 메서드 '" + fn.display_name() + "'");
+                    } else {
+                        def.methods[fn.name] = id;
+                    }
+                    break;
+                }
+                case OwnerKind::Trait: {
+                    TraitDef& def = tt_.traits[trait_ids_[fn.owner_decl]];
+                    if (fn.self_kind == SelfKind::None) {
+                        diag_.error(fn.name_span, "트레잇 메서드는 첫 매개변수로 self를 받아야 합니다");
+                    } else if (def.methods.count(fn.name)) {
+                        diag_.error(fn.name_span, "이미 선언된 메서드 '" + fn.display_name() + "'");
+                    } else {
+                        def.methods[fn.name] = id;
+                    }
+                    break;
+                }
+                default:
+                    break;
             }
-            fn.param_types.clear();
-            for (const Param& p : fn.params) fn.param_types.push_back(resolve_type(p.type));
-            fn.ret_type = fn.ret ? resolve_type(*fn.ret) : Type::Unit;
         }
     }
 
-    Type resolve_type(const TypeExpr& t) {
-        if (t.elem) {
-            Type elem = resolve_type(*t.elem);
-            return elem == Type::Error ? Type::Error : tt_.array_of(elem);
+    // 트레잇 구현의 메서드가 트레잇 선언과 맞는지 검사한다
+    void check_impls() {
+        for (size_t i = 0; i < prog_.impls.size(); ++i) {
+            int impl = impl_ids_[i];
+            if (impl < 0) continue;
+            const ImplDecl& d = prog_.impls[i];
+            ImplDef& def = tt_.impls[impl];
+            const TraitDef& trait = tt_.traits[def.trait];
+            for (FnId f : d.methods) {
+                const FnDecl& fn = prog_.fns[f];
+                auto it = trait.methods.find(fn.name);
+                if (it == trait.methods.end()) {
+                    diag_.error(fn.name_span, "트레잇 '" + trait.name + "'에 '" + fn.name + "' 메서드가 없습니다",
+                                suggestion(fn.name, keys_of(trait.methods)));
+                    continue;
+                }
+                if (def.methods.count(fn.name)) {
+                    diag_.error(fn.name_span, "이미 선언된 메서드 '" + fn.display_name() + "'");
+                    continue;
+                }
+                const FnDecl& decl = prog_.fns[it->second];
+                bool same = decl.self_kind == fn.self_kind && decl.params.size() == fn.params.size() &&
+                            decl.ret_type == fn.ret_type;
+                for (size_t p = 1; same && p < fn.params.size(); ++p) same = decl.param_types[p] == fn.param_types[p];
+                if (!same) {
+                    diag_.error(fn.name_span, "트레잇 '" + trait.name + "'의 선언과 메서드 모양이 다릅니다: '" + fn.name + "'",
+                                "트레잇 선언: " + signature_text(decl));
+                }
+                // 타입 자체의 메서드와 이름이 겹치면 x.show()가 어느 쪽인지 정할 수 없다
+                bool clash = false;
+                if (def.target.is_struct()) clash = tt_.sdef(def.target).methods.count(fn.name) > 0;
+                if (def.target.is_enum()) clash = tt_.edef(def.target).methods.count(fn.name) > 0;
+                if (clash) {
+                    diag_.error(fn.name_span, "타입 자체의 메서드와 트레잇 메서드의 이름이 같습니다: '" + fn.name + "'");
+                }
+                def.methods[fn.name] = f;
+            }
+            std::string missing;
+            for (const auto& [name, f] : trait.methods) {
+                if (!def.methods.count(name)) missing += (missing.empty() ? "" : ", ") + name;
+            }
+            if (!missing.empty()) {
+                diag_.error(d.span, "트레잇 '" + trait.name + "' 구현에 빠진 메서드가 있습니다: " + missing);
+            }
         }
-        if (t.name == "int") return Type::Int;
-        if (t.name == "bool") return Type::Bool;
-        if (t.name == "str") return Type::Str;
-        if (auto it = struct_ids_.find(t.name); it != struct_ids_.end()) return Type::struct_type(it->second);
-        std::vector<std::string> names = {"int", "bool", "str"};
-        for (const auto& [name, id] : struct_ids_) names.push_back(name);
-        diag_.error(t.span, "알 수 없는 타입 '" + t.name + "' (사용 가능: int, bool, str, [타입], 구조체 이름)",
-                    suggestion(t.name, names));
-        return Type::Error;
+    }
+
+    std::string signature_text(const FnDecl& fn) {
+        std::string s = "fn " + fn.name + "(";
+        for (size_t i = 0; i < fn.params.size(); ++i) {
+            if (i) s += ", ";
+            if (i == 0 && fn.self_kind != SelfKind::None) {
+                s += fn.self_kind == SelfKind::Mut ? "mut self" : "self";
+            } else {
+                s += fn.params[i].name + ": " + type_name(fn.param_types[i]);
+            }
+        }
+        s += ")";
+        if (fn.ret_type != Type::Unit) s += " => " + type_name(fn.ret_type);
+        return s;
+    }
+
+    static std::vector<Type> param_args(size_t n) {
+        std::vector<Type> args;
+        for (size_t i = 0; i < n; ++i) args.push_back(Type(Type::Kind::Param, static_cast<int32_t>(i)));
+        return args;
     }
 
     void check_main() {
-        auto it = fn_ids_.find("main");
-        if (it == fn_ids_.end()) {
+        auto it = items_[0].find("main");
+        if (it == items_[0].end() || it->second.kind != Item::Kind::Fn) {
             diag_.error("main 함수가 없습니다");
             return;
         }
-        const FnDecl& main_fn = prog_.fns[it->second];
+        prog_.main_fn = it->second.id;
+        const FnDecl& main_fn = prog_.fns[it->second.id];
         if (!main_fn.params.empty()) {
             diag_.error(main_fn.params[0].name_span, "main은 매개변수를 받을 수 없습니다");
         }
         if (main_fn.ret) diag_.error(main_fn.ret->span, "main은 값을 돌려줄 수 없습니다");
+        if (!main_fn.generics.empty()) diag_.error(main_fn.generics[0].span, "main에는 타입 매개변수를 둘 수 없습니다");
     }
+
+    // ================= 이름 해석 =================
+
+    // 지금 모듈에서 보이는 최상위 이름: 자기 모듈, 그다음 prelude
+    const Item* find_item(const std::string& name) const {
+        if (auto it = items_[module_].find(name); it != items_[module_].end()) return &it->second;
+        if (auto it = prelude_.find(name); it != prelude_.end()) return &it->second;
+        return nullptr;
+    }
+
+    bool item_exported(const Item& item) const {
+        switch (item.kind) {
+            case Item::Kind::Struct: return tt_.structs[item.id].exported;
+            case Item::Kind::Enum: return tt_.enums[item.id].exported;
+            case Item::Kind::Trait: return tt_.traits[item.id].exported;
+            case Item::Kind::Fn: return prog_.fns[item.id].exported;
+        }
+        return false;
+    }
+
+    // 다른 모듈의 선언. 없거나 공개되지 않았으면 에러를 보고하고 nullopt
+    std::optional<Item> module_item(int module, const std::string& name, Span span) {
+        const Module& m = prog_.modules[module];
+        auto it = items_[module].find(name);
+        if (it == items_[module].end()) {
+            diag_.error(span, "모듈 '" + m.name + "'에 '" + name + "' 선언이 없습니다",
+                        suggestion(name, keys_of(items_[module])));
+            return std::nullopt;
+        }
+        if (!item_exported(it->second)) {
+            diag_.error(span, "공개(export)되지 않은 선언입니다: '" + name + "'",
+                        "'" + m.path + "' 모듈에서 선언 앞에 export를 붙이면 쓸 수 있습니다");
+            return std::nullopt;
+        }
+        return it->second;
+    }
+
+    std::optional<int> find_module(const std::string& alias) const {
+        auto it = imports_[module_].find(alias);
+        if (it == imports_[module_].end()) return std::nullopt;
+        return it->second;
+    }
+
+    // 트레잇 이름 → 트레잇 번호. 없으면 에러를 보고하고 -1
+    int resolve_trait(const TypeExpr& t) {
+        if (t.qual.empty() && t.name == "Eq") return kEqTrait;
+        if (t.qual.empty() && t.name == "Hash") return kHashTrait;
+        std::optional<Item> item;
+        if (!t.qual.empty()) {
+            auto m = find_module(t.qual);
+            if (!m) {
+                diag_.error(t.span, "알 수 없는 모듈 '" + t.qual + "'", suggestion(t.qual, keys_of(imports_[module_])));
+                return -1;
+            }
+            item = module_item(*m, t.name, t.span);
+            if (!item) return -1;
+        } else if (const Item* found = find_item(t.name)) {
+            item = *found;
+        }
+        if (!item) {
+            std::vector<std::string> names = {"Eq", "Hash"};
+            for (const auto& [n, it] : items_[module_]) {
+                if (it.kind == Item::Kind::Trait) names.push_back(n);
+            }
+            diag_.error(t.span, "알 수 없는 트레잇 '" + t.name + "'", suggestion(t.name, names));
+            return -1;
+        }
+        if (item->kind != Item::Kind::Trait) {
+            diag_.error(t.span, "트레잇이 아닙니다: '" + t.name + "'");
+            return -1;
+        }
+        return item->id;
+    }
+
+    Type resolve_type(const TypeExpr& t) {
+        if (t.is_unit) return Type::Unit;
+        if (t.elem) {
+            Type elem = resolve_type(*t.elem);
+            return elem == Type::Error ? Type::Error : tt_.array_of(elem);
+        }
+        auto no_args = [&](Type r) {
+            if (!t.args.empty()) diag_.error(t.span, "타입 '" + t.name + "'에는 타입 인자를 줄 수 없습니다");
+            return r;
+        };
+        if (t.qual.empty()) {
+            if (ctx_) {
+                for (size_t i = 0; i < ctx_->size(); ++i) {
+                    if ((*ctx_)[i].name == t.name) return no_args(Type(Type::Kind::Param, static_cast<int32_t>(i)));
+                }
+            }
+            if (t.name == "int") return no_args(Type::Int);
+            if (t.name == "bool") return no_args(Type::Bool);
+            if (t.name == "str") return no_args(Type::Str);
+        }
+
+        std::optional<Item> item;
+        if (!t.qual.empty()) {
+            auto m = find_module(t.qual);
+            if (!m) {
+                diag_.error(t.span, "알 수 없는 모듈 '" + t.qual + "'", suggestion(t.qual, keys_of(imports_[module_])));
+                return Type::Error;
+            }
+            item = module_item(*m, t.name, t.span);
+            if (!item) return Type::Error;
+        } else if (const Item* found = find_item(t.name)) {
+            item = *found;
+        }
+
+        if (!item || item->kind == Item::Kind::Fn) {
+            std::vector<std::string> names = {"int", "bool", "str"};
+            for (const auto& [n, it] : items_[module_]) {
+                if (it.kind == Item::Kind::Struct || it.kind == Item::Kind::Enum) names.push_back(n);
+            }
+            for (const auto& [n, it] : prelude_) names.push_back(n);
+            if (ctx_) {
+                for (const TypeParamInfo& p : *ctx_) names.push_back(p.name);
+            }
+            diag_.error(t.span, "알 수 없는 타입 '" + t.name + "' (사용 가능: int, bool, str, [타입], 구조체·열거형 이름)",
+                        suggestion(t.name, names));
+            return Type::Error;
+        }
+        if (item->kind == Item::Kind::Trait) {
+            diag_.error(t.span, "트레잇은 타입으로 쓸 수 없습니다: '" + t.name + "'",
+                        "타입 매개변수의 제약으로 쓰세요 (예: fn f<T: " + t.name + ">(x: T))");
+            return Type::Error;
+        }
+        bool is_enum = item->kind == Item::Kind::Enum;
+        const std::vector<TypeParamInfo>& generics =
+            is_enum ? tt_.enums[item->id].generics : tt_.structs[item->id].generics;
+        if (t.args.size() != generics.size()) {
+            diag_.error(t.span, "타입 '" + t.name + "'의 타입 인자 수: " + std::to_string(generics.size()) +
+                                    "개 필요 (현재: " + std::to_string(t.args.size()) + "개)");
+            return Type::Error;
+        }
+        std::vector<Type> args;
+        for (const TypeExpr& a : t.args) {
+            Type r = resolve_type(a);
+            if (r == Type::Error) return Type::Error;
+            args.push_back(r);
+        }
+        for (size_t i = 0; i < args.size(); ++i) {
+            for (int b : generics[i].bounds) {
+                if (!satisfies(args[i], b)) {
+                    diag_.error(t.args[i].span, "제약을 만족하지 않는 타입입니다: '" + type_name(args[i]) + "' (" +
+                                                    generics[i].name + ": " + tt_.traits[b].name + ", 타입 '" +
+                                                    t.name + "')",
+                                bound_help(args[i], b));
+                }
+            }
+        }
+        return tt_.adt(is_enum, item->id, std::move(args));
+    }
+
+    // 이름 경로를 해석한다. 지역 변수이거나 경로가 아니면 nullopt.
+    // 경로의 일부가 틀렸으면 에러를 보고하고 Kind::Error를 돌려준다.
+    std::optional<PathRes> resolve_path(const Expr& e) {
+        if (auto* n = std::get_if<NameExpr>(&e.kind)) {
+            if (n->name == "self" || lookup(n->name) != kNoLocal) return std::nullopt;
+            if (auto m = find_module(n->name)) return PathRes{PathRes::Kind::Module, *m, -1, n->name};
+            if (const Item* item = find_item(n->name)) return item_path(*item, n->name);
+            if (auto it = bare_variants_.find(n->name); it != bare_variants_.end()) {
+                return PathRes{PathRes::Kind::Variant, it->second.first, it->second.second, n->name};
+            }
+            return std::nullopt;
+        }
+        auto* f = std::get_if<FieldExpr>(&e.kind);
+        if (!f) return std::nullopt;
+        std::optional<PathRes> base = resolve_path(*f->base);
+        if (!base) return std::nullopt;
+        if (base->kind == PathRes::Kind::Error) return base;
+        if (base->kind == PathRes::Kind::Module) {
+            std::optional<Item> item = module_item(base->id, f->name, f->name_span);
+            if (!item) return PathRes{PathRes::Kind::Error, -1, -1, ""};
+            return item_path(*item, f->name);
+        }
+        if (base->kind == PathRes::Kind::Enum) {
+            const EnumDef& def = tt_.enums[base->id];
+            if (auto it = def.variant_index.find(f->name); it != def.variant_index.end()) {
+                return PathRes{PathRes::Kind::Variant, base->id, it->second, def.name + "." + f->name};
+            }
+        }
+        return std::nullopt;
+    }
+
+    PathRes item_path(const Item& item, const std::string& name) {
+        switch (item.kind) {
+            case Item::Kind::Struct: return {PathRes::Kind::Struct, item.id, -1, name};
+            case Item::Kind::Enum: return {PathRes::Kind::Enum, item.id, -1, name};
+            case Item::Kind::Trait: return {PathRes::Kind::Trait, item.id, -1, name};
+            case Item::Kind::Fn: return {PathRes::Kind::Fn, item.id, -1, name};
+        }
+        return {PathRes::Kind::Error, -1, -1, ""};
+    }
+
+    // 보여 줄 변형 이름. Option, Result의 변형은 이름만
+    std::string variant_display(int enum_decl, int variant) const {
+        const EnumDef& def = tt_.enums[enum_decl];
+        if (enum_decl == prog_.option_enum || enum_decl == prog_.result_enum) return def.variants[variant].name;
+        return def.name + "." + def.variants[variant].name;
+    }
+
+    // ================= 타입 추론 =================
+
+    Type fresh(Span span, const std::string& what) {
+        Type v = tt_.new_var();
+        origins_.push_back({v, span, what});
+        return v;
+    }
+
+    std::vector<Type> fresh_args(const std::vector<TypeParamInfo>& params, Span span, const std::string& owner) {
+        std::vector<Type> out;
+        for (const TypeParamInfo& p : params) out.push_back(fresh(span, owner + "의 타입 인자 " + p.name));
+        return out;
+    }
+
+    Type shallow(Type t) const { return tt_.resolve(t); }
+
+    // 두 타입을 같게 만든다. 추론 변수가 있으면 묶는다. 실패하면 묶은 것을 되돌리고 false
+    bool unify(Type a, Type b) {
+        std::vector<Type> trail;
+        bool ok = unify_inner(a, b, trail);
+        if (!ok) {
+            for (Type v : trail) tt_.unbind(v);
+        }
+        return ok;
+    }
+
+    bool unify_inner(Type a, Type b, std::vector<Type>& trail) {
+        a = shallow(a);
+        b = shallow(b);
+        if (a == b) return true;
+        if (a.is_var() || b.is_var()) {
+            Type var = a.is_var() ? a : b;
+            Type other = a.is_var() ? b : a;
+            // 이미 에러를 보고한 값: 변수를 에러 타입으로 정해 "타입을 알 수 없다" 에러가 연쇄로 나지 않게 한다
+            if (other == Type::Error) {
+                tt_.bind(var, Type::Error);
+                trail.push_back(var);
+                return true;
+            }
+            if (other == Type::Never) {  // 빠져나가는 식은 어떤 타입이든 된다
+                never_vars_.insert(var.id);
+                return true;
+            }
+            if (tt_.occurs(var, other)) return false;
+            tt_.bind(var, other);
+            trail.push_back(var);
+            return true;
+        }
+        if (a == Type::Error || b == Type::Error) return true;
+        if (a.is_array() && b.is_array()) return unify_inner(tt_.elem(a), tt_.elem(b), trail);
+        if (a.is_adt() && b.is_adt()) {
+            const AdtInst ia = tt_.inst(a);
+            const AdtInst ib = tt_.inst(b);
+            if (ia.is_enum != ib.is_enum || ia.decl != ib.decl) return false;
+            for (size_t i = 0; i < ia.args.size(); ++i) {
+                if (!unify_inner(ia.args[i], ib.args[i], trail)) return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    // actual 타입의 값을 expected 자리에 쓸 수 있는가.
+    // Never(값을 만들지 않고 빠져나감)와 Error(이미 보고함)는 어디든 맞는 것으로 본다.
+    bool fits(Type actual, Type expected) {
+        actual = shallow(actual);
+        if (actual == Type::Error) {
+            unify(actual, expected);  // expected가 추론 변수면 에러 타입으로 정한다
+            return true;
+        }
+        if (actual == Type::Never) {
+            unify(actual, expected);
+            return true;
+        }
+        if (shallow(expected) == Type::Error) return true;
+        return unify(actual, expected);
+    }
+
+    // 타입이 트레잇을 만족하는가. 추론 변수가 남아 있으면 일단 true (함수 끝에서 다시 본다)
+    bool satisfies(Type t, int trait) {
+        t = tt_.zonk(t);
+        if (t == Type::Error || t == Type::Never || tt_.has_var(t)) return true;
+        if (t.is_param()) {
+            if (!ctx_ || t.id >= static_cast<int>(ctx_->size())) return true;
+            const auto& b = (*ctx_)[t.id].bounds;
+            return std::find(b.begin(), b.end(), trait) != b.end();
+        }
+        if (trait == kEqTrait) {
+            std::set<std::pair<int, int>> visiting;
+            return is_eq_type(t, visiting);
+        }
+        if (trait == kHashTrait) return t == Type::Int || t == Type::Str || t == Type::Bool;
+        return tt_.find_impl(trait, t) >= 0;
+    }
+
+    bool is_eq_type(Type t, std::set<std::pair<int, int>>& visiting) {
+        if (t.is_param()) return satisfies(t, kEqTrait);
+        if (t.is_array()) return is_eq_type(tt_.elem(t), visiting);
+        if (!t.is_adt()) return true;
+        auto key = std::make_pair(static_cast<int>(t.kind), t.id);
+        if (!visiting.insert(key).second) return true;
+        if (t.is_struct()) {
+            for (size_t i = 0; i < tt_.sdef(t).fields.size(); ++i) {
+                if (!is_eq_type(tt_.field_type(t, static_cast<int>(i)), visiting)) return false;
+            }
+        } else {
+            for (size_t v = 0; v < tt_.edef(t).variants.size(); ++v) {
+                for (Type p : tt_.payload_types(t, static_cast<int>(v))) {
+                    if (!is_eq_type(p, visiting)) return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    // 제약을 만족하지 않을 때의 도움말
+    std::string bound_help(Type t, int trait) const {
+        if (t == Type::Unit) return "값이 없는 식(타입 ())입니다";
+        if (t.is_array()) return "배열에는 트레잇을 구현할 수 없습니다. 원소를 하나씩 다루세요";
+        if (trait == kEqTrait || trait == kHashTrait) return "";
+        return "타입 '" + type_name(t) + "'에 트레잇 '" + tt_.traits[trait].name + "' 구현이 필요합니다";
+    }
+
+    void require_bounds(const std::vector<TypeParamInfo>& params, const std::vector<Type>& args, Span span,
+                        const std::string& owner) {
+        for (size_t i = 0; i < params.size() && i < args.size(); ++i) {
+            for (int b : params[i].bounds) obligations_.push_back({args[i], b, span, owner + "의 " + params[i].name});
+        }
+    }
+
+    // ================= 함수 검사 =================
 
     void check_fn(FnDecl& fn) {
         fn_ = &fn;
+        module_ = fn.module;
+        ctx_ = &fn.type_params;
+        tt_.param_names = &fn.type_params;
         fn.locals.clear();
         scopes_.clear();
         scopes_.emplace_back();
         loop_depth_ = 0;
+        origins_.clear();
+        obligations_.clear();
+        never_vars_.clear();
 
         for (size_t i = 0; i < fn.params.size(); ++i) {
             const Param& p = fn.params[i];
@@ -268,22 +890,159 @@ private:
         }
 
         // 함수 본문은 매개변수와 같은 범위다. 매개변수와 같은 이름으로 다시 선언하면 에러다.
-        Type body = check_block(fn.body, /*new_scope=*/false, fn.ret_type);
-        warn_unused_locals(fn);
+        Type body = shallow(check_block(fn.body, /*new_scope=*/false, fn.ret_type));
         Span end = fn.body.tail ? fn.body.tail->span : fn.body.rbrace;
 
-        if (body == Type::Never || body == Type::Error || fn.ret_type == Type::Error) return;
-        if (fn.ret_type == Type::Unit) {
-            if (body != Type::Unit) {
-                diag_.error(end, "함수 끝의 식이 " + type_name(body) + " 값을 만들지만, 함수 '" + fn.display_name() +
-                                     "'에는 반환 타입이 없습니다");
+        if (!(body == Type::Never || body == Type::Error || fn.ret_type == Type::Error)) {
+            if (fn.ret_type == Type::Unit) {
+                if (body != Type::Unit) {
+                    diag_.error(end, "함수 끝의 식이 " + type_name(body) + " 값을 만들지만, 함수 '" + fn.display_name() +
+                                         "'에는 반환 타입이 없습니다");
+                }
+            } else if (body == Type::Unit) {
+                diag_.error(fn.body.rbrace, "함수 '" + fn.display_name() + "'는 " + type_name(fn.ret_type) +
+                                                " 값을 돌려줘야 하는데, 마지막에 값이 없습니다");
+            } else if (!fits(body, fn.ret_type)) {
+                diag_.error(end, "반환값: " + need(fn.ret_type, body));
             }
-        } else if (body == Type::Unit) {
-            diag_.error(fn.body.rbrace, "함수 '" + fn.display_name() + "'는 " + type_name(fn.ret_type) +
-                                            " 값을 돌려줘야 하는데, 마지막에 값이 없습니다");
-        } else if (body != fn.ret_type) {
-            diag_.error(end, "반환값: " + need(fn.ret_type, body));
         }
+        finish_inference(fn);
+        warn_unused_locals(fn);
+        ctx_ = nullptr;
+    }
+
+    // 함수 검사가 끝나면 추론 변수를 실제 타입으로 바꾼다. 정해지지 않은 변수는 에러다.
+    void finish_inference(FnDecl& fn) {
+        std::set<int> reported;
+        for (const VarOrigin& o : origins_) {
+            Type t = tt_.zonk(o.var);
+            if (!tt_.has_var(t)) continue;
+            // 값을 만들지 않는 식(panic 등)만 들어간 자리는 타입이 정해지지 않아도 된다
+            if (t.is_var() && never_vars_.count(t.id)) continue;
+            if (!reported.insert(o.span.start).second) continue;
+            if (o.what == "빈 배열") {
+                diag_.error(o.span, "빈 배열의 원소 타입을 알 수 없습니다", "타입을 적어 주세요 (예: let v: [int] = [])");
+            } else {
+                diag_.error(o.span, "타입을 알 수 없습니다: " + o.what,
+                            "변수에 타입을 적어 주세요 (예: let x: Option<int> = None)");
+            }
+        }
+        // 남은 변수는 에러 타입으로 정해 연쇄 에러를 막는다
+        for (const VarOrigin& o : origins_) bind_leftover(o.var);
+        for (const Obligation& ob : obligations_) {
+            Type t = tt_.zonk(ob.type);
+            if (t == Type::Error || tt_.has_var(t)) continue;
+            if (!satisfies(t, ob.trait)) {
+                diag_.error(ob.span, "제약을 만족하지 않는 타입입니다: '" + type_name(t) + "' (" + ob.what + ": " +
+                                         tt_.traits[ob.trait].name + ")",
+                            bound_help(t, ob.trait));
+            }
+        }
+        for (LocalInfo& l : fn.locals) l.type = tt_.zonk(l.type);
+        zonk_block(fn.body);
+    }
+
+    void bind_leftover(Type t) {
+        t = shallow(t);
+        if (t.is_var()) {
+            tt_.bind(t, Type::Error);
+            return;
+        }
+        if (t.is_array()) bind_leftover(tt_.elem(t));
+        if (t.is_adt()) {
+            std::vector<Type> args = tt_.inst(t).args;
+            for (Type a : args) bind_leftover(a);
+        }
+    }
+
+    // ---- AST의 타입을 모두 zonk ----
+
+    void zonk_block(Block& b) {
+        b.type = tt_.zonk(b.type);
+        for (Stmt& s : b.stmts) zonk_stmt(s);
+        if (b.tail) zonk_expr(*b.tail);
+    }
+
+    void zonk_stmt(Stmt& stmt) {
+        std::visit(
+            [&](auto& s) {
+                using T = std::decay_t<decltype(s)>;
+                if constexpr (std::is_same_v<T, ExprStmt>) {
+                    zonk_expr(*s.expr);
+                } else if constexpr (std::is_same_v<T, LetStmt>) {
+                    zonk_expr(*s.init);
+                } else if constexpr (std::is_same_v<T, AssignStmt>) {
+                    zonk_expr(*s.target);
+                    zonk_expr(*s.value);
+                } else if constexpr (std::is_same_v<T, ReturnStmt>) {
+                    if (s.value) zonk_expr(*s.value);
+                } else if constexpr (std::is_same_v<T, WhileStmt>) {
+                    zonk_expr(*s.cond);
+                    zonk_block(s.body);
+                } else if constexpr (std::is_same_v<T, ForStmt>) {
+                    zonk_expr(*s.iter);
+                    if (s.range_end) zonk_expr(*s.range_end);
+                    zonk_block(s.body);
+                }
+            },
+            stmt.kind);
+    }
+
+    void zonk_pattern(Pattern& p) {
+        p.type = tt_.zonk(p.type);
+        if (auto* v = std::get_if<VariantPat>(&p.kind)) {
+            for (Pattern& a : v->args) zonk_pattern(a);
+        } else if (auto* o = std::get_if<OrPat>(&p.kind)) {
+            for (Pattern& a : o->alts) zonk_pattern(a);
+        }
+    }
+
+    void zonk_expr(Expr& e) {
+        e.type = tt_.zonk(e.type);
+        std::visit(
+            [&](auto& n) {
+                using T = std::decay_t<decltype(n)>;
+                if constexpr (std::is_same_v<T, UnaryExpr>) {
+                    zonk_expr(*n.operand);
+                } else if constexpr (std::is_same_v<T, BinaryExpr>) {
+                    zonk_expr(*n.lhs);
+                    zonk_expr(*n.rhs);
+                } else if constexpr (std::is_same_v<T, CallExpr>) {
+                    zonk_expr(*n.callee);
+                    for (auto& a : n.args) zonk_expr(*a);
+                    for (Type& t : n.type_args) t = tt_.zonk(t);
+                } else if constexpr (std::is_same_v<T, FieldExpr>) {
+                    zonk_expr(*n.base);
+                } else if constexpr (std::is_same_v<T, IndexExpr>) {
+                    zonk_expr(*n.base);
+                    zonk_expr(*n.index);
+                } else if constexpr (std::is_same_v<T, StructLit>) {
+                    for (auto& f : n.fields) zonk_expr(*f.value);
+                } else if constexpr (std::is_same_v<T, EnumLit>) {
+                    for (auto& a : n.args) zonk_expr(*a);
+                } else if constexpr (std::is_same_v<T, ArrayLit>) {
+                    for (auto& a : n.elems) zonk_expr(*a);
+                } else if constexpr (std::is_same_v<T, ArrayFill>) {
+                    zonk_expr(*n.elem);
+                    zonk_expr(*n.count);
+                } else if constexpr (std::is_same_v<T, IfExpr>) {
+                    zonk_expr(*n.cond);
+                    zonk_block(n.then_block);
+                    if (n.else_expr) zonk_expr(*n.else_expr);
+                } else if constexpr (std::is_same_v<T, BlockExpr>) {
+                    zonk_block(n.block);
+                } else if constexpr (std::is_same_v<T, MatchExpr>) {
+                    zonk_expr(*n.scrutinee);
+                    for (MatchArm& arm : n.arms) {
+                        zonk_pattern(arm.pattern);
+                        if (arm.guard) zonk_expr(*arm.guard);
+                        zonk_expr(*arm.body);
+                    }
+                } else if constexpr (std::is_same_v<T, TryExpr>) {
+                    zonk_expr(*n.inner);
+                }
+            },
+            e.kind);
     }
 
     // 쓰지 않는 변수·매개변수, 바꾸지 않는 mut 변수. 이름이 _로 시작하면 경고하지 않는다.
@@ -343,33 +1102,16 @@ private:
     // 부를 수 있는 함수 이름들 (이름 제안용)
     std::vector<std::string> callable_names() const {
         std::vector<std::string> names = kBuiltinFns;
-        for (const auto& [name, id] : fn_ids_) names.push_back(name);
+        for (const auto& [name, item] : items_[module_]) {
+            if (item.kind == Item::Kind::Fn) names.push_back(name);
+        }
+        for (const auto& [name, v] : bare_variants_) names.push_back(name);
         return names;
-    }
-
-    std::vector<std::string> struct_names() const {
-        std::vector<std::string> names;
-        for (const auto& [name, id] : struct_ids_) names.push_back(name);
-        return names;
-    }
-
-    static bool is_builtin(const std::string& name) {
-        return std::find(kBuiltinFns.begin(), kBuiltinFns.end(), name) != kBuiltinFns.end();
-    }
-    bool is_fn_name(const std::string& name) const { return is_builtin(name) || fn_ids_.count(name); }
-
-    // 이름이 변수가 아니고 구조체 이름인가 (Point.new 같은 정적 메서드 호출)
-    std::optional<int> type_name_expr(const Expr& e) const {
-        auto* n = std::get_if<NameExpr>(&e.kind);
-        if (!n || lookup(n->name) != kNoLocal) return std::nullopt;
-        auto it = struct_ids_.find(n->name);
-        if (it == struct_ids_.end()) return std::nullopt;
-        return it->second;
     }
 
     // 값이 expected 타입인지 검사한다. 틀리면 "<문맥>: int 필요 (현재: bool)" 에러.
     void expect_type(const Expr& e, Type expected, const std::string& context) {
-        if (!compatible(e.type, expected)) diag_.error(e.span, context + ": " + need(expected, e.type));
+        if (!fits(e.type, expected)) diag_.error(e.span, context + ": " + need(expected, e.type));
     }
 
     // target이 바꿀 수 있는 저장 위치인지 검사한다. method가 비어 있지 않으면 그 메서드를 부르는 경우다.
@@ -395,6 +1137,8 @@ private:
                         whole && method.empty() ? "반복 변수 '" + info.name + "'에는 대입할 수 없습니다"
                                                 : "반복 변수 '" + info.name + "'의 값은 바꿀 수 없습니다" + via,
                         "바꾸려면 'let mut' 변수에 복사하세요 (예: let mut v = " + info.name + ")");
+        } else if (info.name.empty() || pattern_locals_.count(root)) {
+            diag_.error(target.span, "match 패턴의 변수는 바꿀 수 없습니다: '" + info.name + "'" + via);
         } else if (whole && method.empty()) {
             diag_.error(target.span,
                         "불변 변수 '" + info.name + "'에 대입할 수 없습니다. 바꾸려면 'let mut'로 선언하세요");
@@ -404,7 +1148,7 @@ private:
         }
     }
 
-    // ---- 블록과 문장 ----
+    // ================= 블록과 문장 =================
 
     Type check_block(Block& block, bool new_scope = true, Type hint = Type::Error) {
         if (new_scope) scopes_.emplace_back();
@@ -438,7 +1182,7 @@ private:
         std::visit([&](auto& s) { check(stmt, s); }, stmt.kind);
     }
 
-    void check(Stmt& stmt, ExprStmt& s) { stmt.diverges = check_expr(*s.expr) == Type::Never; }
+    void check(Stmt& stmt, ExprStmt& s) { stmt.diverges = shallow(check_expr(*s.expr)) == Type::Never; }
 
     void check(Stmt& stmt, LetStmt& s) {
         Type var_type;
@@ -446,13 +1190,14 @@ private:
         if (s.type) {
             var_type = resolve_type(*s.type);
             init = check_expr(*s.init, var_type);
-            if (!compatible(init, var_type)) diag_.error(s.init->span, "변수 '" + s.name + "': " + need(var_type, init));
+            if (!fits(init, var_type)) diag_.error(s.init->span, "변수 '" + s.name + "': " + need(var_type, init));
         } else {
             init = check_expr(*s.init);
-            if (init == Type::Unit) {
+            Type r = shallow(init);
+            if (r == Type::Unit) {
                 diag_.error(s.init->span, "값이 없는 식(타입 ())은 변수에 담을 수 없습니다");
                 var_type = Type::Error;
-            } else if (init == Type::Never) {
+            } else if (r == Type::Never) {
                 diag_.error(s.init->span, "이 식은 값을 만들지 않습니다 (모든 경로가 return, break, continue로 빠져나갑니다)");
                 var_type = Type::Error;
             } else {
@@ -461,7 +1206,7 @@ private:
         }
         // 초기값을 먼저 검사한 뒤 선언한다. let x = x + 1 의 오른쪽 x는 바깥 변수다.
         s.local = declare(s.name, s.name_span, var_type, s.is_mut, /*is_param=*/false);
-        stmt.diverges = init == Type::Never;
+        stmt.diverges = shallow(init) == Type::Never;
     }
 
     // 대입 대상(이름, 필드, 원소)을 검사한다. 대입은 읽기가 아니므로 뿌리 변수를 used로 표시하지 않는다.
@@ -469,7 +1214,8 @@ private:
         if (auto* n = std::get_if<NameExpr>(&e.kind)) {
             LocalId id = lookup(n->name);
             if (id == kNoLocal) {
-                if (is_fn_name(n->name)) {
+                const Item* item = find_item(n->name);
+                if (item && item->kind == Item::Kind::Fn) {
                     diag_.error(e.span, "함수 이름에는 대입할 수 없습니다: '" + n->name + "'");
                 } else {
                     diag_.error(e.span, "알 수 없는 이름 '" + n->name + "'", suggestion(n->name, visible_locals()));
@@ -483,13 +1229,13 @@ private:
         }
         if (auto* f = std::get_if<FieldExpr>(&e.kind)) {
             Type base = check_target(*f->base);
-            e.type = field_type(e, *f, base);
+            e.type = field_type(*f, base);
             return e.type;
         }
         if (auto* ix = std::get_if<IndexExpr>(&e.kind)) {
             Type base = check_target(*ix->base);
             check_expr(*ix->index);
-            e.type = index_type(e, *ix, base);
+            e.type = index_type(*ix, base);
             return e.type;
         }
         return check_expr(e);  // 파서가 막으므로 오지 않는다
@@ -511,20 +1257,20 @@ private:
         Type value = check_expr(*s.value, target_type);
         if (s.op) {
             std::string op = std::string("'") + binary_op_text(*s.op) + "='";
-            bool str_ok = *s.op == BinaryOp::Add && target_type == Type::Str;
+            bool str_ok = *s.op == BinaryOp::Add && shallow(target_type) == Type::Str;
             if (str_ok) {
                 expect_type(*s.value, Type::Str, op + " 오른쪽");
             } else {
-                if (!compatible(target_type, Type::Int)) {
+                if (!fits(target_type, Type::Int)) {
                     diag_.error(s.op_span, op + " 연산은 " + (*s.op == BinaryOp::Add ? "int나 str" : std::string("int")) +
                                                "에만 쓸 수 있습니다 (현재: " + type_name(target_type) + ")");
                 }
                 expect_type(*s.value, Type::Int, op + " 오른쪽");
             }
-        } else if (!compatible(value, target_type)) {
+        } else if (!fits(value, target_type)) {
             diag_.error(s.value->span, what + ": " + need(target_type, value));
         }
-        stmt.diverges = value == Type::Never;
+        stmt.diverges = shallow(value) == Type::Never;
     }
 
     void check(Stmt& stmt, ReturnStmt& s) {
@@ -533,7 +1279,7 @@ private:
             Type value = check_expr(*s.value, ret);
             if (ret == Type::Unit) {
                 diag_.error(stmt.span, "반환 타입이 없는 함수에서는 값 없이 return만 쓸 수 있습니다");
-            } else if (!compatible(value, ret)) {
+            } else if (!fits(value, ret)) {
                 diag_.error(s.value->span, "반환값: " + need(ret, value));
             }
         } else if (ret != Type::Unit && ret != Type::Error) {
@@ -562,7 +1308,7 @@ private:
     }
 
     void check(Stmt& stmt, ForStmt& s) {
-        Type iter = check_expr(*s.iter);
+        Type iter = shallow(check_expr(*s.iter));
         Type index_type = Type::Error;
         Type elem_type = Type::Error;
         bool has_index = false;
@@ -576,6 +1322,11 @@ private:
             index_type = Type::Int;
             has_index = true;
         } else {
+            if (iter.is_var()) {
+                Type elem = fresh(s.iter->span, "반복 대상의 원소 타입");
+                unify(iter, tt_.array_of(elem));
+                iter = shallow(iter);
+            }
             if (iter.is_array()) {
                 elem_type = tt_.elem(iter);
             } else if (iter == Type::Str) {
@@ -609,9 +1360,9 @@ private:
         stmt.diverges = iter == Type::Never;
     }
 
-    // ---- 식 ----
+    // ================= 식 =================
 
-    // hint: 이 식이 들어갈 자리의 타입. 빈 배열 [] 처럼 스스로 타입을 정할 수 없는 식이 쓴다.
+    // hint: 이 식이 들어갈 자리의 타입. 빈 배열 [], None 처럼 스스로 타입을 정할 수 없는 식이 쓴다.
     Type check_expr(Expr& e, Type hint = Type::Error) {
         Type saved = hint_;
         hint_ = hint;
@@ -623,6 +1374,7 @@ private:
     Type check(Expr&, IntLit&) { return Type::Int; }
     Type check(Expr&, BoolLit&) { return Type::Bool; }
     Type check(Expr&, StrLit&) { return Type::Str; }
+    Type check(Expr&, UnitLit&) { return Type::Unit; }
 
     Type check(Expr& e, NameExpr& name) {
         LocalId id = lookup(name.name);
@@ -631,21 +1383,93 @@ private:
             fn_->locals[id].used = true;
             return fn_->locals[id].type;
         }
-        if (is_fn_name(name.name)) {
+        if (name.name == "panic") {
             diag_.error(e.span, "함수 이름은 값으로 쓸 수 없습니다: '" + name.name + "'");
-        } else if (struct_ids_.count(name.name)) {
-            diag_.error(e.span, "구조체 이름은 값으로 쓸 수 없습니다: '" + name.name + "'",
-                        "값을 만들려면 " + name.name + " { ... }처럼 씁니다");
-        } else if (name.name == "self") {
+            return Type::Error;
+        }
+        if (name.name == "self") {
             diag_.error(e.span, "self는 impl 블록의 메서드 안에서만 쓸 수 있습니다");
-        } else {
-            diag_.error(e.span, "알 수 없는 이름 '" + name.name + "'", suggestion(name.name, visible_locals()));
+            return Type::Error;
+        }
+        std::optional<PathRes> path = resolve_path(e);
+        if (path) return path_value(e, *path);
+        std::vector<std::string> names = visible_locals();
+        for (const auto& [alias, m] : imports_[module_]) names.push_back(alias);
+        diag_.error(e.span, "알 수 없는 이름 '" + name.name + "'", suggestion(name.name, names));
+        return Type::Error;
+    }
+
+    // 이름 경로를 값으로 썼다. 값이 없는 변형이면 열거형 값이 되고, 나머지는 에러다.
+    Type path_value(Expr& e, const PathRes& path) {
+        switch (path.kind) {
+            case PathRes::Kind::Error: return Type::Error;
+            case PathRes::Kind::Variant: {
+                const VariantDef& v = tt_.enums[path.id].variants[path.variant];
+                if (!v.payload.empty()) {
+                    std::string shown = variant_display(path.id, path.variant);
+                    diag_.error(e.span, "값을 담는 변형입니다: '" + shown + "'",
+                                "예: " + shown + "(" + std::string(v.payload.size() == 1 ? "x" : "x, y") + ")");
+                    return Type::Error;
+                }
+                std::vector<ExprPtr> no_args;
+                return make_enum(e, path.id, path.variant, std::move(no_args));
+            }
+            case PathRes::Kind::Fn:
+                diag_.error(e.span, "함수 이름은 값으로 쓸 수 없습니다: '" + path.name + "'");
+                return Type::Error;
+            case PathRes::Kind::Struct:
+                diag_.error(e.span, "구조체 이름은 값으로 쓸 수 없습니다: '" + path.name + "'",
+                            "값을 만들려면 " + path.name + " { ... }처럼 씁니다");
+                return Type::Error;
+            case PathRes::Kind::Enum:
+                diag_.error(e.span, "열거형 이름은 값으로 쓸 수 없습니다: '" + path.name + "'",
+                            "변형을 쓰세요 (예: " + path.name + "." + tt_.enums[path.id].variants[0].name + ")");
+                return Type::Error;
+            case PathRes::Kind::Trait:
+                diag_.error(e.span, "트레잇 이름은 값으로 쓸 수 없습니다: '" + path.name + "'");
+                return Type::Error;
+            case PathRes::Kind::Module:
+                diag_.error(e.span, "모듈 이름은 값으로 쓸 수 없습니다: '" + path.name + "'");
+                return Type::Error;
         }
         return Type::Error;
     }
 
+    // 열거형 값을 만든다. e를 EnumLit로 바꾸고 인자를 검사한다
+    Type make_enum(Expr& e, int enum_decl, int variant, std::vector<ExprPtr> args) {
+        Type hint = shallow(hint_);
+        const EnumDef& def = tt_.enums[enum_decl];
+        std::string shown = variant_display(enum_decl, variant);
+        std::vector<Type> targs = fresh_args(def.generics, e.span, "'" + shown + "'");
+        Type result = tt_.enum_of(enum_decl, targs);
+        if (hint.is_enum() && tt_.inst(hint).decl == enum_decl) unify(result, hint);
+        std::vector<Type> payload = tt_.payload_types(result, variant);
+
+        e.kind = EnumLit{variant, std::move(args)};
+        auto& lit = std::get<EnumLit>(e.kind);
+        bool diverges = false;
+        for (size_t i = 0; i < lit.args.size(); ++i) {
+            Type h = i < payload.size() ? payload[i] : Type::Error;
+            if (shallow(check_expr(*lit.args[i], h)) == Type::Never) diverges = true;
+        }
+        if (lit.args.size() != payload.size()) {
+            diag_.error(e.span, "변형 '" + shown + "'의 값 개수: " + std::to_string(payload.size()) + "개 필요 (현재: " +
+                                    std::to_string(lit.args.size()) + "개)");
+        }
+        for (size_t i = 0; i < lit.args.size() && i < payload.size(); ++i) {
+            const Expr& a = *lit.args[i];
+            if (shallow(a.type) == Type::Unit && shallow(payload[i]) != Type::Unit) {
+                diag_.error(a.span, "값이 없는 식(타입 ())은 변형에 담을 수 없습니다");
+                continue;
+            }
+            expect_type(a, payload[i], "변형 '" + shown + "'의 값 " + std::to_string(i + 1));
+        }
+        require_bounds(def.generics, targs, e.span, "열거형 '" + def.name + "'");
+        return diverges ? Type::Never : result;
+    }
+
     Type check(Expr&, UnaryExpr& u) {
-        Type t = check_expr(*u.operand);
+        Type t = shallow(check_expr(*u.operand));
         if (t == Type::Never) return Type::Never;
         if (u.op == UnaryOp::Neg) {
             expect_type(*u.operand, Type::Int, "'-' 연산");
@@ -656,8 +1480,8 @@ private:
     }
 
     Type check(Expr&, BinaryExpr& b) {
-        Type lt = check_expr(*b.lhs);
-        Type rt = check_expr(*b.rhs);
+        Type lt = shallow(check_expr(*b.lhs));
+        Type rt = shallow(check_expr(*b.rhs, b.op == BinaryOp::Eq || b.op == BinaryOp::Ne ? lt : Type::Error));
         std::string op = std::string("'") + binary_op_text(b.op) + "' 연산";
 
         Type result = Type::Bool;
@@ -671,7 +1495,7 @@ private:
             bool str_allowed = b.op == BinaryOp::Add || is_comparison(b.op);
             bool any_str = lt == Type::Str || rt == Type::Str;
             if (str_allowed && any_str) {
-                if (!skip(lt) && !skip(rt) && lt != rt) {
+                if (!skip(lt) && !skip(rt) && !unify(lt, rt)) {
                     Type other = lt == Type::Str ? rt : lt;
                     std::string help = other == Type::Int || other == Type::Bool
                                            ? "값을 문자열로 바꾸려면 to_str()을 쓰세요 (예: n.to_str())"
@@ -696,28 +1520,44 @@ private:
     void check_equality(const BinaryExpr& b, Type lt, Type rt, const std::string& op) {
         if (skip(lt) || skip(rt)) return;
         for (const Expr* side : {b.lhs.get(), b.rhs.get()}) {
-            if (!is_value_type(side->type)) {
+            if (!is_value_type(shallow(side->type))) {
                 diag_.error(side->span, op + ": 값 필요 (현재: " + type_name(side->type) + ")");
                 return;
             }
-            if (side->type.is_struct() || side->type.is_array()) {
-                diag_.error(b.op_span, op + ": 구조체와 배열은 아직 비교할 수 없습니다 (현재: " +
-                                           type_name(side->type) + ")",
-                            "필드나 원소를 하나씩 비교하세요");
-                return;
-            }
         }
-        if (lt != rt) {
+        if (!unify(lt, rt)) {
             diag_.error(b.op_span, op + "의 양쪽 타입이 다릅니다 (" + type_name(lt) + ", " + type_name(rt) + ")");
+            return;
+        }
+        Type t = tt_.zonk(lt);
+        if (tt_.has_param(t)) {
+            if (!satisfies(t, kEqTrait)) {
+                diag_.error(b.op_span, op + ": 타입 매개변수끼리 비교하려면 Eq 제약이 필요합니다 (현재: " + type_name(t) + ")",
+                            "예: fn f<T: Eq>(a: T, b: T)");
+            }
         }
     }
 
     // ---- 호출 ----
 
     Type check(Expr& e, CallExpr& call) {
-        if (auto* callee = std::get_if<NameExpr>(&call.callee->kind)) return check_fn_call(e, call, *callee);
+        if (auto* callee = std::get_if<NameExpr>(&call.callee->kind)) return check_name_call(e, call, *callee);
         if (auto* field = std::get_if<FieldExpr>(&call.callee->kind)) {
-            if (auto sid = type_name_expr(*field->base)) return check_static_call(e, call, *field, *sid);
+            std::optional<PathRes> path = resolve_path(*call.callee);
+            if (path && path->kind != PathRes::Kind::Error) return check_path_call(e, call, *path);
+            if (path) {
+                check_args_loose(call);
+                return Type::Error;
+            }
+            std::optional<PathRes> base = resolve_path(*field->base);
+            if (base) {
+                if (base->kind == PathRes::Kind::Struct || base->kind == PathRes::Kind::Enum) {
+                    return check_static_call(e, call, *field, *base);
+                }
+                if (base->kind != PathRes::Kind::Error) path_value(*field->base, *base);
+                check_args_loose(call);
+                return Type::Error;
+            }
             return check_method_call(e, call, *field);
         }
         diag_.error(call.callee->span, "호출할 수 없는 식입니다");
@@ -725,7 +1565,7 @@ private:
         return Type::Error;
     }
 
-    Type check_fn_call(Expr& e, CallExpr& call, NameExpr& callee) {
+    Type check_name_call(Expr& e, CallExpr& call, NameExpr& callee) {
         const std::string& name = callee.name;
 
         if (LocalId id = lookup(name); id != kNoLocal) {
@@ -733,21 +1573,6 @@ private:
                                                type_name(fn_->locals[id].type) + " 변수)");
             check_args_loose(call);
             return Type::Error;
-        }
-
-        if (name == "print") {
-            call.builtin = Builtin::Print;
-            bool diverges = check_args_loose(call);
-            if (call.args.size() != 1) {
-                diag_.error(e.span, "print는 인자를 1개 받습니다 (현재 " + std::to_string(call.args.size()) + "개)");
-            } else {
-                Type t = call.args[0]->type;
-                if (!is_printable(t) && !skip(t)) {
-                    std::string help = t.is_struct() || t.is_array() ? "필드나 원소를 하나씩 출력하세요" : "";
-                    diag_.error(call.args[0]->span, "print할 수 없는 값입니다 (타입: " + type_name(t) + ")", help);
-                }
-            }
-            return diverges ? Type::Never : Type::Unit;
         }
 
         // panic("메시지"): 위치와 메시지를 출력하고 프로그램을 끝낸다. 돌아오지 않으므로 타입은 !
@@ -762,118 +1587,290 @@ private:
             return Type::Never;
         }
 
-        struct Sig {
-            Builtin b;
-            std::vector<Type> params;
-            Type ret;
-        };
-        std::optional<Sig> builtin;
-        if (name == "args") builtin = Sig{Builtin::Args, {}, tt_.array_of(Type::Str)};
-        if (name == "read_file") builtin = Sig{Builtin::ReadFile, {Type::Str}, Type::Str};
-        if (name == "write_file") builtin = Sig{Builtin::WriteFile, {Type::Str, Type::Str}, Type::Unit};
-        if (name == "read_stdin") builtin = Sig{Builtin::ReadStdin, {}, Type::Str};
-        if (builtin) {
-            call.builtin = builtin->b;
-            bool diverges = check_args(e, call, builtin->params, "함수 '" + name + "'");
-            return diverges ? Type::Never : builtin->ret;
+        if (auto sig = internal_fn(name)) {
+            if (!prog_.modules[module_].is_std) {
+                diag_.error(call.callee->span, "내부 함수는 표준 라이브러리 안에서만 쓸 수 있습니다: '" + name + "'");
+                check_args_loose(call);
+                return Type::Error;
+            }
+            call.builtin = sig->builtin;
+            bool diverges = check_args(e, call, sig->params, "함수 '" + name + "'");
+            return diverges ? Type::Never : sig->ret;
         }
 
-        auto it = fn_ids_.find(name);
-        if (it == fn_ids_.end()) {
-            if (struct_ids_.count(name)) {
-                diag_.error(call.callee->span, "구조체는 함수처럼 부를 수 없습니다: '" + name + "'",
-                            "값을 만들려면 " + name + " { ... }처럼 쓰거나 정적 메서드(예: " + name + ".new())를 부르세요");
-            } else {
-                diag_.error(call.callee->span, "알 수 없는 함수 '" + name + "'", suggestion(name, callable_names()));
-            }
+        std::optional<PathRes> path = resolve_path(*call.callee);
+        bool io_imported = false;
+        for (const auto& [alias, m] : imports_[module_]) io_imported = io_imported || prog_.modules[m].path == "std.io";
+        if (!path && name == "print" && !io_imported) {
+            diag_.error(call.callee->span, "print는 내장 함수가 아니라 std.io 모듈의 함수입니다",
+                        "파일 위쪽에 'import std.io'를 넣고 io.print(...)로 부르세요");
             check_args_loose(call);
             return Type::Error;
         }
+        if (!path) {
+            std::string help = suggestion(name, callable_names());
+            if (help.empty()) {
+                // 가져온 모듈의 공개 함수 중 비슷한 것: prnt → io.print
+                for (const auto& [alias, m] : imports_[module_]) {
+                    std::vector<std::string> fns;
+                    for (const auto& [n, item] : items_[m]) {
+                        if (item.kind == Item::Kind::Fn && item_exported(item)) fns.push_back(n);
+                    }
+                    std::string best = closest_name(name, fns);
+                    if (name == best || std::find(fns.begin(), fns.end(), name) != fns.end()) best = name;
+                    if (!best.empty()) {
+                        help = "비슷한 이름이 있습니다: '" + alias + "." + best + "'";
+                        break;
+                    }
+                }
+            }
+            diag_.error(call.callee->span, "알 수 없는 함수 '" + name + "'", help);
+            check_args_loose(call);
+            return Type::Error;
+        }
+        return check_path_call(e, call, *path);
+    }
 
-        call.fn = it->second;
+    // f(x), point.origin(), Shape.Circle(1), Some(x)
+    Type check_path_call(Expr& e, CallExpr& call, const PathRes& path) {
+        switch (path.kind) {
+            case PathRes::Kind::Fn: {
+                const FnDecl& target = prog_.fns[path.id];
+                call.fn = path.id;
+                std::vector<Type> targs = fresh_args(target.type_params, e.span, "함수 '" + target.name + "'");
+                return finish_call(e, call, targs, false, "함수 '" + target.name + "'");
+            }
+            case PathRes::Kind::Variant: {
+                std::vector<ExprPtr> args = std::move(call.args);
+                return make_enum(e, path.id, path.variant, std::move(args));
+            }
+            case PathRes::Kind::Struct:
+                diag_.error(call.callee->span, "구조체는 함수처럼 부를 수 없습니다: '" + path.name + "'",
+                            "값을 만들려면 " + path.name + " { ... }처럼 쓰거나 정적 메서드(예: " + path.name +
+                                ".new())를 부르세요");
+                break;
+            case PathRes::Kind::Enum:
+                diag_.error(call.callee->span, "열거형은 함수처럼 부를 수 없습니다: '" + path.name + "'",
+                            "변형을 쓰세요 (예: " + path.name + "." + tt_.enums[path.id].variants[0].name + "(...))");
+                break;
+            case PathRes::Kind::Trait:
+                diag_.error(call.callee->span, "트레잇은 함수처럼 부를 수 없습니다: '" + path.name + "'");
+                break;
+            case PathRes::Kind::Module:
+                diag_.error(call.callee->span, "모듈은 함수처럼 부를 수 없습니다: '" + path.name + "'");
+                break;
+            case PathRes::Kind::Error:
+                break;
+        }
+        check_args_loose(call);
+        return Type::Error;
+    }
+
+    // call.fn이 정해진 호출을 마무리한다. targs: 함수의 타입 매개변수에 넣을 타입
+    Type finish_call(Expr& e, CallExpr& call, const std::vector<Type>& targs, bool receiver, const std::string& what) {
         const FnDecl& target = prog_.fns[call.fn];
-        bool diverges = check_args(e, call, target.param_types, "함수 '" + name + "'");
-        return diverges ? Type::Never : target.ret_type;
+        std::vector<Type> params;
+        for (size_t i = receiver ? 1 : 0; i < target.param_types.size(); ++i) {
+            params.push_back(tt_.subst(target.param_types[i], targs));
+        }
+        Type ret = tt_.subst(target.ret_type, targs);
+        // 결과가 들어갈 자리의 타입을 먼저 맞춰 보면 인자의 타입을 더 잘 정할 수 있다 (예: let v: [int] = empty())
+        if (shallow(hint_) != Type::Error && !targs.empty()) unify(ret, hint_);
+        call.type_args = targs;
+        bool diverges = check_args(e, call, params, what);
+        // 인자 수가 틀렸으면 이미 보고했다. 남은 타입 인자는 에러 타입으로 정해 연쇄 에러를 막는다
+        if (call.args.size() != params.size()) {
+            for (Type t : targs) bind_leftover(t);
+        }
+        require_bounds(target.type_params, targs, e.span, what);
+        return diverges ? Type::Never : ret;
     }
 
     // Point.new(1, 2)
-    Type check_static_call(Expr& e, CallExpr& call, FieldExpr& field, int struct_id) {
-        const StructDef& def = tt_.structs[struct_id];
+    Type check_static_call(Expr& e, CallExpr& call, FieldExpr& field, const PathRes& owner) {
         call.callee->type = Type::Error;
         field.base->type = Type::Error;
-        auto it = def.methods.find(field.name);
-        if (it == def.methods.end()) {
-            std::vector<std::string> names;
-            for (const auto& [n, id] : def.methods) names.push_back(n);
-            diag_.error(field.name_span, "구조체 '" + def.name + "'에 '" + field.name + "' 메서드가 없습니다",
+        bool is_enum = owner.kind == PathRes::Kind::Enum;
+        const auto& methods = is_enum ? tt_.enums[owner.id].methods : tt_.structs[owner.id].methods;
+        std::string kind = is_enum ? "열거형" : "구조체";
+        std::string type_display = is_enum ? tt_.enums[owner.id].name : tt_.structs[owner.id].name;
+        auto it = methods.find(field.name);
+        if (it == methods.end()) {
+            std::vector<std::string> names = keys_of(methods);
+            if (is_enum) {
+                for (const VariantDef& v : tt_.enums[owner.id].variants) names.push_back(v.name);
+            }
+            diag_.error(field.name_span, kind + " '" + type_display + "'에 '" + field.name + "' 메서드가 없습니다",
                         suggestion(field.name, names));
             check_args_loose(call);
             return Type::Error;
         }
         const FnDecl& target = prog_.fns[it->second];
         if (target.self_kind != SelfKind::None) {
-            diag_.error(field.name_span, "self를 받는 메서드는 구조체 이름으로 부를 수 없습니다: '" + field.name + "'",
+            diag_.error(field.name_span, "self를 받는 메서드는 " + kind + " 이름으로 부를 수 없습니다: '" + field.name + "'",
                         "값.메서드(...) 형태로 부르세요 (예: p." + field.name + "(...))");
             check_args_loose(call);
             return Type::Error;
         }
         call.fn = it->second;
-        bool diverges = check_args(e, call, target.param_types, "메서드 '" + target.display_name() + "'");
-        return diverges ? Type::Never : target.ret_type;
+        std::vector<Type> targs = fresh_args(target.type_params, e.span, "메서드 '" + target.display_name() + "'");
+        return finish_call(e, call, targs, false, "메서드 '" + target.display_name() + "'");
     }
 
-    // p.dist2(q), v.push(1), s.len()
+    // p.dist2(q), v.push(1), s.len(), x.show()
     Type check_method_call(Expr& e, CallExpr& call, FieldExpr& field) {
-        Type recv = check_expr(*field.base);
+        Type recv = shallow(check_expr(*field.base));
         call.callee->type = Type::Error;
         if (skip(recv)) {
             bool diverges = check_args_loose(call);
             return recv == Type::Never || diverges ? Type::Never : Type::Error;
         }
-        call.has_receiver = true;
-
-        if (recv.is_struct()) {
-            const StructDef& def = tt_.structs[recv.id];
-            auto it = def.methods.find(field.name);
-            if (it == def.methods.end()) {
-                if (def.field_index.count(field.name)) {
-                    diag_.error(field.name_span, "필드는 호출할 수 없습니다: '" + field.name + "'");
-                } else {
-                    std::vector<std::string> names;
-                    for (const auto& [n, id] : def.methods) names.push_back(n);
-                    diag_.error(field.name_span, "구조체 '" + def.name + "'에 '" + field.name + "' 메서드가 없습니다",
-                                suggestion(field.name, names));
-                }
-                check_args_loose(call);
-                return Type::Error;
-            }
-            const FnDecl& target = prog_.fns[it->second];
-            if (target.self_kind == SelfKind::None) {
-                diag_.error(field.name_span, "self가 없는 정적 메서드는 값으로 부를 수 없습니다: '" + field.name + "'",
-                            def.name + "." + field.name + "(...)처럼 구조체 이름으로 부르세요");
-                check_args_loose(call);
-                return Type::Error;
-            }
-            call.fn = it->second;
-            call.mut_receiver = target.self_kind == SelfKind::Mut;
-            if (call.mut_receiver) require_mutable(*field.base, field.name);
-            std::vector<Type> params(target.param_types.begin() + 1, target.param_types.end());
-            bool diverges = check_args(e, call, params, "메서드 '" + target.display_name() + "'");
-            return diverges ? Type::Never : target.ret_type;
-        }
-
-        auto sig = builtin_method(recv, field.name);
-        if (!sig) {
-            diag_.error(field.name_span, type_name(recv) + " 타입에는 '" + field.name + "' 메서드가 없습니다",
-                        suggestion(field.name, builtin_method_names(recv)));
+        if (recv.is_var()) {
+            diag_.error(field.name_span, "값의 타입을 알 수 없어 메서드를 찾을 수 없습니다: '" + field.name + "'",
+                        "변수에 타입을 적어 주세요");
             check_args_loose(call);
             return Type::Error;
         }
-        call.builtin = sig->builtin;
-        call.mut_receiver = sig->mut_self;
-        if (sig->mut_self) require_mutable(*field.base, field.name);
-        bool diverges = check_args(e, call, sig->params, "메서드 '" + field.name + "'");
-        return diverges ? Type::Never : sig->ret;
+        call.has_receiver = true;
+
+        // 타입 매개변수: 제약으로 준 트레잇의 메서드
+        if (recv.is_param()) {
+            const TypeParamInfo& p = (*ctx_)[recv.id];
+            for (int t : p.bounds) {
+                const TraitDef& trait = tt_.traits[t];
+                auto it = trait.methods.find(field.name);
+                if (it == trait.methods.end()) continue;
+                call.trait = t;
+                call.trait_method = field.name;
+                if (t == kHashTrait) return check_args(e, call, {}, "메서드 'hash'") ? Type::Never : Type::Int;
+                const FnDecl& decl = prog_.fns[it->second];
+                call.mut_receiver = decl.self_kind == SelfKind::Mut;
+                if (call.mut_receiver) require_mutable(*field.base, field.name);
+                std::vector<Type> params(decl.param_types.begin() + 1, decl.param_types.end());
+                bool diverges = check_args(e, call, params, "메서드 '" + trait.name + "." + field.name + "'");
+                return diverges ? Type::Never : decl.ret_type;
+            }
+            diag_.error(field.name_span, "타입 매개변수 '" + p.name + "'에는 '" + field.name + "' 메서드가 없습니다",
+                        "제약을 더하세요 (예: " + p.name + ": Show)");
+            check_args_loose(call);
+            return Type::Error;
+        }
+
+        // 구조체·열거형 자체의 메서드
+        if (recv.is_adt()) {
+            const auto& methods = recv.is_enum() ? tt_.edef(recv).methods : tt_.sdef(recv).methods;
+            auto it = methods.find(field.name);
+            if (it != methods.end()) {
+                const FnDecl& target = prog_.fns[it->second];
+                std::string type_display = recv.is_enum() ? tt_.edef(recv).name : tt_.sdef(recv).name;
+                if (target.self_kind == SelfKind::None) {
+                    diag_.error(field.name_span,
+                                "self가 없는 정적 메서드는 값으로 부를 수 없습니다: '" + field.name + "'",
+                                type_display + "." + field.name + "(...)처럼 " +
+                                    (recv.is_enum() ? "열거형" : "구조체") + " 이름으로 부르세요");
+                    check_args_loose(call);
+                    return Type::Error;
+                }
+                call.fn = it->second;
+                call.mut_receiver = target.self_kind == SelfKind::Mut;
+                if (call.mut_receiver) require_mutable(*field.base, field.name);
+                std::vector<Type> targs = tt_.inst(recv).args;
+                for (size_t i = targs.size(); i < target.type_params.size(); ++i) {
+                    targs.push_back(fresh(e.span, "메서드 '" + target.display_name() + "'의 타입 인자 " +
+                                                      target.type_params[i].name));
+                }
+                return finish_call(e, call, targs, true, "메서드 '" + target.display_name() + "'");
+            }
+        }
+
+        // 트레잇 구현의 메서드
+        for (const ImplDef& impl : tt_.impls) {
+            if (!(impl.target == recv)) continue;
+            auto it = impl.methods.find(field.name);
+            if (it == impl.methods.end()) continue;
+            const FnDecl& target = prog_.fns[it->second];
+            call.fn = it->second;
+            call.mut_receiver = target.self_kind == SelfKind::Mut;
+            if (call.mut_receiver) require_mutable(*field.base, field.name);
+            return finish_call(e, call, {}, true, "메서드 '" + target.display_name() + "'");
+        }
+
+        // 기본 타입의 내장 메서드
+        if (auto sig = builtin_method(recv, field.name)) {
+            call.builtin = sig->builtin;
+            call.mut_receiver = sig->mut_self;
+            if (sig->mut_self) require_mutable(*field.base, field.name);
+            bool diverges = check_args(e, call, sig->params, "메서드 '" + field.name + "'");
+            return diverges ? Type::Never : sig->ret;
+        }
+
+        if (recv.is_struct() && tt_.sdef(recv).field_index.count(field.name)) {
+            diag_.error(field.name_span, "필드는 호출할 수 없습니다: '" + field.name + "'");
+        } else if (recv.is_adt()) {
+            const auto& methods = recv.is_enum() ? tt_.edef(recv).methods : tt_.sdef(recv).methods;
+            std::vector<std::string> names = keys_of(methods);
+            for (const ImplDef& impl : tt_.impls) {
+                if (impl.target == recv) {
+                    for (const auto& [n, f] : impl.methods) names.push_back(n);
+                }
+            }
+            std::string kind = recv.is_enum() ? "열거형" : "구조체";
+            std::string type_display = recv.is_enum() ? tt_.edef(recv).name : tt_.sdef(recv).name;
+            diag_.error(field.name_span, kind + " '" + type_display + "'에 '" + field.name + "' 메서드가 없습니다",
+                        suggestion(field.name, names));
+        } else {
+            std::vector<std::string> names = builtin_method_names(recv);
+            for (const ImplDef& impl : tt_.impls) {
+                if (impl.target == recv) {
+                    for (const auto& [n, f] : impl.methods) names.push_back(n);
+                }
+            }
+            diag_.error(field.name_span, type_name(recv) + " 타입에는 '" + field.name + "' 메서드가 없습니다",
+                        suggestion(field.name, names));
+        }
+        check_args_loose(call);
+        return Type::Error;
+    }
+
+    // int, bool, str, 배열에 붙은 내장 메서드
+    std::optional<BuiltinSig> builtin_method(Type recv, const std::string& name) {
+        if (recv.is_array()) {
+            Type elem = tt_.elem(recv);
+            if (name == "len") return BuiltinSig{Builtin::ArrLen, {}, Type::Int};
+            if (name == "push") return BuiltinSig{Builtin::ArrPush, {elem}, Type::Unit, true};
+            if (name == "pop") return BuiltinSig{Builtin::ArrPop, {}, elem, true};
+            return std::nullopt;
+        }
+        if (recv == Type::Str) {
+            Type strs = tt_.array_of(Type::Str);
+            if (name == "len") return BuiltinSig{Builtin::StrLen, {}, Type::Int};
+            if (name == "byte_at") return BuiltinSig{Builtin::StrByteAt, {Type::Int}, Type::Int};
+            if (name == "slice") return BuiltinSig{Builtin::StrSlice, {Type::Int, Type::Int}, Type::Str};
+            if (name == "split") return BuiltinSig{Builtin::StrSplit, {Type::Str}, strs};
+            if (name == "split_whitespace") return BuiltinSig{Builtin::StrSplitWs, {}, strs};
+            if (name == "lines") return BuiltinSig{Builtin::StrLines, {}, strs};
+            if (name == "trim") return BuiltinSig{Builtin::StrTrim, {}, Type::Str};
+            if (name == "contains") return BuiltinSig{Builtin::StrContains, {Type::Str}, Type::Bool};
+            if (name == "starts_with") return BuiltinSig{Builtin::StrStartsWith, {Type::Str}, Type::Bool};
+            if (name == "hash") return BuiltinSig{Builtin::HashStr, {}, Type::Int};
+            if (name == "to_int" && prog_.option_enum >= 0) {
+                return BuiltinSig{Builtin::StrToInt, {}, tt_.enum_of(prog_.option_enum, {Type::Int})};
+            }
+            return std::nullopt;
+        }
+        if (recv == Type::Int && name == "hash") return BuiltinSig{Builtin::HashInt, {}, Type::Int};
+        if (recv == Type::Bool && name == "hash") return BuiltinSig{Builtin::HashBool, {}, Type::Int};
+        return std::nullopt;
+    }
+
+    std::vector<std::string> builtin_method_names(Type recv) const {
+        if (recv.is_array()) return {"len", "push", "pop"};
+        if (recv == Type::Str) {
+            return {"len",  "byte_at",  "slice",       "split", "split_whitespace", "lines",
+                    "trim", "contains", "starts_with", "hash",  "to_int"};
+        }
+        if (recv == Type::Int || recv == Type::Bool) return {"hash"};
+        return {};
     }
 
     // 인자를 매개변수 타입과 맞춰 검사한다. 빠져나가는 인자가 있으면 true.
@@ -881,7 +1878,7 @@ private:
         bool diverges = false;
         for (size_t i = 0; i < call.args.size(); ++i) {
             Type hint = i < params.size() ? params[i] : Type::Error;
-            if (check_expr(*call.args[i], hint) == Type::Never) diverges = true;
+            if (shallow(check_expr(*call.args[i], hint)) == Type::Never) diverges = true;
         }
         if (call.args.size() != params.size()) {
             diag_.error(e.span, what + "의 인자 수: " + std::to_string(params.size()) + "개 필요 (현재: " +
@@ -897,7 +1894,7 @@ private:
     bool check_args_loose(CallExpr& call) {
         bool diverges = false;
         for (ExprPtr& arg : call.args) {
-            if (check_expr(*arg) == Type::Never) diverges = true;
+            if (shallow(check_expr(*arg)) == Type::Never) diverges = true;
         }
         return diverges;
     }
@@ -905,18 +1902,37 @@ private:
     // ---- 필드, 인덱스, 리터럴 ----
 
     Type check(Expr& e, FieldExpr& f) {
+        if (std::optional<PathRes> path = resolve_path(e)) return path_value(e, *path);
+        if (auto base_path = resolve_path(*f.base)) {
+            if (base_path->kind == PathRes::Kind::Error) return Type::Error;
+            if (base_path->kind == PathRes::Kind::Enum) {
+                const EnumDef& def = tt_.enums[base_path->id];
+                std::vector<std::string> names;
+                for (const VariantDef& v : def.variants) names.push_back(v.name);
+                diag_.error(f.name_span, "열거형 '" + def.name + "'에 '" + f.name + "' 변형이 없습니다",
+                            suggestion(f.name, names));
+                return Type::Error;
+            }
+            return path_value(*f.base, *base_path);
+        }
         Type base = check_expr(*f.base);
-        return field_type(e, f, base);
+        return field_type(f, base);
     }
 
-    Type field_type(const Expr&, FieldExpr& f, Type base) {
+    Type field_type(FieldExpr& f, Type base) {
+        base = shallow(base);
         if (skip(base)) return base;
+        if (base.is_var()) {
+            diag_.error(f.name_span, "값의 타입을 알 수 없어 필드를 찾을 수 없습니다: '" + f.name + "'",
+                        "변수에 타입을 적어 주세요");
+            return Type::Error;
+        }
         if (base.is_struct()) {
-            const StructDef& def = tt_.structs[base.id];
+            const StructDef& def = tt_.sdef(base);
             auto it = def.field_index.find(f.name);
             if (it != def.field_index.end()) {
                 f.field = it->second;
-                return def.fields[it->second].type;
+                return tt_.field_type(base, it->second);
             }
             if (def.methods.count(f.name)) {
                 diag_.error(f.name_span, "메서드는 괄호를 붙여 불러야 합니다: '" + f.name + "'", "예: " + f.name + "(...)");
@@ -928,7 +1944,9 @@ private:
             }
             return Type::Error;
         }
-        if (builtin_method(base, f.name)) {
+        bool impl_method = false;
+        for (const ImplDef& impl : tt_.impls) impl_method = impl_method || (impl.target == base && impl.methods.count(f.name));
+        if (builtin_method(base, f.name) || impl_method) {
             diag_.error(f.name_span, "메서드는 괄호를 붙여 불러야 합니다: '" + f.name + "'", "예: " + f.name + "()");
         } else {
             diag_.error(f.name_span, "필드 '" + f.name + "': 구조체 필요 (현재: " + type_name(base) + ")");
@@ -936,16 +1954,22 @@ private:
         return Type::Error;
     }
 
-    Type check(Expr& e, IndexExpr& ix) {
+    Type check(Expr&, IndexExpr& ix) {
         Type base = check_expr(*ix.base);
         check_expr(*ix.index);
-        return index_type(e, ix, base);
+        return index_type(ix, base);
     }
 
-    Type index_type(const Expr&, IndexExpr& ix, Type base) {
+    Type index_type(IndexExpr& ix, Type base) {
         expect_type(*ix.index, Type::Int, "인덱스");
-        if (base == Type::Never || ix.index->type == Type::Never) return Type::Never;
+        base = shallow(base);
+        if (base == Type::Never || shallow(ix.index->type) == Type::Never) return Type::Never;
         if (base == Type::Error) return Type::Error;
+        if (base.is_var()) {
+            Type elem = fresh(ix.base->span, "배열의 원소 타입");
+            unify(base, tt_.array_of(elem));
+            return elem;
+        }
         if (base.is_array()) return tt_.elem(base);
         if (base == Type::Str) {
             diag_.error(ix.base->span, "문자열은 인덱스로 읽을 수 없습니다",
@@ -956,22 +1980,44 @@ private:
         return Type::Error;
     }
 
-    Type check(Expr&, StructLit& lit) {
-        auto it = struct_ids_.find(lit.name);
-        if (it == struct_ids_.end()) {
-            diag_.error(lit.name_span, "알 수 없는 구조체 '" + lit.name + "'", suggestion(lit.name, struct_names()));
+    Type check(Expr& e, StructLit& lit) {
+        std::optional<Item> item;
+        if (!lit.qual.empty()) {
+            if (auto m = find_module(lit.qual)) {
+                item = module_item(*m, lit.name, lit.name_span);
+            } else {
+                diag_.error(lit.name_span, "알 수 없는 모듈 '" + lit.qual + "'",
+                            suggestion(lit.qual, keys_of(imports_[module_])));
+            }
+            if (!item) {
+                for (StructLitField& f : lit.fields) check_expr(*f.value);
+                return Type::Error;
+            }
+        } else if (const Item* found = find_item(lit.name)) {
+            item = *found;
+        }
+        if (!item || item->kind != Item::Kind::Struct) {
+            std::vector<std::string> names;
+            for (const auto& [n, it] : items_[module_]) {
+                if (it.kind == Item::Kind::Struct) names.push_back(n);
+            }
+            diag_.error(lit.name_span, "알 수 없는 구조체 '" + lit.name + "'", suggestion(lit.name, names));
             for (StructLitField& f : lit.fields) check_expr(*f.value);
             return Type::Error;
         }
-        const StructDef& def = tt_.structs[it->second];
+        const StructDef& def = tt_.structs[item->id];
+        std::vector<Type> targs = fresh_args(def.generics, e.span, "구조체 '" + def.name + "'");
+        Type result = tt_.struct_of(item->id, targs);
+        if (shallow(hint_).is_struct() && tt_.inst(shallow(hint_)).decl == item->id) unify(result, hint_);
+
         std::vector<bool> given(def.fields.size(), false);
         bool diverges = false;
         lit.field_index.assign(lit.fields.size(), -1);
         for (size_t i = 0; i < lit.fields.size(); ++i) {
             StructLitField& f = lit.fields[i];
             auto fi = def.field_index.find(f.name);
-            Type expected = fi == def.field_index.end() ? Type::Error : def.fields[fi->second].type;
-            if (check_expr(*f.value, expected) == Type::Never) diverges = true;
+            Type expected = fi == def.field_index.end() ? Type::Error : tt_.field_type(result, fi->second);
+            if (shallow(check_expr(*f.value, expected)) == Type::Never) diverges = true;
             if (fi == def.field_index.end()) {
                 std::vector<std::string> names;
                 for (const FieldDef& fd : def.fields) names.push_back(fd.name);
@@ -992,39 +2038,40 @@ private:
             if (!given[i]) missing += (missing.empty() ? "" : ", ") + def.fields[i].name;
         }
         if (!missing.empty()) diag_.error(lit.name_span, "구조체 '" + def.name + "'의 필드가 빠졌습니다: " + missing);
-        return diverges ? Type::Never : Type::struct_type(it->second);
+        require_bounds(def.generics, targs, e.span, "구조체 '" + def.name + "'");
+        return diverges ? Type::Never : result;
     }
 
+    Type check(Expr&, EnumLit&) { return Type::Error; }  // sema가 만드는 노드라 여기 오지 않는다
+
     Type check(Expr& e, ArrayLit& lit) {
-        Type hint = hint_;
-        Type elem_hint = hint.is_array() ? tt_.elem(hint) : Type::Error;
+        Type hint = shallow(hint_);
         if (lit.elems.empty()) {
             if (hint.is_array()) return hint;
-            diag_.error(e.span, "빈 배열의 원소 타입을 알 수 없습니다", "타입을 적어 주세요 (예: let v: [int] = [])");
-            return Type::Error;
+            return tt_.array_of(fresh(e.span, "빈 배열"));
         }
         bool diverges = false;
-        Type elem = elem_hint;
+        Type elem = hint.is_array() ? tt_.elem(hint) : Type::Error;
         for (ExprPtr& x : lit.elems) {
-            Type t = check_expr(*x, elem);
+            Type t = shallow(check_expr(*x, elem));
             if (t == Type::Never) diverges = true;
-            if (elem == Type::Error && is_value_type(t)) elem = t;
+            if (shallow(elem) == Type::Error && is_value_type(t)) elem = t;
         }
         for (ExprPtr& x : lit.elems) {
-            if (x->type == Type::Unit) {
+            if (shallow(x->type) == Type::Unit) {
                 diag_.error(x->span, "값이 없는 식(타입 ())은 배열에 담을 수 없습니다");
             } else {
                 expect_type(*x, elem, "배열 원소");
             }
         }
         if (diverges) return Type::Never;
-        return elem == Type::Error ? Type::Error : tt_.array_of(elem);
+        return shallow(elem) == Type::Error ? Type::Error : tt_.array_of(elem);
     }
 
     Type check(Expr&, ArrayFill& fill) {
-        Type hint = hint_;
-        Type elem = check_expr(*fill.elem, hint.is_array() ? tt_.elem(hint) : Type::Error);
-        Type count = check_expr(*fill.count);
+        Type hint = shallow(hint_);
+        Type elem = shallow(check_expr(*fill.elem, hint.is_array() ? tt_.elem(hint) : Type::Error));
+        Type count = shallow(check_expr(*fill.count));
         expect_type(*fill.count, Type::Int, "배열 크기");
         if (elem == Type::Never || count == Type::Never) return Type::Never;
         if (elem == Type::Unit) {
@@ -1038,13 +2085,13 @@ private:
 
     Type check(Expr&, IfExpr& ife) {
         Type hint = hint_;
-        Type cond = check_expr(*ife.cond);
+        Type cond = shallow(check_expr(*ife.cond));
         expect_type(*ife.cond, Type::Bool, "if 조건");
-        Type then_type = check_block(ife.then_block, true, hint);
+        Type then_type = shallow(check_block(ife.then_block, true, hint));
 
         Type result;
         if (ife.else_expr) {
-            Type else_type = check_expr(*ife.else_expr, hint);
+            Type else_type = shallow(check_expr(*ife.else_expr, is_value_type(then_type) ? then_type : hint));
             result = join_branches(ife, then_type, else_type);
         } else {
             result = Type::Unit;
@@ -1062,7 +2109,7 @@ private:
         if (then_type == Type::Error || else_type == Type::Error) return Type::Error;
         if (then_type == Type::Never) return else_type;
         if (else_type == Type::Never) return then_type;
-        if (then_type == else_type) return then_type;
+        if (unify(then_type, else_type)) return then_type;
         diag_.error(ife.else_expr->span, "if와 else의 값 타입이 다릅니다 (then: " + type_name(then_type) +
                                              ", else: " + type_name(else_type) + ")");
         return Type::Error;
@@ -1070,17 +2117,482 @@ private:
 
     Type check(Expr&, BlockExpr& b) { return check_block(b.block, true, hint_); }
 
+    // ---- ? ----
+
+    Type check(Expr& e, TryExpr& t) {
+        Type inner = shallow(check_expr(*t.inner));
+        if (skip(inner)) return inner;
+        Type ret = shallow(fn_->ret_type);
+        bool is_result = inner.is_enum() && tt_.inst(inner).decl == prog_.result_enum;
+        bool is_option = inner.is_enum() && tt_.inst(inner).decl == prog_.option_enum;
+        if (!is_result && !is_option) {
+            if (inner.is_var()) {
+                diag_.error(t.inner->span, "값의 타입을 알 수 없어 ? 연산을 쓸 수 없습니다", "변수에 타입을 적어 주세요");
+            } else {
+                diag_.error(e.span, "? 연산은 Result나 Option 값에만 쓸 수 있습니다 (현재: " + type_name(inner) + ")");
+            }
+            return Type::Error;
+        }
+        int want = is_result ? prog_.result_enum : prog_.option_enum;
+        const char* kind = is_result ? "Result" : "Option";
+        bool ret_ok = ret.is_enum() && tt_.inst(ret).decl == want;
+        if (!ret_ok) {
+            diag_.error(e.span, std::string(kind) + " 값의 ? 연산은 " + kind + "를 돌려주는 함수 안에서만 쓸 수 있습니다 (함수 '" +
+                                    fn_->display_name() + "'의 반환 타입: " + type_name(ret) + ")");
+            return tt_.inst(inner).args[0];
+        }
+        if (is_result && !unify(tt_.inst(inner).args[1], tt_.inst(ret).args[1])) {
+            diag_.error(e.span, "? 연산의 에러 타입이 함수의 반환 타입과 다릅니다 (값: " + type_name(inner) +
+                                    ", 함수: " + type_name(ret) + ")",
+                        "에러 타입이 같아야 합니다. 다르면 match로 바꿔서 돌려주세요");
+        }
+        return tt_.inst(inner).args[0];
+    }
+
+    // ================= match =================
+
+    Type check(Expr& e, MatchExpr& m) {
+        Type hint = hint_;
+        Type scrut = shallow(check_expr(*m.scrutinee));
+        Type result = Type::Never;
+        bool result_error = false;
+        Type first_value = Type::Error;  // 처음 값을 만든 팔의 타입 (에러 메시지용)
+        for (MatchArm& arm : m.arms) {
+            scopes_.emplace_back();
+            std::unordered_map<std::string, LocalId> bindings;
+            bind_mode_ = BindMode::Declare;
+            pat_bindings_ = &bindings;
+            check_pattern(arm.pattern, scrut);
+            pat_bindings_ = nullptr;
+            if (arm.guard) {
+                check_expr(*arm.guard);
+                expect_type(*arm.guard, Type::Bool, "match 가드");
+            }
+            Type body_hint = is_value_type(shallow(result)) ? result : hint;
+            Type t = shallow(check_expr(*arm.body, body_hint));
+            scopes_.pop_back();
+            if (t == Type::Error) {
+                result_error = true;
+            } else if (t != Type::Never) {
+                if (result == Type::Never) {
+                    result = t;
+                    first_value = t;
+                } else if (!unify(t, result)) {
+                    diag_.error(arm.body->span, "match 팔의 값 타입이 다릅니다 (앞 팔: " + type_name(first_value) +
+                                                    ", 이 팔: " + type_name(t) + ")");
+                    result_error = true;
+                }
+            }
+        }
+        if (!skip(scrut)) check_exhaustive(e, m, scrut);
+        if (scrut == Type::Never) return Type::Never;
+        if (m.arms.empty()) return Type::Never;
+        return result_error ? Type::Error : result;
+    }
+
+    enum class BindMode { Declare, Rebind };
+
+    // 패턴을 expected 타입의 값에 맞춰 검사하고 변수를 선언한다
+    void check_pattern(Pattern& p, Type expected) {
+        p.type = expected;
+        Type t = shallow(expected);
+        std::visit(
+            [&](auto& k) {
+                using K = std::decay_t<decltype(k)>;
+                if constexpr (std::is_same_v<K, WildPat>) {
+                } else if constexpr (std::is_same_v<K, UnitPat>) {
+                    if (!skip(t) && !unify(t, Type::Unit)) {
+                        diag_.error(p.span, "패턴의 타입이 다릅니다 (값: " + type_name(t) + ", 패턴: ())");
+                    }
+                } else if constexpr (std::is_same_v<K, LitPat>) {
+                    Type lit = std::holds_alternative<int64_t>(k.value)  ? Type::Int
+                               : std::holds_alternative<bool>(k.value) ? Type::Bool
+                                                                        : Type::Str;
+                    if (!skip(t) && !unify(t, lit)) {
+                        diag_.error(p.span, "패턴의 타입이 다릅니다 (값: " + type_name(t) + ", 패턴: " + type_name(lit) + ")");
+                    }
+                } else if constexpr (std::is_same_v<K, IdentPat>) {
+                    if (auto it = bare_variants_.find(k.name); it != bare_variants_.end()) {
+                        const VariantDef& v = tt_.enums[it->second.first].variants[it->second.second];
+                        if (!v.payload.empty()) {
+                            diag_.error(p.span, "변형 '" + k.name + "'의 값을 패턴에 적어야 합니다 (예: " + k.name + "(_))");
+                            return;
+                        }
+                        if (match_enum_type(p, t, it->second.first)) k.variant = it->second.second;
+                        return;
+                    }
+                    bind_name(p, k, expected);
+                } else if constexpr (std::is_same_v<K, VariantPat>) {
+                    check_variant_pattern(p, k, t);
+                } else if constexpr (std::is_same_v<K, OrPat>) {
+                    check_or_pattern(k, expected);
+                }
+            },
+            p.kind);
+    }
+
+    void bind_name(Pattern& p, IdentPat& k, Type type) {
+        auto& bindings = *pat_bindings_;
+        if (bind_mode_ == BindMode::Rebind) {
+            auto it = bindings.find(k.name);
+            if (it == bindings.end()) {
+                diag_.error(p.span, "'|'로 묶은 패턴은 모두 같은 변수를 써야 합니다: '" + k.name + "'");
+                return;
+            }
+            k.local = it->second;
+            rebound_.insert(k.name);
+            if (!unify(fn_->locals[it->second].type, type)) {
+                diag_.error(p.span, "'|'로 묶은 패턴에서 변수 '" + k.name + "'의 타입이 다릅니다");
+            }
+            return;
+        }
+        if (bindings.count(k.name)) {
+            diag_.error(p.span, "패턴에 같은 이름을 두 번 썼습니다: '" + k.name + "'");
+            return;
+        }
+        k.local = declare(k.name, p.span, type, false, false);
+        pattern_locals_.insert(k.local);
+        bindings[k.name] = k.local;
+    }
+
+    void check_or_pattern(OrPat& o, Type expected) {
+        BindMode saved = bind_mode_;
+        auto before = *pat_bindings_;
+        for (size_t i = 0; i < o.alts.size(); ++i) {
+            if (i == 0) {
+                check_pattern(o.alts[i], expected);
+                continue;
+            }
+            bind_mode_ = BindMode::Rebind;
+            rebound_.clear();
+            check_pattern(o.alts[i], expected);
+            for (const auto& [name, id] : *pat_bindings_) {
+                if (!before.count(name) && !rebound_.count(name)) {
+                    diag_.error(o.alts[i].span, "'|'로 묶은 패턴은 모두 같은 변수를 써야 합니다: '" + name + "'");
+                }
+            }
+            bind_mode_ = saved;
+        }
+    }
+
+    // 패턴이 enum_decl 열거형 값에 맞는지. 맞으면 true
+    bool match_enum_type(const Pattern& p, Type t, int enum_decl) {
+        if (skip(t)) return true;
+        if (t.is_var()) {
+            const EnumDef& def = tt_.enums[enum_decl];
+            unify(t, tt_.enum_of(enum_decl, fresh_args(def.generics, p.span, "열거형 '" + def.name + "'")));
+            return true;
+        }
+        if (t.is_enum() && tt_.inst(t).decl == enum_decl) return true;
+        diag_.error(p.span, "패턴의 타입이 다릅니다 (값: " + type_name(t) + ", 패턴: " + tt_.enums[enum_decl].name + ")");
+        return false;
+    }
+
+    void check_variant_pattern(Pattern& p, VariantPat& vp, Type t) {
+        // 경로 해석: Some, Shape.Circle, shapes.Shape.Circle
+        int enum_decl = -1;
+        int variant = -1;
+        if (vp.path.size() == 1) {
+            if (auto it = bare_variants_.find(vp.path[0]); it != bare_variants_.end()) {
+                enum_decl = it->second.first;
+                variant = it->second.second;
+            } else {
+                diag_.error(vp.path_span, "알 수 없는 변형 '" + vp.path[0] + "'",
+                            "열거형 이름을 붙여 쓰세요 (예: Shape." + vp.path[0] + ")");
+            }
+        } else {
+            std::optional<Item> item;
+            const std::string& enum_name = vp.path[vp.path.size() - 2];
+            if (vp.path.size() == 3) {
+                if (auto m = find_module(vp.path[0])) {
+                    item = module_item(*m, enum_name, vp.path_span);
+                } else {
+                    diag_.error(vp.path_span, "알 수 없는 모듈 '" + vp.path[0] + "'");
+                }
+            } else if (vp.path.size() == 2) {
+                if (const Item* found = find_item(enum_name)) {
+                    item = *found;
+                } else {
+                    diag_.error(vp.path_span, "알 수 없는 열거형 '" + enum_name + "'");
+                }
+            } else {
+                diag_.error(vp.path_span, "패턴 경로가 너무 깁니다");
+            }
+            if (item && item->kind != Item::Kind::Enum) {
+                diag_.error(vp.path_span, "열거형이 아닙니다: '" + enum_name + "'");
+                item.reset();
+            }
+            if (item) {
+                const EnumDef& def = tt_.enums[item->id];
+                auto it = def.variant_index.find(vp.path.back());
+                if (it == def.variant_index.end()) {
+                    std::vector<std::string> names;
+                    for (const VariantDef& v : def.variants) names.push_back(v.name);
+                    diag_.error(vp.path_span, "열거형 '" + def.name + "'에 '" + vp.path.back() + "' 변형이 없습니다",
+                                suggestion(vp.path.back(), names));
+                } else {
+                    enum_decl = item->id;
+                    variant = it->second;
+                }
+            }
+        }
+        if (enum_decl < 0 || !match_enum_type(p, t, enum_decl)) {
+            for (Pattern& a : vp.args) check_pattern(a, Type::Error);
+            return;
+        }
+        vp.variant = variant;
+        t = shallow(t);
+        std::string shown = variant_display(enum_decl, variant);
+        std::vector<Type> payload =
+            t.is_enum() ? tt_.payload_types(t, variant) : std::vector<Type>(tt_.enums[enum_decl].variants[variant].payload.size(), Type::Error);
+        if (!vp.has_parens && !payload.empty()) {
+            diag_.error(p.span, "변형 '" + shown + "'의 값을 패턴에 적어야 합니다 (예: " + shown + "(_))");
+            return;
+        }
+        if (vp.has_parens && vp.args.size() != payload.size()) {
+            diag_.error(p.span, "변형 '" + shown + "'의 값 개수: " + std::to_string(payload.size()) + "개 필요 (패턴: " +
+                                    std::to_string(vp.args.size()) + "개)");
+            for (Pattern& a : vp.args) check_pattern(a, Type::Error);
+            return;
+        }
+        for (size_t i = 0; i < vp.args.size(); ++i) check_pattern(vp.args[i], payload[i]);
+    }
+
+    // ---- 빠짐 검사 (Maranget, "Warnings for pattern matching") ----
+
+    using Row = std::vector<const Pattern*>;  // nullptr는 와일드카드
+
+    static bool is_wild(const Pattern* p) {
+        if (!p) return true;
+        if (std::holds_alternative<WildPat>(p->kind) || std::holds_alternative<UnitPat>(p->kind)) return true;
+        if (auto* id = std::get_if<IdentPat>(&p->kind)) return id->variant < 0;
+        return false;
+    }
+
+    static std::optional<Ctor> head_ctor(const Pattern* p) {
+        if (is_wild(p)) return std::nullopt;
+        if (auto* id = std::get_if<IdentPat>(&p->kind)) return Ctor{Ctor::Kind::Variant, id->variant, ""};
+        if (auto* v = std::get_if<VariantPat>(&p->kind)) {
+            if (v->variant < 0) return std::nullopt;  // 에러가 난 패턴은 와일드카드로 본다
+            return Ctor{Ctor::Kind::Variant, v->variant, ""};
+        }
+        if (auto* l = std::get_if<LitPat>(&p->kind)) {
+            if (auto* i = std::get_if<int64_t>(&l->value)) return Ctor{Ctor::Kind::Int, *i, ""};
+            if (auto* b = std::get_if<bool>(&l->value)) return Ctor{Ctor::Kind::Bool, *b ? 1 : 0, ""};
+            return Ctor{Ctor::Kind::Str, 0, std::get<std::string>(l->value)};
+        }
+        return std::nullopt;
+    }
+
+    // 생성자 c로 시작하는 행을 펼친다. 와일드카드는 arity개의 와일드카드가 된다
+    static std::vector<Row> specialize(const std::vector<Row>& rows, const Ctor& c, size_t arity) {
+        std::vector<Row> out;
+        for (const Row& r : rows) {
+            std::optional<Ctor> h = head_ctor(r[0]);
+            Row nr;
+            if (!h) {
+                nr.assign(arity, nullptr);
+            } else if (*h == c) {
+                if (auto* v = std::get_if<VariantPat>(&r[0]->kind)) {
+                    for (const Pattern& a : v->args) nr.push_back(&a);
+                }
+                nr.resize(arity, nullptr);
+            } else {
+                continue;
+            }
+            nr.insert(nr.end(), r.begin() + 1, r.end());
+            out.push_back(std::move(nr));
+        }
+        return out;
+    }
+
+    // 첫 열의 | 패턴을 여러 행으로 푼다
+    static std::vector<Row> expand_or(const std::vector<Row>& rows) {
+        std::vector<Row> out;
+        for (const Row& r : rows) {
+            if (r.empty() || !r[0] || !std::holds_alternative<OrPat>(r[0]->kind)) {
+                out.push_back(r);
+                continue;
+            }
+            for (const Pattern& alt : std::get<OrPat>(r[0]->kind).alts) {
+                Row nr = r;
+                nr[0] = &alt;
+                for (Row& x : expand_or({nr})) out.push_back(std::move(x));
+            }
+        }
+        return out;
+    }
+
+    std::string ctor_text(Type t, const Ctor& c, const std::vector<std::string>& subs) {
+        switch (c.kind) {
+            case Ctor::Kind::Bool: return c.i ? "true" : "false";
+            case Ctor::Kind::Int: return std::to_string(c.i);
+            case Ctor::Kind::Str: return "\"" + c.s + "\"";
+            case Ctor::Kind::Variant: {
+                std::string s = variant_display(tt_.inst(t).decl, static_cast<int>(c.i));
+                if (subs.empty()) return s;
+                s += "(";
+                for (size_t i = 0; i < subs.size(); ++i) s += (i ? ", " : "") + subs[i];
+                return s + ")";
+            }
+        }
+        return "_";
+    }
+
+    std::vector<Type> ctor_types(Type t, const Ctor& c) {
+        if (c.kind == Ctor::Kind::Variant && t.is_enum()) return tt_.payload_types(t, static_cast<int>(c.i));
+        return {};
+    }
+
+    // q가 rows에 대해 쓸모 있으면(rows가 잡지 못하는 값이 q에 걸리면) 그런 값의 예를 돌려준다
+    std::optional<std::vector<std::string>> useful(std::vector<Row> rows, const std::vector<Type>& types, Row q) {
+        if (q.empty()) {
+            if (rows.empty()) return std::vector<std::string>{};
+            return std::nullopt;
+        }
+        if (q[0] && std::holds_alternative<OrPat>(q[0]->kind)) {
+            for (const Pattern& alt : std::get<OrPat>(q[0]->kind).alts) {
+                Row nq = q;
+                nq[0] = &alt;
+                if (auto w = useful(rows, types, nq)) return w;
+            }
+            return std::nullopt;
+        }
+        rows = expand_or(rows);
+        Type t = tt_.zonk(types[0]);
+        std::vector<Type> rest_types(types.begin() + 1, types.end());
+
+        auto try_ctor = [&](const Ctor& c, const Row& sub_q) -> std::optional<std::vector<std::string>> {
+            std::vector<Type> sub = ctor_types(t, c);
+            std::vector<Row> srows = specialize(rows, c, sub.size());
+            std::vector<Type> ntypes = sub;
+            ntypes.insert(ntypes.end(), rest_types.begin(), rest_types.end());
+            Row nq = sub_q;
+            nq.resize(sub.size(), nullptr);
+            nq.insert(nq.end(), q.begin() + 1, q.end());
+            auto w = useful(srows, ntypes, nq);
+            if (!w) return std::nullopt;
+            std::vector<std::string> subs(w->begin(), w->begin() + static_cast<long>(sub.size()));
+            std::vector<std::string> out{ctor_text(t, c, subs)};
+            out.insert(out.end(), w->begin() + static_cast<long>(sub.size()), w->end());
+            return out;
+        };
+
+        if (std::optional<Ctor> c = head_ctor(q[0])) {
+            Row sub_q;
+            if (auto* v = std::get_if<VariantPat>(&q[0]->kind)) {
+                for (const Pattern& a : v->args) sub_q.push_back(&a);
+            }
+            return try_ctor(*c, sub_q);
+        }
+
+        // q가 와일드카드: 첫 열에 나온 생성자들이 모든 경우를 덮는지 본다
+        std::vector<Ctor> all;
+        if (t.is_enum()) {
+            for (size_t v = 0; v < tt_.edef(t).variants.size(); ++v) all.push_back({Ctor::Kind::Variant, static_cast<int64_t>(v), ""});
+        } else if (t == Type::Bool) {
+            all = {{Ctor::Kind::Bool, 1, ""}, {Ctor::Kind::Bool, 0, ""}};
+        }
+        std::vector<Ctor> seen;
+        for (const Row& r : rows) {
+            if (auto h = head_ctor(r[0])) {
+                if (std::find(seen.begin(), seen.end(), *h) == seen.end()) seen.push_back(*h);
+            }
+        }
+        bool complete = !all.empty() && std::all_of(all.begin(), all.end(), [&](const Ctor& c) {
+            return std::find(seen.begin(), seen.end(), c) != seen.end();
+        });
+        if (complete) {
+            for (const Ctor& c : all) {
+                if (auto w = try_ctor(c, {})) return w;
+            }
+            return std::nullopt;
+        }
+        // 덮지 못하면 와일드카드 행만 남긴다 (default matrix)
+        std::vector<Row> drows;
+        for (const Row& r : rows) {
+            if (!head_ctor(r[0])) drows.emplace_back(r.begin() + 1, r.end());
+        }
+        auto w = useful(drows, rest_types, Row(q.begin() + 1, q.end()));
+        if (!w) return std::nullopt;
+        std::string missing = "_";
+        for (const Ctor& c : all) {
+            if (std::find(seen.begin(), seen.end(), c) == seen.end()) {
+                std::vector<std::string> subs(ctor_types(t, c).size(), "_");
+                missing = ctor_text(t, c, subs);
+                break;
+            }
+        }
+        if (all.empty() && !seen.empty()) missing = "_";
+        std::vector<std::string> out{missing};
+        out.insert(out.end(), w->begin(), w->end());
+        return out;
+    }
+
+    void check_exhaustive(Expr& e, MatchExpr& m, Type scrut) {
+        Type t = tt_.zonk(scrut);
+        if (tt_.has_var(t)) {
+            diag_.error(m.scrutinee->span, "match 대상의 타입을 알 수 없습니다", "변수에 타입을 적어 주세요");
+            return;
+        }
+        std::vector<Row> rows;
+        std::vector<Type> types{t};
+        for (MatchArm& arm : m.arms) {
+            if (!useful(rows, types, {&arm.pattern})) {
+                diag_.warning(arm.pattern.span, "도달할 수 없는 팔입니다", "앞의 팔들이 이미 이 경우를 모두 다룹니다");
+            }
+            if (!arm.guard) rows.push_back({&arm.pattern});
+        }
+        if (auto w = useful(rows, types, {nullptr})) {
+            diag_.error(m.arms.empty() ? e.span : m.scrutinee->span,
+                        "match가 모든 경우를 다루지 않습니다 (빠진 경우: " + (*w)[0] + ")",
+                        "빠진 경우를 다루는 팔을 더하거나 _ => ...로 나머지를 처리하세요");
+        }
+    }
+
+    // ================= 상태 =================
+
+    struct VarOrigin {
+        Type var;
+        Span span;
+        std::string what;
+    };
+
+    struct Obligation {
+        Type type;
+        int trait;
+        Span span;
+        std::string what;
+    };
+
     Program& prog_;
     Diagnostics& diag_;
     TypeTable& tt_;
-    std::unordered_map<std::string, FnId> fn_ids_;     // 함수 (메서드 제외)
-    std::unordered_map<std::string, int> struct_ids_;  // 구조체
+
+    std::vector<std::unordered_map<std::string, Item>> items_;  // 모듈별 최상위 이름
+    std::unordered_map<std::string, Item> prelude_;             // prelude에서 export한 이름
+    std::vector<std::unordered_map<std::string, int>> imports_;  // 모듈별: 가져온 모듈 이름 → 모듈 번호
+    std::unordered_map<std::string, std::pair<int, int>> bare_variants_;  // Some, None, Ok, Err
+    std::vector<int> trait_ids_;  // TraitDecl 번호 → TypeTable 트레잇 번호
+    std::vector<int> impl_ids_;   // ImplDecl 번호 → TypeTable impl 번호 (에러면 -1)
+
+    int module_ = 0;                                  // 지금 보고 있는 모듈
+    const std::vector<TypeParamInfo>* ctx_ = nullptr;  // 지금 보이는 타입 매개변수
 
     // 지금 검사 중인 함수
     FnDecl* fn_ = nullptr;
     std::vector<std::unordered_map<std::string, LocalId>> scopes_;
     int loop_depth_ = 0;
     Type hint_ = Type::Error;
+    std::vector<VarOrigin> origins_;
+    std::vector<Obligation> obligations_;
+    std::unordered_set<int> never_vars_;  // Never와 맞춰 본 추론 변수
+    std::unordered_set<LocalId> pattern_locals_;
+
+    // 패턴 검사 상태
+    BindMode bind_mode_ = BindMode::Declare;
+    std::unordered_map<std::string, LocalId>* pat_bindings_ = nullptr;
+    std::unordered_set<std::string> rebound_;
 };
 
 }  // namespace

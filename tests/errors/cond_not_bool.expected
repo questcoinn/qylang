@@ -1,7 +1,7 @@
-tests/errors/cond_not_bool.qy:2:8: 에러: if 조건: bool 필요 (현재: int)
- 2 |     if 1 {
+tests/errors/cond_not_bool.qy:4:8: 에러: if 조건: bool 필요 (현재: int)
+ 4 |     if 1 {
    |        ^
-tests/errors/cond_not_bool.qy:5:11: 에러: while 조건: bool 필요 (현재: str)
- 5 |     while "x" {
+tests/errors/cond_not_bool.qy:7:11: 에러: while 조건: bool 필요 (현재: str)
+ 7 |     while "x" {
    |           ^^^
 에러 2개로 컴파일을 중단했습니다.

@@ -1,13 +1,14 @@
-tests/errors/call_misuse.qy:6:5: 에러: 호출할 수 없는 값입니다: 'x' (int 변수)
- 6 |     x(2)
+tests/errors/call_misuse.qy:8:5: 에러: 호출할 수 없는 값입니다: 'x' (int 변수)
+ 8 |     x(2)
    |     ^
-tests/errors/call_misuse.qy:7:13: 에러: 함수 이름은 값으로 쓸 수 없습니다: 'f'
- 7 |     let g = f
+tests/errors/call_misuse.qy:9:13: 에러: 함수 이름은 값으로 쓸 수 없습니다: 'f'
+ 9 |     let g = f
    |             ^
-tests/errors/call_misuse.qy:8:11: 에러: print할 수 없는 값입니다 (타입: ())
- 8 |     print(f())
-   |           ^^^
-tests/errors/call_misuse.qy:9:13: 에러: 값이 없는 식(타입 ())은 변수에 담을 수 없습니다
- 9 |     let u = f()
-   |             ^^^
+tests/errors/call_misuse.qy:10:5: 에러: 제약을 만족하지 않는 타입입니다: '()' (함수 'print'의 T: Display)
+ 10 |     io.print(f())
+    |     ^^^^^^^^^^^^^
+    = 도움말: 값이 없는 식(타입 ())입니다
+tests/errors/call_misuse.qy:11:13: 에러: 값이 없는 식(타입 ())은 변수에 담을 수 없습니다
+ 11 |     let u = f()
+    |             ^^^
 에러 4개로 컴파일을 중단했습니다.

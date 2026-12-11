@@ -1,4 +1,4 @@
-tests/errors/param_missing_type.qy:1:10: 에러: ':' 필요 (현재: ')')
- 1 | fn main(x) {
+tests/errors/param_missing_type.qy:3:10: 에러: ':' 필요 (현재: ')')
+ 3 | fn main(x) {
    |          ^
 에러 1개로 컴파일을 중단했습니다.

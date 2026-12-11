@@ -1,6 +1,8 @@
+import std.io
+
 fn f(n: int) {
     let n = 2
-    print(n)
+    io.print(n)
 }
 
 fn main() {

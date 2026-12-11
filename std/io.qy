@@ -1,0 +1,20 @@
+// 표준 입력과 출력 (D21, D22)
+
+// 값을 출력하고 줄을 바꾼다. 사용자 타입도 Display를 구현하면 출력할 수 있다
+export fn print<T: Display>(x: T) {
+    __qy_print(x.to_str())
+}
+
+// 한 줄을 읽는다. 줄 끝 문자는 빼고 돌려준다. 더 읽을 줄이 없으면 None
+export fn read_line() => Option<str> {
+    let line = __qy_read_line()
+    if __qy_stdin_eof() {
+        return None
+    }
+    Some(line)
+}
+
+// 남은 입력 전체
+export fn read_all() => str {
+    __qy_read_stdin()
+}

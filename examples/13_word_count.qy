@@ -1,36 +1,31 @@
-// 4단계 목표 프로그램: 파일을 읽어 단어별 개수를 출력 (D17)
-// Map과 Option이 없으므로 배열 두 개와 -1로 구현한다.
-// 5단계에서 std.fs, Result, Option을 쓰는 형태로 바꾼다.
+// 파일을 읽어 단어별 개수를 출력한다 (D21)
+import std.env
+import std.fs
+import std.map
+import std.io
 
-fn index_of(words: [str], w: str) => int {
-    for i, x in words {
-        if x == w {
-            return i
-        }
+fn count_words(text: str) => map.Map<str, int> {
+    let mut counts: map.Map<str, int> = map.Map.new()
+    for w in text.split_whitespace() {
+        let n = counts.get(w).unwrap_or(0)
+        counts.set(w, n + 1)
     }
-    -1
+    counts
 }
 
 fn main() {
-    let argv = args()
+    let argv = env.args()
     if argv.len() < 2 {
         panic("사용법: word_count <파일>")
     }
-    let text = read_file(argv[1])
-
-    let mut words: [str] = []
-    let mut counts: [int] = []
-    for w in text.split_whitespace() {
-        let i = index_of(words, w)
-        if i < 0 {
-            words.push(w)
-            counts.push(1)
-        } else {
-            counts[i] += 1
+    match fs.read_file(argv[1]) {
+        Ok(text) => {
+            let counts = count_words(text)
+            for w in counts.keys() {
+                io.print(w + ": " + counts.get(w).unwrap().to_str())
+            }
         }
-    }
-    for i, w in words {
-        print(w + ": " + counts[i].to_str())
+        Err(e) => io.print("에러: " + e)
     }
 }
 

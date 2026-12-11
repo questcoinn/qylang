@@ -1,0 +1,17 @@
+tests/errors/try_errors.qy:8:13: 에러: ? 연산의 에러 타입이 함수의 반환 타입과 다릅니다 (값: Result<int, str>, 함수: Result<int, int>)
+ 8 |     let x = a()?
+   |             ^^^^
+   = 도움말: 에러 타입이 같아야 합니다. 다르면 match로 바꿔서 돌려주세요
+tests/errors/try_errors.qy:13:13: 에러: Result 값의 ? 연산은 Result를 돌려주는 함수 안에서만 쓸 수 있습니다 (함수 'c'의 반환 타입: Option<int>)
+ 13 |     let x = a()?
+    |             ^^^^
+tests/errors/try_errors.qy:18:13: 에러: ? 연산은 Result나 Option 값에만 쓸 수 있습니다 (현재: int)
+ 18 |     let n = 5?
+    |             ^^
+tests/errors/try_errors.qy:19:13: 에러: Result 값의 ? 연산은 Result를 돌려주는 함수 안에서만 쓸 수 있습니다 (함수 'd'의 반환 타입: int)
+ 19 |     let m = a()?
+    |             ^^^^
+tests/errors/try_errors.qy:24:13: 에러: Result 값의 ? 연산은 Result를 돌려주는 함수 안에서만 쓸 수 있습니다 (함수 'main'의 반환 타입: ())
+ 24 |     let x = a()?
+    |             ^^^^
+에러 5개로 컴파일을 중단했습니다.

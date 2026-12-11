@@ -1,0 +1,51 @@
+// io.print와 Display 트레잇 (D22)
+import std.io
+
+struct Point {
+    x: int,
+    y: int,
+}
+
+impl Display for Point {
+    fn to_str(self) => str {
+        "(" + self.x.to_str() + ", " + self.y.to_str() + ")"
+    }
+}
+
+enum Light {
+    Red
+    Green
+}
+
+impl Display for Light {
+    fn to_str(self) => str {
+        match self {
+            Light.Red => "빨강"
+            Light.Green => "초록"
+        }
+    }
+}
+
+// Display를 구현한 값이면 무엇이든 받는다
+fn show_all<T: Display>(items: [T]) {
+    for x in items {
+        io.print("- " + x.to_str())
+    }
+}
+
+// print는 이제 예약된 이름이 아니다
+fn print(label: str, n: int) {
+    io.print(label + ": " + n.to_str())
+}
+
+fn main() {
+    io.print(42)
+    io.print(true)
+    io.print("문자열")
+    io.print("abc".to_str())
+    io.print(Point { x: 1, y: -2 })
+    io.print(Light.Green)
+    show_all([Light.Red, Light.Green])
+    show_all([3, 4])
+    print("합", 7)
+}

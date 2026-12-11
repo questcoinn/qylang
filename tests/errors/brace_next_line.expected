@@ -1,4 +1,4 @@
-tests/errors/brace_next_line.qy:1:10: 에러: '{' 필요 (현재: 줄바꿈)
- 1 | fn main()
+tests/errors/brace_next_line.qy:3:10: 에러: '{' 필요 (현재: 줄바꿈)
+ 3 | fn main()
    |          ^
 에러 1개로 컴파일을 중단했습니다.

@@ -1,5 +1,7 @@
+import std.io
+
 fn main() {
-    print(1)
-    print(10 / (5 - 5))
-    print(2)
+    io.print(1)
+    io.print(10 / (5 - 5))
+    io.print(2)
 }

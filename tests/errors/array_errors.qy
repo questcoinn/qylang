@@ -1,14 +1,16 @@
+import std.io
+
 fn main() {
     let a = []
     let b = [1, true]
     let c = [1, 2]
-    print(c[true])
-    print(c)
+    io.print(c[true])
+    io.print(c)
     c.push(3)
     c[0] = 1
     let d: [int] = ["x"]
-    print(c.size())
-    print(c == c)
+    io.print(c.size())
+    io.print(c == c)
     let e = [0; "3"]
-    print(5[0])
+    io.print(5[0])
 }

@@ -1,15 +1,17 @@
+import std.io
+
 fn main() {
     for x in 5 {
-        print(x)
+        io.print(x)
     }
     for c in "abc" {
-        print(c)
+        io.print(c)
     }
     for i, j in 0..3 {
-        print(i)
+        io.print(i)
     }
     for i in 0..true {
-        print(i)
+        io.print(i)
     }
     for x in [1, 2] {
         x = 3

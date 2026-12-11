@@ -1,0 +1,2 @@
+1
+panic: None 값에 unwrap()을 불렀습니다 (tests/run/unwrap_none.qy:15:30)

@@ -1,7 +1,7 @@
-tests/errors/call_args.qy:6:11: 에러: 함수 'add'의 인자 수: 2개 필요 (현재: 1개)
- 6 |     print(add(1))
-   |           ^^^^^^
-tests/errors/call_args.qy:7:18: 에러: 함수 'add'의 인자 2: int 필요 (현재: bool)
- 7 |     print(add(1, true))
-   |                  ^^^^
+tests/errors/call_args.qy:8:14: 에러: 함수 'add'의 인자 수: 2개 필요 (현재: 1개)
+ 8 |     io.print(add(1))
+   |              ^^^^^^
+tests/errors/call_args.qy:9:21: 에러: 함수 'add'의 인자 2: int 필요 (현재: bool)
+ 9 |     io.print(add(1, true))
+   |                     ^^^^
 에러 2개로 컴파일을 중단했습니다.

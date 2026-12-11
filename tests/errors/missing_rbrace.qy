@@ -1,2 +1,4 @@
+import std.io
+
 fn main() {
-    print(1)
+    io.print(1)

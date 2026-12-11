@@ -1,7 +1,9 @@
+import std.io
+
 fn main() {
-    print(-5)
-    print(- -5)
-    print(-2 * 3)       // (-2) * 3
-    print(-(2 + 3))
-    print(4 - -3)
+    io.print(-5)
+    io.print(- -5)
+    io.print(-2 * 3)       // (-2) * 3
+    io.print(-(2 + 3))
+    io.print(4 - -3)
 }

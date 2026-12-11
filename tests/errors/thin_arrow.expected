@@ -1,4 +1,4 @@
-tests/errors/thin_arrow.qy:1:18: 에러: 반환 타입은 '=>'로 씁니다 (예: fn f() => int)
- 1 | fn twice(n: int) -> int {
+tests/errors/thin_arrow.qy:3:18: 에러: 반환 타입은 '=>'로 씁니다 (예: fn f() => int)
+ 3 | fn twice(n: int) -> int {
    |                  ^^
 에러 1개로 컴파일을 중단했습니다.

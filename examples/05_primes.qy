@@ -1,4 +1,6 @@
 // 2단계: 중첩 반복, break, bool, 단락 평가
+import std.io
+
 fn is_prime(n: int) => bool {
     if n < 2 {
         return false
@@ -18,7 +20,7 @@ fn main() {
     let mut n = 2
     while true {
         if is_prime(n) && n > 90 {
-            print(n)
+            io.print(n)
             break
         }
         if is_prime(n) {
@@ -26,7 +28,7 @@ fn main() {
         }
         n = n + 1
     }
-    print(count)
+    io.print(count)
 }
 
 // 출력:

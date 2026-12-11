@@ -1,7 +1,7 @@
-tests/errors/print_arg_count.qy:2:5: 에러: print는 인자를 1개 받습니다 (현재 2개)
- 2 |     print(1, 2)
-   |     ^^^^^^^^^^^
-tests/errors/print_arg_count.qy:3:5: 에러: print는 인자를 1개 받습니다 (현재 0개)
- 3 |     print()
-   |     ^^^^^^^
+tests/errors/print_arg_count.qy:4:5: 에러: 함수 'print'의 인자 수: 1개 필요 (현재: 2개)
+ 4 |     io.print(1, 2)
+   |     ^^^^^^^^^^^^^^
+tests/errors/print_arg_count.qy:5:5: 에러: 함수 'print'의 인자 수: 1개 필요 (현재: 0개)
+ 5 |     io.print()
+   |     ^^^^^^^^^^
 에러 2개로 컴파일을 중단했습니다.

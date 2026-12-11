@@ -1,0 +1,6 @@
+// module_cycle.qy: cyc_a와 cyc_b가 서로 가져온다
+import modlib.cyc_a
+
+export fn b() => int {
+    cyc_a.a()
+}

@@ -1,25 +1,27 @@
 // for: 배열 원소, 범위, 인덱스와 원소 (D17)
+import std.io
+
 fn main() {
     for x in [10, 20, 30] {
-        print(x)
+        io.print(x)
     }
 
     let mut total = 0
     for i in 0..5 {
         total += i
     }
-    print(total)
+    io.print(total)
 
     for i, w in ["a", "b"] {
-        print(i.to_str() + ":" + w)
+        io.print(i.to_str() + ":" + w)
     }
 
     // 빈 범위와 거꾸로 된 범위는 한 번도 돌지 않는다
     for i in 3..3 {
-        print(i)
+        io.print(i)
     }
     for i in 5..1 {
-        print(i)
+        io.print(i)
     }
 
     // break와 continue
@@ -30,7 +32,7 @@ fn main() {
         if i > 6 {
             break
         }
-        print(i)
+        io.print(i)
     }
 
     // 반복 중에 배열을 바꿔도 시작할 때의 값을 돈다
@@ -38,7 +40,7 @@ fn main() {
     for x in v {
         v.push(x * 10)
     }
-    print(v.len())
+    io.print(v.len())
 
     // 범위 끝은 처음 한 번만 계산한다
     let mut n = 3
@@ -47,7 +49,7 @@ fn main() {
         n += 1
         count += 1
     }
-    print(count)
+    io.print(count)
 
     // 중첩과 섀도잉
     let mut pairs = 0
@@ -56,7 +58,7 @@ fn main() {
             pairs += 1
         }
     }
-    print(pairs)
+    io.print(pairs)
 
     // 배열의 배열
     let grid = [[1, 2], [3, 4]]
@@ -66,5 +68,5 @@ fn main() {
             s += x
         }
     }
-    print(s)
+    io.print(s)
 }

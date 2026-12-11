@@ -1,25 +1,25 @@
-tests/errors/suggestions.qy:4:11: 에러: 알 수 없는 이름 'cout'
- 4 |     print(cout + totl)
-   |           ^^^^
+tests/errors/suggestions.qy:6:14: 에러: 알 수 없는 이름 'cout'
+ 6 |     io.print(cout + totl)
+   |              ^^^^
    = 도움말: 비슷한 이름이 있습니다: 'count'
-tests/errors/suggestions.qy:4:18: 에러: 알 수 없는 이름 'totl'
- 4 |     print(cout + totl)
-   |                  ^^^^
+tests/errors/suggestions.qy:6:21: 에러: 알 수 없는 이름 'totl'
+ 6 |     io.print(cout + totl)
+   |                     ^^^^
    = 도움말: 비슷한 이름이 있습니다: 'total'
-tests/errors/suggestions.qy:12:11: 에러: 알 수 없는 함수 'add_on'
- 12 |     print(add_on(1))
-    |           ^^^^^^
+tests/errors/suggestions.qy:14:14: 에러: 알 수 없는 함수 'add_on'
+ 14 |     io.print(add_on(1))
+    |              ^^^^^^
     = 도움말: 비슷한 이름이 있습니다: 'add_one'
-tests/errors/suggestions.qy:13:5: 에러: 알 수 없는 함수 'prnt'
- 13 |     prnt(2)
+tests/errors/suggestions.qy:15:5: 에러: 알 수 없는 함수 'prnt'
+ 15 |     prnt(2)
     |     ^^^^
-    = 도움말: 비슷한 이름이 있습니다: 'print'
-tests/errors/suggestions.qy:15:5: 에러: 알 수 없는 이름 'sun'
- 15 |     sun = 1
+    = 도움말: 비슷한 이름이 있습니다: 'io.print'
+tests/errors/suggestions.qy:17:5: 에러: 알 수 없는 이름 'sun'
+ 17 |     sun = 1
     |     ^^^
     = 도움말: 비슷한 이름이 있습니다: 'sum'
-tests/errors/suggestions.qy:16:12: 에러: 알 수 없는 타입 'bol' (사용 가능: int, bool, str, [타입], 구조체 이름)
- 16 |     let x: bol = true
+tests/errors/suggestions.qy:18:12: 에러: 알 수 없는 타입 'bol' (사용 가능: int, bool, str, [타입], 구조체·열거형 이름)
+ 18 |     let x: bol = true
     |            ^^^
     = 도움말: 비슷한 이름이 있습니다: 'bool'
 에러 6개로 컴파일을 중단했습니다.

@@ -1,4 +1,4 @@
-tests/errors/two_stmts_one_line.qy:2:14: 에러: 문장 뒤에 줄바꿈 필요 (현재: 이름 'print')
- 2 |     print(1) print(2)
-   |              ^^^^^
+tests/errors/two_stmts_one_line.qy:4:17: 에러: 문장 뒤에 줄바꿈 필요 (현재: 이름 'io')
+ 4 |     io.print(1) io.print(2)
+   |                 ^^
 에러 1개로 컴파일을 중단했습니다.

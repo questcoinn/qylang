@@ -1,5 +1,7 @@
 // 값만 계산하고 버리는 문장도 허용한다
+import std.io
+
 fn main() {
     1 + 2
-    print(5)
+    io.print(5)
 }

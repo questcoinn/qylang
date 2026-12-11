@@ -38,6 +38,7 @@ target_compile_options(qylang PRIVATE -Wall -Wextra -Wpedantic)
 target_compile_definitions(qylang PRIVATE
   QY_VERSION="${PROJECT_VERSION}"
   QY_RUNTIME_DIR="${CMAKE_SOURCE_DIR}/runtime"
+  QY_STD_DIR="${CMAKE_SOURCE_DIR}/std"
   QY_GC_INCLUDE_DIR="${QY_GC_INCLUDE_DIR}"
   QY_GC_LIB_DIR="${QY_GC_LIB_DIR}"
 )

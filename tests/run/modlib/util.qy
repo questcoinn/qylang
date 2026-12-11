@@ -1,0 +1,4 @@
+// 다른 모듈이 가져오는 모듈 (shapes가 가져온다)
+export fn twice_str(n: int) => str {
+    (n * 2).to_str()
+}

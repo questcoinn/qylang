@@ -1,0 +1,14 @@
+// module_access.qy가 가져오는 모듈
+struct Secret {
+    v: int,
+}
+
+export fn open() => int {
+    1
+}
+
+fn closed() => int {
+    2
+}
+
+fn main() {}

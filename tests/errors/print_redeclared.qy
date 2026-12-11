@@ -1,5 +1,0 @@
-fn print(x: int) {
-}
-
-fn main() {
-}

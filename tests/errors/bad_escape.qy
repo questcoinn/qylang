@@ -1,3 +1,5 @@
+import std.io
+
 fn main() {
-    print("bad \q escape")
+    io.print("bad \q escape")
 }

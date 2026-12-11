@@ -1,3 +1,5 @@
+import std.io
+
 fn main() {
-    print("닫히지 않은 문자열)
+    io.print("닫히지 않은 문자열)
 }

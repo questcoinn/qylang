@@ -1,1 +1,1 @@
-panic: 0으로 나머지 연산을 했습니다 (tests/run/mod_by_zero.qy:2:14)
+panic: 0으로 나머지 연산을 했습니다 (tests/run/mod_by_zero.qy:4:17)

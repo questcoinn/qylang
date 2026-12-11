@@ -1,0 +1,10 @@
+tests/errors/module_errors.qy:1:1: 에러: 모듈을 찾을 수 없습니다: 'modlib.nothere' (찾아본 파일: tests/errors/modlib/nothere.qy)
+ 1 | import modlib.nothere
+   | ^^^^^^^^^^^^^^^^^^^^^
+tests/errors/module_errors.qy:2:1: 에러: 모듈을 찾을 수 없습니다: 'std.nothere' (찾아본 파일: std/nothere.qy)
+ 2 | import std.nothere
+   | ^^^^^^^^^^^^^^^^^^
+tests/errors/module_errors.qy:3:1: 에러: 표준 라이브러리 모듈 이름이 필요합니다 (예: import std.fs)
+ 3 | import std
+   | ^^^^^^^^^^
+에러 3개로 컴파일을 중단했습니다.

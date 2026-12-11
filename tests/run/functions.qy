@@ -1,14 +1,16 @@
 // 함수는 선언 순서와 상관없이 부를 수 있다
+import std.io
+
 fn main() {
-    print(add(2, 3))
-    print(max3(4, 9, 7))
+    io.print(add(2, 3))
+    io.print(max3(4, 9, 7))
     greet("qylang")
-    print(is_even(10))
-    print(is_odd(7))
-    print(sign(-5))
-    print(sign(0))
-    print(sign(8))
-    print(gcd(48, 36))
+    io.print(is_even(10))
+    io.print(is_odd(7))
+    io.print(sign(-5))
+    io.print(sign(0))
+    io.print(sign(8))
+    io.print(gcd(48, 36))
     countdown(3)
 }
 
@@ -25,8 +27,8 @@ fn max3(a: int, b: int, c: int) => int {
 }
 
 fn greet(name: str) {
-    print("안녕,")
-    print(name)
+    io.print("안녕,")
+    io.print(name)
 }
 
 // 서로 부르는 함수
@@ -64,7 +66,7 @@ fn gcd(a: int, b: int) => int {
 fn countdown(n: int) {
     let mut i = n
     while true {
-        print(i)
+        io.print(i)
         if i == 0 {
             return
         }

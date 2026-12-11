@@ -1,2 +1,2 @@
 3
-panic: 인덱스가 범위를 벗어났습니다 (인덱스 3, 길이 3) (tests/run/index_out_of_range.qy:4:13)
+panic: 인덱스가 범위를 벗어났습니다 (인덱스 3, 길이 3) (tests/run/index_out_of_range.qy:6:16)

@@ -1,4 +1,4 @@
-tests/errors/missing_rbrace.qy:2:13: 에러: '}' 필요 (현재: 파일 끝)
- 2 |     print(1)
-   |             ^
+tests/errors/missing_rbrace.qy:4:16: 에러: '}' 필요 (현재: 파일 끝)
+ 4 |     io.print(1)
+   |                ^
 에러 1개로 컴파일을 중단했습니다.

@@ -1,4 +1,4 @@
-tests/errors/compare_chain.qy:2:17: 에러: 비교 연산자는 이어 쓸 수 없습니다. '&&'로 나눠 쓰세요 (예: a < b && b < c)
- 2 |     print(1 < 2 < 3)
-   |                 ^
+tests/errors/compare_chain.qy:4:20: 에러: 비교 연산자는 이어 쓸 수 없습니다. '&&'로 나눠 쓰세요 (예: a < b && b < c)
+ 4 |     io.print(1 < 2 < 3)
+   |                    ^
 에러 1개로 컴파일을 중단했습니다.

@@ -1,0 +1,4 @@
+// print는 std.io로 옮겼다 (D22)
+fn main() {
+    print(1)
+}

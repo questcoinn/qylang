@@ -1,27 +1,29 @@
+import std.io
+
 fn say(label: str, v: bool) => bool {
-    print(label)
+    io.print(label)
     v
 }
 
 fn main() {
-    print(1 < 2)
-    print(2 <= 2)
-    print(3 > 4)
-    print(4 >= 5)
-    print(5 == 5)
-    print(5 != 5)
-    print(true == false)
-    print(true != false)
-    print(!true)
-    print(!(1 > 2))
+    io.print(1 < 2)
+    io.print(2 <= 2)
+    io.print(3 > 4)
+    io.print(4 >= 5)
+    io.print(5 == 5)
+    io.print(5 != 5)
+    io.print(true == false)
+    io.print(true != false)
+    io.print(!true)
+    io.print(!(1 > 2))
 
-    print(true && false)
-    print(true || false)
-    print(1 < 2 && 2 < 3)
-    print(1 > 2 || 2 > 3)
+    io.print(true && false)
+    io.print(true || false)
+    io.print(1 < 2 && 2 < 3)
+    io.print(1 > 2 || 2 > 3)
 
     // 단락 평가: 왼쪽으로 결과가 정해지면 오른쪽은 실행하지 않는다
-    print(say("a", false) && say("b", true))
-    print(say("c", true) || say("d", true))
-    print(say("e", true) && say("f", false))
+    io.print(say("a", false) && say("b", true))
+    io.print(say("c", true) || say("d", true))
+    io.print(say("e", true) && say("f", false))
 }

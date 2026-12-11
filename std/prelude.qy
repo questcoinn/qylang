@@ -1,0 +1,91 @@
+// 모든 모듈이 가져오기(import) 없이 쓰는 기본 선언 (D19, D22).
+// 여기서 export한 이름은 다른 모듈에서 모듈 이름 없이 쓴다. Some, None, Ok, Err는 열거형 이름도 붙이지 않는다.
+
+// 값이 있을 수도, 없을 수도 있다
+export enum Option<T> {
+    Some(T)
+    None
+} impl {
+    // 값을 꺼낸다. None이면 패닉한다
+    fn unwrap(self) => T {
+        match self {
+            Some(v) => v
+            None => panic("None 값에 unwrap()을 불렀습니다")
+        }
+    }
+
+    // 값을 꺼낸다. None이면 default를 돌려준다
+    fn unwrap_or(self, default: T) => T {
+        match self {
+            Some(v) => v
+            None => default
+        }
+    }
+
+    fn is_some(self) => bool {
+        match self {
+            Some(_) => true
+            None => false
+        }
+    }
+
+    fn is_none(self) => bool {
+        !self.is_some()
+    }
+}
+
+// 성공한 값(Ok) 또는 에러(Err)
+export enum Result<T, E> {
+    Ok(T)
+    Err(E)
+} impl {
+    // 성공한 값을 꺼낸다. Err이면 패닉한다
+    fn unwrap(self) => T {
+        match self {
+            Ok(v) => v
+            Err(_) => panic("Err 값에 unwrap()을 불렀습니다")
+        }
+    }
+
+    // 성공한 값을 꺼낸다. Err이면 default를 돌려준다
+    fn unwrap_or(self, default: T) => T {
+        match self {
+            Ok(v) => v
+            Err(_) => default
+        }
+    }
+
+    fn is_ok(self) => bool {
+        match self {
+            Ok(_) => true
+            Err(_) => false
+        }
+    }
+
+    fn is_err(self) => bool {
+        !self.is_ok()
+    }
+}
+
+// 문자열로 나타낼 수 있는 값. io.print가 받는다 (D22)
+export trait Display {
+    fn to_str(self) => str
+}
+
+impl Display for int {
+    fn to_str(self) => str {
+        __qy_int_to_str(self)
+    }
+}
+
+impl Display for bool {
+    fn to_str(self) => str {
+        __qy_bool_to_str(self)
+    }
+}
+
+impl Display for str {
+    fn to_str(self) => str {
+        self
+    }
+}

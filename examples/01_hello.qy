@@ -1,6 +1,8 @@
 // 2단계: 가장 작은 프로그램 (문자열 리터럴 출력만 사용)
+import std.io
+
 fn main() {
-    print("hello, qylang")
+    io.print("hello, qylang")
 }
 
 // 출력:

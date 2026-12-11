@@ -1,6 +1,11 @@
+import std.fs
+import std.env
+
 fn main() {
-    let x = read_file(1)
-    write_file("a")
-    let y: int = args()
-    let z = read_stdin(1)
+    let x = fs.read_file(1)
+    fs.write_file("a")
+    let y: int = env.args()
+    let z = read_file("a")
+    let w = __qy_read_stdin()
+    let v = fs.missing()
 }

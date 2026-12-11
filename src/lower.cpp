@@ -3,20 +3,35 @@
 // lower_expr()는 식의 값을 담은 ir::Value를 돌려준다. 값이 없으면 nullopt인데, 이유는 둘 중 하나다.
 //   - 식의 타입이 () (반환값 없는 함수 호출, else 없는 if 등)
 //   - 식의 타입이 Never (실행이 return/break/continue로 빠져나갔다)
-// 값이 필요한 자리에서 nullopt를 받으면 빠져나간 경우뿐이므로(sema가 ()를 막는다),
-// 이후 코드는 실행되지 않는다. 그때는 더 만들지 않고 nullopt를 그대로 돌려준다.
+// 값이 필요한 자리에서는 value_of()를 쓴다. 타입이 ()이면 자리를 채울 값 0을 주고,
+// 그래도 nullopt면 빠져나간 경우이므로 이후 코드는 만들지 않는다.
+//
+// 제네릭 (D20)
+//   타입 인자마다 함수를 따로 만든다 (단형화). main에서 시작해 부르는 함수를 차례로 만든다.
+//   함수 안의 모든 타입은 T()로 타입 매개변수를 실제 타입으로 바꿔 쓴다.
+//   트레잇 메서드 호출(T: Show일 때 x.show())은 실제 타입의 구현을 찾아 부른다.
 //
 // 값 타입 의미론 (D16, D17)
 //   배열은 C에서 {data, len, cap} 핸들이라, 핸들을 그냥 복사하면 두 변수가 같은 내용을 공유한다.
 //   그래서 배열이 든 값을 "다른 곳과 공유할 수 있는 값"에서 꺼내 어딘가에 저장할 때 깊은 복사(Copy)를 한다.
 //     공유할 수 있는 값: 이름 있는 변수·매개변수, 필드나 원소를 읽은 임시 변수(Read)
-//     저장: let, 대입, 구조체·배열 리터럴의 원소, push 인자, 반환값
+//     저장: let, 대입, 구조체·배열·열거형 값의 원소, push 인자, 반환값
 //   함수 인자로 넘길 때는 복사하지 않는다. 매개변수는 불변이라 받은 쪽이 바꿀 수 없고,
 //   받은 쪽이 어딘가에 저장하면 그때 복사한다. 처음 구현이라 필요보다 조금 더 복사할 수 있다.
+//   열거형 값은 만든 뒤 바꿀 수 없으므로 공유해도 된다 (D18).
+//
+// match (D18)
+//   팔을 차례로 시험한다. ok 변수가 false인 동안만 다음 팔을 본다.
+//     ok = false
+//     if !ok { <패턴 검사 → 가드 검사 → ok = true; 결과 = 팔의 값> }
+//     if !ok { ... }
+//   패턴 검사는 "맞으면 이어서 할 일(cont)"을 받아 안쪽으로 중첩한 if를 만든다.
+//   | 패턴은 대안마다 if !ok { ... }를 만든다. 가드가 실패하면 다음 대안을 시험한다.
 
 #include "lower.hpp"
 
 #include <functional>
+#include <map>
 #include <unordered_set>
 
 namespace qy {
@@ -51,29 +66,60 @@ LocalId place_root(const Expr& e) {
     return kNoLocal;
 }
 
+// 프로그램 전체: 함수 인스턴스(함수 번호 + 타입 인자)를 만들고 번호를 매긴다
+class ProgramLowerer {
+public:
+    ProgramLowerer(const Program& prog, const SourceMap& sources) : prog_(prog), sources_(sources) {}
+
+    ir::Program run();
+
+    // 함수 인스턴스의 IR 번호. 처음 보는 인스턴스면 만들 목록에 넣는다
+    int instance(FnId fn, const std::vector<Type>& args) {
+        auto key = std::make_pair(fn, args);
+        if (auto it = ids_.find(key); it != ids_.end()) return it->second;
+        int id = static_cast<int>(work_.size());
+        ids_[key] = id;
+        work_.push_back(key);
+        return id;
+    }
+
+    const Program& prog_;
+    const SourceMap& sources_;
+
+private:
+    std::map<std::pair<FnId, std::vector<Type>>, int> ids_;
+    std::vector<std::pair<FnId, std::vector<Type>>> work_;
+};
+
 class FnLowerer {
 public:
-    FnLowerer(const Program& prog, const SourceFile& src, const FnDecl& fn)
-        : prog_(prog), src_(src), fn_(fn), tt_(type_table()) {}
+    FnLowerer(ProgramLowerer& pl, const FnDecl& fn, std::vector<Type> targs)
+        : pl_(pl), prog_(pl.prog_), fn_(fn), targs_(std::move(targs)), tt_(type_table()) {}
 
     ir::Function run() {
         out_.name = fn_.display_name();
-        out_.ret = fn_.ret_type;
+        if (!targs_.empty()) {
+            out_.name += "<";
+            for (size_t i = 0; i < targs_.size(); ++i) out_.name += (i ? ", " : "") + type_name(targs_[i]);
+            out_.name += ">";
+        }
+        ret_ = T(fn_.ret_type);
+        out_.ret = ret_;
         out_.num_params = static_cast<int>(fn_.params.size());
         for (size_t i = 0; i < fn_.locals.size(); ++i) {
             const LocalInfo& local = fn_.locals[i];
             bool is_ref = i == 0 && fn_.self_kind == SelfKind::Mut;
-            out_.locals.push_back(ir::LocalInfo{local.name, local.type, local.is_param, is_ref});
+            out_.locals.push_back(ir::LocalInfo{local.name, T(local.type), local.is_param, is_ref});
         }
 
         cur_ = &out_.body;
         std::optional<ir::Value> value = lower_block(fn_.body);
         if (fn_.body.type == Type::Never) {
             // 모든 경로가 이미 return했다. C 컴파일러에 이를 알려 경고를 막는다.
-            if (fn_.ret_type != Type::Unit) emit(ir::Unreachable{});
-        } else if (fn_.ret_type != Type::Unit) {
-            if (value) value = own(*value, fn_.ret_type);
-            emit(ir::Return{value});
+            if (ret_ != Type::Unit) emit(ir::Unreachable{});
+        } else if (ret_ != Type::Unit) {
+            if (!value) value = ir::ConstInt{0};  // 오지 않는다 (sema가 막는다)
+            emit(ir::Return{own(*value, ret_)});
         }
         return std::move(out_);
     }
@@ -81,9 +127,12 @@ public:
 private:
     // ---- 도우미 ----
 
-    template <typename T>
-    void emit(T&& stmt) {
-        cur_->push_back(ir::Stmt{std::forward<T>(stmt)});
+    // 타입 매개변수를 이 인스턴스의 실제 타입으로 바꾼다
+    Type T(Type t) const { return targs_.empty() ? t : tt_.subst(t, targs_); }
+
+    template <typename S>
+    void emit(S&& stmt) {
+        cur_->push_back(ir::Stmt{std::forward<S>(stmt)});
     }
 
     ir::LocalId new_temp(Type type) {
@@ -110,9 +159,12 @@ private:
     }
 
     ir::SrcLoc loc(Span span) const {
-        auto [line, col] = src_.line_col(span.start);
-        return ir::SrcLoc{line, col};
+        int file = pl_.sources_.index_of(span.start);
+        auto [line, col] = pl_.sources_.at(file).line_col(span.start);
+        return ir::SrcLoc{static_cast<uint32_t>(file), line, col};
     }
+
+    bool in_prelude() const { return prog_.modules[fn_.module].is_prelude; }
 
     bool is_named(ir::LocalId id) const { return id < static_cast<ir::LocalId>(fn_.locals.size()); }
 
@@ -130,11 +182,20 @@ private:
         return assign_temp(type, ir::Copy{v, type});
     }
 
-    std::optional<ir::Value> lower_owned(const Expr& e) {
+    // 값이 필요한 자리. 타입이 ()이면 자리를 채울 값(0)을 준다. 빠져나갔으면 nullopt
+    std::optional<ir::Value> value_of(const Expr& e) {
         std::optional<ir::Value> v = lower_expr(e);
-        if (!v) return std::nullopt;
-        return own(*v, e.type);
+        if (!v && T(e.type) == Type::Unit) return ir::ConstInt{0};
+        return v;
     }
+
+    std::optional<ir::Value> lower_owned(const Expr& e) {
+        std::optional<ir::Value> v = value_of(e);
+        if (!v) return std::nullopt;
+        return own(*v, T(e.type));
+    }
+
+    ir::Value read(ir::Place place, Type type) { return assign_temp(type, ir::Read{std::move(place)}); }
 
     // ---- 저장 위치 ----
 
@@ -156,10 +217,14 @@ private:
             base->projs.push_back(ir::ProjIndex{*index, loc(ix->index->span)});
             return base;
         }
-        std::optional<ir::Value> v = lower_expr(e);
+        std::optional<ir::Value> v = value_of(e);
         if (!v) return std::nullopt;
-        if (auto* local = std::get_if<ir::Local>(&*v)) return ir::place_of(local->id);
-        return ir::place_of(std::get<ir::Local>(assign_temp(e.type, ir::Use{*v})).id);
+        return place_of_value(*v, T(e.type));
+    }
+
+    ir::Place place_of_value(const ir::Value& v, Type type) {
+        if (auto* local = std::get_if<ir::Local>(&v)) return ir::place_of(local->id);
+        return ir::place_of(std::get<ir::Local>(assign_temp(type, ir::Use{v})).id);
     }
 
     // 위치를 만든 뒤(mark 이후) 다른 문장이 생겼다면, 위치의 인덱스로 쓴 가변 변수를 그 시점 값으로 고정한다.
@@ -205,18 +270,17 @@ private:
         std::optional<ir::Place> place = lower_place(*s.target);
         if (!place) return;
         size_t mark = cur_->size();
-        std::optional<ir::Value> value = lower_expr(*s.value);
+        std::optional<ir::Value> value = value_of(*s.value);
         if (!value) return;
         pin_indices(*place, mark);
 
-        Type type = s.target->type;
+        Type type = T(s.target->type);
         if (!s.op) {
             emit(ir::Assign{*place, ir::Use{own(*value, type)}});
             return;
         }
         // 복합 대입: 오른쪽을 계산한 뒤 현재 값을 읽어 연산한다
-        ir::Value current = place->projs.empty() ? ir::Value{ir::Local{place->base}}
-                                                 : assign_temp(type, ir::Read{*place});
+        ir::Value current = place->projs.empty() ? ir::Value{ir::Local{place->base}} : read(*place, type);
         ir::Value result = assign_temp(type, ir::Binary{to_ir(*s.op), current, *value, type, loc(s.op_span)});
         emit(ir::Assign{*place, ir::Use{result}});
     }
@@ -227,7 +291,12 @@ private:
             return;
         }
         std::optional<ir::Value> value = lower_owned(*s.value);
-        if (value) emit(ir::Return{value});
+        if (!value) return;
+        if (ret_ == Type::Unit) {
+            emit(ir::Return{std::nullopt});
+        } else {
+            emit(ir::Return{value});
+        }
     }
 
     void lower(const BreakStmt&) { emit(ir::Break{}); }
@@ -269,7 +338,7 @@ private:
         } else {
             std::optional<ir::Value> v = lower_expr(*s.iter);
             if (!v) return;
-            Type arr_type = s.iter->type;
+            Type arr_type = T(s.iter->type);
             // 반복을 시작할 때의 값을 돈다. 본문이 원래 변수를 바꿀 수 있으면(가변 변수) 복사해 둔다.
             LocalId root = place_root(*s.iter);
             bool copy = root != kNoLocal && fn_.locals[root].is_mut;
@@ -307,6 +376,7 @@ private:
     std::optional<ir::Value> lower(const Expr&, const IntLit& lit) { return ir::ConstInt{lit.value}; }
     std::optional<ir::Value> lower(const Expr&, const BoolLit& lit) { return ir::ConstBool{lit.value}; }
     std::optional<ir::Value> lower(const Expr&, const StrLit& lit) { return ir::ConstStr{lit.value}; }
+    std::optional<ir::Value> lower(const Expr&, const UnitLit&) { return std::nullopt; }
     std::optional<ir::Value> lower(const Expr&, const NameExpr& name) { return ir::Local{name.local}; }
 
     std::optional<ir::Value> lower(const Expr& e, const UnaryExpr& u) {
@@ -322,7 +392,7 @@ private:
         }
 
         ir::UnOp op = u.op == UnaryOp::Neg ? ir::UnOp::Neg : ir::UnOp::Not;
-        return assign_temp(e.type, ir::Unary{op, *operand});
+        return assign_temp(T(e.type), ir::Unary{op, *operand});
     }
 
     std::optional<ir::Value> lower(const Expr& e, const BinaryExpr& b) {
@@ -330,8 +400,8 @@ private:
 
         auto operands = lower_operands({b.lhs.get(), b.rhs.get()});
         if (!operands) return std::nullopt;
-        return assign_temp(e.type,
-                           ir::Binary{to_ir(b.op), (*operands)[0], (*operands)[1], b.lhs->type, loc(b.op_span)});
+        return assign_temp(T(e.type),
+                           ir::Binary{to_ir(b.op), (*operands)[0], (*operands)[1], T(b.lhs->type), loc(b.op_span)});
     }
 
     // a && b  →  t = a; if t { t = b }
@@ -360,7 +430,7 @@ private:
         std::vector<const Expr*> arg_exprs;
         Type recv_type = Type::Error;
         if (call.has_receiver) {
-            recv_type = field->base->type;
+            recv_type = T(field->base->type);
             if (call.mut_receiver) {
                 self_ref = lower_place(*field->base);
                 if (!self_ref) return std::nullopt;
@@ -375,34 +445,76 @@ private:
         if (self_ref) {
             pin_indices(*self_ref, mark);
             // 받는 값을 바꾸는 동안 인자가 그 내용을 공유하지 않도록 복사한다. 예: v.push(v[0])
-            for (size_t i = 0; i < args->size(); ++i) (*args)[i] = own((*args)[i], arg_exprs[i]->type);
+            for (size_t i = 0; i < args->size(); ++i) (*args)[i] = own((*args)[i], T(arg_exprs[i]->type));
         }
 
-        if (call.builtin == Builtin::Print) {
-            emit(ir::Print{(*args)[0], call.args[0]->type});
+        Builtin builtin = call.builtin;
+        FnId fn = call.fn;
+        std::vector<Type> fn_args;
+        for (Type t : call.type_args) fn_args.push_back(T(t));
+
+        // 타입 매개변수 값의 트레잇 메서드: 실제 타입의 구현을 찾는다
+        if (call.trait >= 0) {
+            if (call.trait == kHashTrait) {
+                builtin = recv_type == Type::Int   ? Builtin::HashInt
+                          : recv_type == Type::Str ? Builtin::HashStr
+                                                   : Builtin::HashBool;
+            } else {
+                int impl = tt_.find_impl(call.trait, recv_type);
+                fn = tt_.impls[impl].methods.at(call.trait_method);
+                fn_args.clear();
+            }
+        }
+
+        if (builtin == Builtin::Print) {
+            emit(ir::Print{(*args)[0], T(call.args[0]->type)});
             return std::nullopt;
         }
-        if (call.builtin == Builtin::Panic) {
-            emit(ir::Panic{(*args)[0], loc(e.span)});
+        if (builtin == Builtin::Panic) {
+            emit(ir::Panic{(*args)[0], loc(e.span), in_prelude()});
             return std::nullopt;  // 타입이 !이므로 이후 코드는 만들지 않는다
         }
-        if (call.builtin == Builtin::ArrPush) (*args)[0] = own((*args)[0], call.args[0]->type);
+        if (builtin == Builtin::ArrPush) (*args)[0] = own((*args)[0], T(call.args[0]->type));
+        if (builtin == Builtin::StrToInt) return lower_to_int((*args)[0], T(e.type), loc(e.span));
 
         ir::Rvalue rv;
         Type ret;
-        if (call.builtin != Builtin::None) {
+        if (builtin != Builtin::None) {
             Type elem = recv_type.is_array() ? tt_.elem(recv_type) : Type::Error;
-            rv = ir::Intrinsic{call.builtin, std::move(*args), self_ref, elem, loc(e.span)};
-            ret = e.type;
+            rv = ir::Intrinsic{builtin, std::move(*args), self_ref, elem, loc(e.span)};
+            ret = T(e.type);
         } else {
-            rv = ir::Call{call.fn, std::move(*args), self_ref};
-            ret = prog_.fns[call.fn].ret_type;
+            // prelude 함수 안에서 패닉하면 부른 곳을 보여 준다. 메서드면 메서드 이름 위치
+            if (!in_prelude() && prog_.modules[prog_.fns[fn].module].is_prelude) {
+                emit(ir::SetCaller{loc(field ? field->name_span : e.span)});
+            }
+            rv = ir::Call{pl_.instance(fn, fn_args), std::move(*args), self_ref};
+            ret = tt_.subst(prog_.fns[fn].ret_type, fn_args);
         }
-        if (ret == Type::Unit) {
+        if (ret == Type::Unit || ret == Type::Never) {
             emit(ir::Eval{std::move(rv)});
             return std::nullopt;
         }
         return assign_temp(ret, std::move(rv));
+    }
+
+    // s.to_int()  →  if parse_ok(s) { r = Some(parse_value(s)) } else { r = None }
+    ir::Value lower_to_int(const ir::Value& s, Type option, ir::SrcLoc l) {
+        const EnumDef& def = tt_.edef(option);
+        int some = def.variant_index.at("Some");
+        int none = def.variant_index.at("None");
+        ir::Value ok = assign_temp(Type::Bool, ir::Intrinsic{Builtin::StrParseOk, {s}, std::nullopt, Type::Error, l});
+        ir::LocalId result = new_temp(option);
+        ir::If branch{ok, {}, {}};
+        with_block(branch.then_block, [&] {
+            ir::Value v =
+                assign_temp(Type::Int, ir::Intrinsic{Builtin::StrParseValue, {s}, std::nullopt, Type::Error, l});
+            emit(ir::Assign{ir::place_of(result), ir::EnumLit{option, some, {v}}});
+        });
+        with_block(branch.else_block,
+                   [&] { emit(ir::Assign{ir::place_of(result), ir::EnumLit{option, none, {}}}); });
+        emit(std::move(branch));
+        return ir::Local{result};
     }
 
     std::optional<ir::Value> lower(const Expr& e, const FieldExpr&) { return read_place(e); }
@@ -411,7 +523,7 @@ private:
     std::optional<ir::Value> read_place(const Expr& e) {
         std::optional<ir::Place> place = lower_place(e);
         if (!place) return std::nullopt;
-        return assign_temp(e.type, ir::Read{std::move(*place)});
+        return read(std::move(*place), T(e.type));
     }
 
     std::optional<ir::Value> lower(const Expr& e, const StructLit& lit) {
@@ -421,9 +533,20 @@ private:
         if (!values) return std::nullopt;
         std::vector<ir::Value> fields(values->size(), ir::ConstInt{0});
         for (size_t i = 0; i < values->size(); ++i) {
-            fields[lit.field_index[i]] = own((*values)[i], exprs[i]->type);
+            fields[lit.field_index[i]] = own((*values)[i], T(exprs[i]->type));
         }
-        return assign_temp(e.type, ir::StructLit{e.type, std::move(fields)});
+        Type type = T(e.type);
+        return assign_temp(type, ir::StructLit{type, std::move(fields)});
+    }
+
+    std::optional<ir::Value> lower(const Expr& e, const EnumLit& lit) {
+        std::vector<const Expr*> exprs;
+        for (const ExprPtr& x : lit.args) exprs.push_back(x.get());
+        auto values = lower_operands(exprs);
+        if (!values) return std::nullopt;
+        for (size_t i = 0; i < values->size(); ++i) (*values)[i] = own((*values)[i], T(exprs[i]->type));
+        Type type = T(e.type);
+        return assign_temp(type, ir::EnumLit{type, lit.variant, std::move(*values)});
     }
 
     std::optional<ir::Value> lower(const Expr& e, const ArrayLit& lit) {
@@ -431,15 +554,30 @@ private:
         for (const ExprPtr& x : lit.elems) exprs.push_back(x.get());
         auto values = lower_operands(exprs);
         if (!values) return std::nullopt;
-        for (size_t i = 0; i < values->size(); ++i) (*values)[i] = own((*values)[i], exprs[i]->type);
-        return assign_temp(e.type, ir::ArrayLit{e.type, std::move(*values)});
+        for (size_t i = 0; i < values->size(); ++i) (*values)[i] = own((*values)[i], T(exprs[i]->type));
+        Type type = T(e.type);
+        return assign_temp(type, ir::ArrayLit{type, std::move(*values)});
     }
 
     std::optional<ir::Value> lower(const Expr& e, const ArrayFill& fill) {
         auto values = lower_operands({fill.elem.get(), fill.count.get()});
         if (!values) return std::nullopt;
-        ir::Value elem = own((*values)[0], fill.elem->type);
-        return assign_temp(e.type, ir::ArrayFill{e.type, elem, (*values)[1], loc(fill.count->span)});
+        ir::Value elem = own((*values)[0], T(fill.elem->type));
+        Type type = T(e.type);
+        return assign_temp(type, ir::ArrayFill{type, elem, (*values)[1], loc(fill.count->span)});
+    }
+
+    // 결과를 담을 임시 변수. 값이 없는 식이면 nullopt
+    std::optional<ir::LocalId> result_temp(const Expr& e) {
+        Type type = T(e.type);
+        if (!is_value_type(type)) return std::nullopt;
+        return new_temp(type);
+    }
+
+    void store_result(std::optional<ir::LocalId> result, const std::optional<ir::Value>& v) {
+        if (!result || !v) return;
+        if (may_alias(*v)) alias_temps_.insert(*result);
+        emit(ir::Assign{ir::place_of(*result), ir::Use{*v}});
     }
 
     // if c { a } else { b }  →  t = <c>; if t { ...; r = a } else { ...; r = b }
@@ -447,18 +585,11 @@ private:
         std::optional<ir::Value> cond = lower_expr(*ife.cond);
         if (!cond) return std::nullopt;
 
-        std::optional<ir::LocalId> result;
-        if (is_value_type(e.type)) result = new_temp(e.type);
-
-        auto store = [&](const std::optional<ir::Value>& v) {
-            if (!result || !v) return;
-            if (may_alias(*v)) alias_temps_.insert(*result);
-            emit(ir::Assign{ir::place_of(*result), ir::Use{*v}});
-        };
+        std::optional<ir::LocalId> result = result_temp(e);
         ir::If branch{*cond, {}, {}};
-        with_block(branch.then_block, [&] { store(lower_block(ife.then_block)); });
+        with_block(branch.then_block, [&] { store_result(result, lower_block(ife.then_block)); });
         if (ife.else_expr) {
-            with_block(branch.else_block, [&] { store(lower_expr(*ife.else_expr)); });
+            with_block(branch.else_block, [&] { store_result(result, lower_expr(*ife.else_expr)); });
         }
         emit(std::move(branch));
 
@@ -467,6 +598,146 @@ private:
     }
 
     std::optional<ir::Value> lower(const Expr&, const BlockExpr& b) { return lower_block(b.block); }
+
+    // ---- ? ----
+
+    // r?  →  t = r; if tag(t) == Err { return Err(t.Err.0) }; 값 = t.Ok.0
+    std::optional<ir::Value> lower(const Expr& e, const TryExpr& t) {
+        std::optional<ir::Value> v = value_of(*t.inner);
+        if (!v) return std::nullopt;
+        Type inner = T(t.inner->type);
+        ir::Place place = place_of_value(*v, inner);
+        const EnumDef& def = tt_.edef(inner);
+        bool is_result = def.variant_index.count("Ok") > 0;
+        int good = def.variant_index.at(is_result ? "Ok" : "Some");
+        int bad = def.variant_index.at(is_result ? "Err" : "None");
+
+        ir::Value tag = assign_temp(Type::Int, ir::Tag{place});
+        ir::Value is_bad = assign_temp(Type::Bool, ir::Binary{ir::BinOp::Eq, tag, ir::ConstInt{bad}, Type::Int, {}});
+        ir::If branch{is_bad, {}, {}};
+        with_block(branch.then_block, [&] {
+            std::vector<ir::Value> payload;
+            if (is_result) {
+                ir::Place err = place;
+                err.projs.push_back(ir::ProjVariant{bad, 0});
+                payload.push_back(read(err, tt_.payload_types(inner, bad)[0]));
+            }
+            ir::Value r = assign_temp(ret_, ir::EnumLit{ret_, bad, std::move(payload)});
+            emit(ir::Return{r});
+        });
+        emit(std::move(branch));
+
+        Type value_type = T(e.type);
+        ir::Place good_place = place;
+        good_place.projs.push_back(ir::ProjVariant{good, 0});
+        ir::Value out = read(good_place, value_type);
+        if (value_type == Type::Unit) return std::nullopt;
+        return out;
+    }
+
+    // ---- match ----
+
+    std::optional<ir::Value> lower(const Expr& e, const MatchExpr& m) {
+        std::optional<ir::Value> v = value_of(*m.scrutinee);
+        if (!v) return std::nullopt;
+        ir::Place scrut = place_of_value(*v, T(m.scrutinee->type));
+        // 가변 변수를 그대로 쓰면 팔 안에서 바뀔 수 있다. 시작할 때 값으로 고정한다
+        if (is_mutable_var(scrut.base)) {
+            ir::LocalId copy = new_temp(out_.locals[scrut.base].type);
+            emit(ir::Assign{ir::place_of(copy), ir::Use{ir::Local{scrut.base}}});
+            scrut = ir::place_of(copy);
+        }
+
+        std::optional<ir::LocalId> result = result_temp(e);
+        ir::LocalId ok = new_temp(Type::Bool);
+        emit(ir::Assign{ir::place_of(ok), ir::Use{ir::ConstBool{false}}});
+        for (const MatchArm& arm : m.arms) {
+            auto body = [&] {
+                auto finish = [&] {
+                    emit(ir::Assign{ir::place_of(ok), ir::Use{ir::ConstBool{true}}});
+                    store_result(result, lower_expr(*arm.body));
+                };
+                if (!arm.guard) {
+                    finish();
+                    return;
+                }
+                std::optional<ir::Value> g = lower_expr(*arm.guard);
+                if (!g) return;
+                ir::If check{*g, {}, {}};
+                with_block(check.then_block, finish);
+                emit(std::move(check));
+            };
+            emit_unless_ok(ok, [&] { test_pattern(arm.pattern, scrut, ok, body); });
+        }
+        if (result) return ir::Local{*result};
+        return std::nullopt;
+    }
+
+    // if !ok { body }
+    void emit_unless_ok(ir::LocalId ok, const std::function<void()>& body) {
+        ir::If branch{ir::Local{ok}, {}, {}};
+        with_block(branch.else_block, body);
+        emit(std::move(branch));
+    }
+
+    // place의 값이 패턴에 맞으면 변수를 묶고 cont를 실행하는 코드를 만든다
+    void test_pattern(const Pattern& p, const ir::Place& place, ir::LocalId ok, const std::function<void()>& cont) {
+        Type type = T(p.type);
+        if (std::holds_alternative<WildPat>(p.kind) || std::holds_alternative<UnitPat>(p.kind)) {
+            cont();
+        } else if (auto* id = std::get_if<IdentPat>(&p.kind)) {
+            if (id->variant >= 0) {
+                test_tag(place, id->variant, cont);
+            } else {
+                emit(ir::Assign{ir::place_of(id->local), ir::Read{place}});
+                cont();
+            }
+        } else if (auto* lit = std::get_if<LitPat>(&p.kind)) {
+            ir::Value c;
+            if (auto* i = std::get_if<int64_t>(&lit->value)) {
+                c = ir::ConstInt{*i};
+            } else if (auto* b = std::get_if<bool>(&lit->value)) {
+                c = ir::ConstBool{*b};
+            } else {
+                c = ir::ConstStr{std::get<std::string>(lit->value)};
+            }
+            ir::Value cur = read(place, type);
+            ir::Value same = assign_temp(Type::Bool, ir::Binary{ir::BinOp::Eq, cur, c, type, {}});
+            ir::If branch{same, {}, {}};
+            with_block(branch.then_block, cont);
+            emit(std::move(branch));
+        } else if (auto* vp = std::get_if<VariantPat>(&p.kind)) {
+            test_tag(place, vp->variant, [&] { test_args(*vp, 0, place, ok, cont); });
+        } else {
+            const auto& alts = std::get<OrPat>(p.kind).alts;
+            for (size_t i = 0; i < alts.size(); ++i) {
+                if (i == 0) {
+                    test_pattern(alts[i], place, ok, cont);
+                } else {
+                    emit_unless_ok(ok, [&] { test_pattern(alts[i], place, ok, cont); });
+                }
+            }
+        }
+    }
+
+    void test_args(const VariantPat& vp, size_t i, const ir::Place& place, ir::LocalId ok,
+                   const std::function<void()>& cont) {
+        if (i == vp.args.size()) {
+            cont();
+            return;
+        }
+        ir::Place sub = place;
+        sub.projs.push_back(ir::ProjVariant{vp.variant, static_cast<int>(i)});
+        test_pattern(vp.args[i], sub, ok, [&] { test_args(vp, i + 1, place, ok, cont); });
+    }
+
+    void test_tag(const ir::Place& place, int variant, const std::function<void()>& cont) {
+        ir::Value tag = assign_temp(Type::Int, ir::Tag{place});
+        ir::Value same = assign_temp(Type::Bool, ir::Binary{ir::BinOp::Eq, tag, ir::ConstInt{variant}, Type::Int, {}});
+        ir::If branch{same, {}, {}};
+        with_block(branch.then_block, cont);
+        emit(std::move(branch));
+    }
 
     // 피연산자를 왼쪽부터 차례로 계산한다.
     //
@@ -478,7 +749,7 @@ private:
         std::vector<ir::Value> values;
         std::vector<size_t> ends;  // 각 피연산자 계산이 끝난 시점의 문장 수
         for (const Expr* e : exprs) {
-            std::optional<ir::Value> v = lower_expr(*e);
+            std::optional<ir::Value> v = value_of(*e);
             if (!v) return std::nullopt;
             values.push_back(*v);
             ends.push_back(cur_->size());
@@ -496,22 +767,34 @@ private:
         return values;
     }
 
+    ProgramLowerer& pl_;
     const Program& prog_;
-    const SourceFile& src_;
     const FnDecl& fn_;
+    std::vector<Type> targs_;
     TypeTable& tt_;
+    Type ret_ = Type::Unit;
     ir::Function out_;
     ir::Block* cur_ = nullptr;
     std::unordered_set<ir::LocalId> alias_temps_;  // 다른 저장 위치와 내용을 공유할 수 있는 임시 변수
 };
 
+ir::Program ProgramLowerer::run() {
+    ir::Program out;
+    for (size_t i = 0; i < sources_.size(); ++i) out.files.push_back(sources_.at(i).path());
+    out.main_fn = instance(prog_.main_fn, {});
+    // 함수를 만들다 보면 새 인스턴스가 생긴다. 목록이 끝날 때까지 만든다
+    for (size_t i = 0; i < work_.size(); ++i) {
+        auto [fn, args] = work_[i];
+        ir::Function f = FnLowerer(*this, prog_.fns[fn], args).run();
+        out.fns.push_back(std::move(f));
+    }
+    return out;
+}
+
 }  // namespace
 
-ir::Program lower(const Program& program, const SourceFile& src) {
-    ir::Program out;
-    out.source_path = src.path();
-    for (const FnDecl& fn : program.fns) out.fns.push_back(FnLowerer(program, src, fn).run());
-    return out;
+ir::Program lower(const Program& program, const SourceMap& sources) {
+    return ProgramLowerer(program, sources).run();
 }
 
 }  // namespace qy

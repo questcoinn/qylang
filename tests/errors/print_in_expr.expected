@@ -1,4 +1,5 @@
-tests/errors/print_in_expr.qy:2:11: 에러: print할 수 없는 값입니다 (타입: ())
- 2 |     print(print(1))
-   |           ^^^^^^^^
+tests/errors/print_in_expr.qy:4:5: 에러: 제약을 만족하지 않는 타입입니다: '()' (함수 'print'의 T: Display)
+ 4 |     io.print(io.print(1))
+   |     ^^^^^^^^^^^^^^^^^^^^^
+   = 도움말: 값이 없는 식(타입 ())입니다
 에러 1개로 컴파일을 중단했습니다.

@@ -14,7 +14,7 @@ namespace qy {
 // lexer 에러와 파서 에러가 섞여도 파일 위에서 아래 순서로 보이게 하기 위해서다.
 class Diagnostics {
 public:
-    explicit Diagnostics(const SourceFile& src) : src_(src) {}
+    explicit Diagnostics(const SourceMap& sources) : sources_(sources) {}
     ~Diagnostics() { flush(); }
 
     Diagnostics(const Diagnostics&) = delete;
@@ -52,7 +52,7 @@ private:
 
     std::string render(std::string_view kind, Span span, std::string_view message, std::string_view help) const;
 
-    const SourceFile& src_;
+    const SourceMap& sources_;
     std::vector<Entry> pending_;
     size_t errors_ = 0;
     size_t warnings_ = 0;

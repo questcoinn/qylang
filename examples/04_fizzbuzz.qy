@@ -1,15 +1,17 @@
 // 2단계: while, let mut, else if
+import std.io
+
 fn main() {
     let mut i = 1
     while i <= 15 {
         if i % 15 == 0 {
-            print("FizzBuzz")
+            io.print("FizzBuzz")
         } else if i % 3 == 0 {
-            print("Fizz")
+            io.print("Fizz")
         } else if i % 5 == 0 {
-            print("Buzz")
+            io.print("Buzz")
         } else {
-            print(i)
+            io.print(i)
         }
         i = i + 1
     }

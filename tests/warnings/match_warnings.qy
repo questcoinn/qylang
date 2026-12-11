@@ -1,0 +1,23 @@
+import std.io
+
+enum Dir {
+    Up
+    Down
+}
+
+fn f(d: Dir, n: int) => int {
+    let a = match d {
+        Dir.Up => 1
+        Dir.Down => 2
+        _ => 3
+    }
+    let b = match n {
+        _ => 1
+        0 => 2
+    }
+    a + b
+}
+
+fn main() {
+    io.print(f(Dir.Up, 0))
+}

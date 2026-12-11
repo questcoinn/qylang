@@ -1,0 +1,58 @@
+import std.io
+
+trait Show {
+    fn show(self) => str
+    fn size(self) => int
+}
+
+struct P {
+    x: int,
+} impl {
+    fn show(self) => str {
+        "p"
+    }
+}
+
+impl Show for P {
+    fn show(self) => str {
+        "P"
+    }
+    fn size(self, extra: int) => int {
+        extra
+    }
+}
+
+impl Show for int {
+    fn show(self) => str {
+        "int"
+    }
+}
+
+impl Show for int {
+    fn show(self) => str {
+        "again"
+    }
+    fn size(self) => int {
+        1
+    }
+    fn other(self) {}
+}
+
+impl Show for [int] {
+    fn show(self) => str {
+        ""
+    }
+}
+
+impl Eq for P {}
+
+impl Nope for P {}
+
+trait Bad {
+    fn no_self() => int
+    fn generic<T>(self, x: T)
+}
+
+fn main() {
+    io.print(1.show())
+}

@@ -1,9 +1,11 @@
 // 파일 첫 줄 주석
 
+import std.io
+
 fn main() {   // 함수 뒤 주석
     // 줄 전체 주석
-    print(1)  // 문장 뒤 주석
+    io.print(1)  // 문장 뒤 주석
 
-    print(2)
+    io.print(2)
 }
 // 파일 끝 주석

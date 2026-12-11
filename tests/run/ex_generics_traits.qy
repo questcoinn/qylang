@@ -1,0 +1,48 @@
+// 5단계: 제네릭(단형화)과 트레잇 제약
+import std.io
+
+trait Show {
+    fn show(self) => str
+}
+
+struct Point {
+    x: int
+    y: int
+}
+
+impl Show for Point {
+    fn show(self) => str {
+        "(" + self.x.to_str() + ", " + self.y.to_str() + ")"
+    }
+}
+
+impl Show for int {
+    fn show(self) => str {
+        self.to_str()
+    }
+}
+
+fn print_all<T: Show>(items: [T]) {
+    for x in items {
+        io.print(x.show())
+    }
+}
+
+struct Pair<A, B> {
+    first: A,
+    second: B,
+}
+
+fn main() {
+    print_all([Point { x: 1, y: 2 }, Point { x: 3, y: 4 }])
+    print_all([7, 8])
+    let p = Pair { first: 1, second: "one" }
+    io.print(p.second)
+}
+
+// 출력:
+// (1, 2)
+// (3, 4)
+// 7
+// 8
+// one

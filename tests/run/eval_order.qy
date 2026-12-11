@@ -1,6 +1,8 @@
 // 식은 왼쪽에서 오른쪽으로 계산한다
+import std.io
+
 fn t(label: str, v: int) => int {
-    print(label)
+    io.print(label)
     v
 }
 
@@ -9,8 +11,8 @@ fn add3(a: int, b: int, c: int) => int {
 }
 
 fn main() {
-    print(t("a", 1) + t("b", 2) * t("c", 3))
-    print(add3(t("x", 1), t("y", 2), t("z", 3)))
+    io.print(t("a", 1) + t("b", 2) * t("c", 3))
+    io.print(add3(t("x", 1), t("y", 2), t("z", 3)))
 
     // 왼쪽 피연산자는 오른쪽 계산 중의 대입보다 먼저 읽는다
     let mut x = 1
@@ -18,6 +20,6 @@ fn main() {
         x = 100
         x
     }
-    print(r)
-    print(x)
+    io.print(r)
+    io.print(x)
 }

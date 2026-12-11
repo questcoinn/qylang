@@ -1,0 +1,54 @@
+import std.io
+
+enum Shape {
+    Circle(int)
+    Rect(int, int)
+    Empty
+}
+
+fn f(s: Shape) => int {
+    match s {
+        Shape.Circle(r) => r
+        Shape.Rect(w, _) if w > 0 => w
+    }
+}
+
+fn g(o: Option<Option<int>>) => int {
+    match o {
+        Some(Some(n)) => n
+        None => 0
+    }
+}
+
+fn h(n: int, b: bool) => int {
+    let x = match b {
+        true => 1
+    }
+    match n {
+        0 => 1
+        1 => "one"
+    }
+}
+
+fn k(s: Shape) {
+    match s {
+        Shape.Circle => io.print(1)
+        Shape.Rect(a) => io.print(a)
+        Shape.Square(_) => io.print(2)
+        Shape.Empty(x) => io.print(3)
+        Circle(r) => io.print(r)
+        "a" => io.print(4)
+        Shape.Rect(a, b) | Shape.Circle(b) => io.print(b)
+        _ => io.print(0)
+    }
+}
+
+fn main() {
+    let r = Shape.Rect(1)
+    let c = Shape.Circle
+    let e = Shape.Emtpy
+    io.print(f(Shape.Empty) + g(None) + h(0, true))
+    k(Shape.Empty)
+    io.print(r == c)
+    io.print(e)
+}

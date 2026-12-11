@@ -1,4 +1,6 @@
+import std.io
+
 fn main() {
     let mut v: [int] = []
-    print(v.pop())
+    io.print(v.pop())
 }

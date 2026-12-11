@@ -1,12 +1,12 @@
-tests/errors/method_call_misuse.qy:7:13: 에러: 필드는 호출할 수 없습니다: 'x'
- 7 |     print(p.x())
-   |             ^
-tests/errors/method_call_misuse.qy:8:15: 에러: 메서드는 괄호를 붙여 불러야 합니다: 'get'
- 8 |     let g = p.get
-   |               ^^^
-   = 도움말: 예: get(...)
-tests/errors/method_call_misuse.qy:10:15: 에러: 메서드는 괄호를 붙여 불러야 합니다: 'len'
- 10 |     let n = v.len
+tests/errors/method_call_misuse.qy:9:16: 에러: 필드는 호출할 수 없습니다: 'x'
+ 9 |     io.print(p.x())
+   |                ^
+tests/errors/method_call_misuse.qy:10:15: 에러: 메서드는 괄호를 붙여 불러야 합니다: 'get'
+ 10 |     let g = p.get
+    |               ^^^
+    = 도움말: 예: get(...)
+tests/errors/method_call_misuse.qy:12:15: 에러: 메서드는 괄호를 붙여 불러야 합니다: 'len'
+ 12 |     let n = v.len
     |               ^^^
     = 도움말: 예: len()
 에러 3개로 컴파일을 중단했습니다.

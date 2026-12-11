@@ -1,5 +1,5 @@
-tests/errors/str_arith.qy:2:16: 에러: '+' 연산의 양쪽 타입이 다릅니다 (str, int)
- 2 |     print("안녕" + 1)
-   |                  ^
+tests/errors/str_arith.qy:4:19: 에러: '+' 연산의 양쪽 타입이 다릅니다 (str, int)
+ 4 |     io.print("안녕" + 1)
+   |                     ^
    = 도움말: 값을 문자열로 바꾸려면 to_str()을 쓰세요 (예: n.to_str())
 에러 1개로 컴파일을 중단했습니다.

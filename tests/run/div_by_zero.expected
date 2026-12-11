@@ -1,2 +1,2 @@
 1
-panic: 0으로 나누었습니다 (tests/run/div_by_zero.qy:3:14)
+panic: 0으로 나누었습니다 (tests/run/div_by_zero.qy:5:17)

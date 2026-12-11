@@ -1,4 +1,6 @@
 // 구조체: 리터럴, 단축 문법, 중첩, 필드 대입, 메서드, 정적 메서드, mut self (D16)
+import std.io
+
 struct Point {
     x: int,
     y: int,
@@ -44,32 +46,32 @@ fn make() => Point {
 
 fn main() {
     let p = Point { y: 2, x: 1 }   // 필드 순서는 자유
-    print(p.x)
-    print(p.y)
-    print(p.sum())
+    io.print(p.x)
+    io.print(p.y)
+    io.print(p.sum())
 
     let mut q = p                  // 값 복사
     q.x = 10
-    print(p.x)
-    print(q.x)
+    io.print(p.x)
+    io.print(q.x)
 
     q.scale(3)
-    print(q.x)
-    print(q.y)
+    io.print(q.x)
+    io.print(q.y)
 
-    print(p.moved(5).x)
-    print(make().sum())
-    print(Point.new(2, 3).moved(1).sum())
+    io.print(p.moved(5).x)
+    io.print(make().sum())
+    io.print(Point.new(2, 3).moved(1).sum())
 
     let mut l = Line { from: Point.new(0, 0), to: Point.new(3, 4) }
-    print(l.len2())
+    io.print(l.len2())
     l.shift(10)
-    print(l.from.x)
-    print(l.to.x)
+    io.print(l.from.x)
+    io.print(l.to.x)
     l.to.y = 0
-    print(l.len2())
+    io.print(l.len2())
 
     let e = Empty {}
     let e2 = e
-    print(true)
+    io.print(true)
 }

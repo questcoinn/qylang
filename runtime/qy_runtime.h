@@ -3,6 +3,7 @@
 #define QY_RUNTIME_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /*
@@ -41,9 +42,13 @@ _Noreturn void qy_panic(qy_loc loc, const char *msg);
 /* qylang의 panic("...") */
 _Noreturn void qy_panic_str(qy_loc loc, qy_str msg);
 
-/* print: 값을 출력하고 줄을 바꾼다 */
-void qy_print_int(int64_t value);
-void qy_print_bool(bool value);
+/*
+ * prelude 함수(unwrap 등)를 부른 위치. prelude 안의 panic은 이 위치를 보여 준다.
+ * 사용자가 고칠 곳은 prelude가 아니라 unwrap을 부른 곳이기 때문이다.
+ */
+extern qy_loc qy_caller;
+
+/* std.io의 print: 문자열을 출력하고 줄을 바꾼다 */
 void qy_print_str(qy_str value);
 
 /* 생성된 코드의 진입점. 런타임의 main()이 GC를 초기화한 뒤 부른다 */
@@ -82,12 +87,31 @@ bool qy_str_starts_with(qy_str s, qy_str prefix);
 qy_str qy_int_to_str(int64_t v);
 qy_str qy_bool_to_str(bool v);
 
-/* ---- 입출력 (4단계 임시. 5단계에서 std.fs, std.env로 옮긴다) ---- */
+/* 정수로 읽을 수 있는가 (앞뒤 공백 없이 [+-]숫자, int 범위) */
+bool qy_str_parse_ok(qy_str s);
+/* qy_str_parse_ok가 참일 때 읽은 값 */
+int64_t qy_str_parse_value(qy_str s);
 
+/* Hash 트레잇 (D20) */
+int64_t qy_hash_int(int64_t v);
+int64_t qy_hash_str(qy_str s);
+
+/* GC 힙에 size 바이트를 0으로 채워 할당한다 (열거형 변형 값) */
+void *qy_alloc(int64_t size);
+
+/*
+ * ---- 입출력. 표준 라이브러리(std.fs, std.env, std.io)만 부른다 ----
+ * 실패하면 패닉하지 않고 에러 메시지를 남긴다. qy_io_error()가 마지막 에러를 돌려주고 지운다
+ * (에러가 없었으면 빈 문자열).
+ */
 qy_arr qy_args(void);
-qy_str qy_read_file(qy_str path, qy_loc loc);
-void qy_write_file(qy_str path, qy_str text, qy_loc loc);
+qy_str qy_read_file(qy_str path);
+void qy_write_file(qy_str path, qy_str text);
 qy_str qy_read_stdin(void);
+/* 한 줄을 읽는다(줄 끝 '\n', '\r\n' 제외). 읽을 줄이 없으면 qy_stdin_eof()가 참이 된다 */
+qy_str qy_read_line(void);
+bool qy_stdin_eof(void);
+qy_str qy_io_error(void);
 
 /*
  * 정수 연산.

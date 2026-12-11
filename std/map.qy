@@ -1,0 +1,102 @@
+// 해시 맵 (D21). 키는 Hash와 Eq를 구현한 타입(int, str, bool)이다.
+// keys()는 키를 넣은 순서대로 돌려준다.
+//
+// 구현: 항목은 keys_/values/alive 배열에 넣은 순서대로 쌓고, 버킷은 항목 번호 목록이다.
+// remove는 항목을 지우지 않고 alive를 false로 바꾼다.
+
+export struct Map<K: Hash + Eq, V> {
+    keys_: [K],
+    values: [V],
+    alive: [bool],
+    buckets: [[int]],
+    count: int,
+} impl {
+    fn new() => Map<K, V> {
+        Map { keys_: [], values: [], alive: [], buckets: [[]; 16], count: 0 }
+    }
+
+    fn len(self) => int {
+        self.count
+    }
+
+    // 키의 항목 번호. 없으면 -1
+    fn find(self, key: K) => int {
+        let b = key.hash() % self.buckets.len()
+        for i in self.buckets[b] {
+            if self.alive[i] && self.keys_[i] == key {
+                return i
+            }
+        }
+        -1
+    }
+
+    fn contains(self, key: K) => bool {
+        self.find(key) >= 0
+    }
+
+    fn get(self, key: K) => Option<V> {
+        let i = self.find(key)
+        if i < 0 {
+            return None
+        }
+        Some(self.values[i])
+    }
+
+    // 값을 넣는다. 키가 이미 있으면 값을 바꾼다
+    fn set(mut self, key: K, value: V) {
+        let i = self.find(key)
+        if i >= 0 {
+            self.values[i] = value
+            return
+        }
+        if self.keys_.len() >= self.buckets.len() * 2 {
+            self.grow()
+        }
+        let n = self.keys_.len()
+        self.keys_.push(key)
+        self.values.push(value)
+        self.alive.push(true)
+        let b = key.hash() % self.buckets.len()
+        self.buckets[b].push(n)
+        self.count += 1
+    }
+
+    // 키를 지우고 그 값을 돌려준다. 없었으면 None
+    fn remove(mut self, key: K) => Option<V> {
+        let i = self.find(key)
+        if i < 0 {
+            return None
+        }
+        self.alive[i] = false
+        self.count -= 1
+        Some(self.values[i])
+    }
+
+    // 살아 있는 키를 넣은 순서대로
+    fn keys(self) => [K] {
+        let mut out: [K] = []
+        for i, k in self.keys_ {
+            if self.alive[i] {
+                out.push(k)
+            }
+        }
+        out
+    }
+
+    // 버킷 수를 두 배로 늘리고 항목을 다시 나눈다
+    fn grow(mut self) {
+        let size = self.buckets.len() * 2
+        let mut buckets: [[int]] = [[]; size]
+        for i, k in self.keys_ {
+            if self.alive[i] {
+                buckets[k.hash() % size].push(i)
+            }
+        }
+        self.buckets = buckets
+    }
+}
+
+// 빈 맵. map.Map.new()와 같다
+export fn new<K: Hash + Eq, V>() => Map<K, V> {
+    Map.new()
+}

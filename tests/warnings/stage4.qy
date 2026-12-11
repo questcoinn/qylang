@@ -1,3 +1,5 @@
+import std.io
+
 struct Counter { n: int } impl {
     fn get(mut self) => int {
         self.n
@@ -15,24 +17,24 @@ struct Counter { n: int } impl {
 fn main() {
     let mut c = Counter { n: 0 }
     c.bump()
-    print(c.get())
-    print(c.unused_self())
+    io.print(c.get())
+    io.print(c.unused_self())
 
     let mut v = [1, 2]       // 바꾸지 않으므로 mut 불필요
-    print(v.len())
+    io.print(v.len())
 
     let mut w = [1]          // push는 값을 바꾼다
     w.push(2)
-    print(w.len())
+    io.print(w.len())
 
     let mut g = [[0]]        // 원소 대입도 값을 바꾼다
     g[0][0] = 1
-    print(g[0][0])
+    io.print(g[0][0])
 
     for i, x in [5, 6] {     // i를 쓰지 않는다
-        print(x)
+        io.print(x)
     }
     for _k in 0..2 {
-        print(0)
+        io.print(0)
     }
 }

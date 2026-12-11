@@ -1,0 +1,116 @@
+// 열거형과 match: 재귀 열거형, 중첩 패턴, |, 가드, 리터럴 패턴, 메서드, == (D18)
+import std.io
+
+enum Expr {
+    Num(int)
+    Add(Expr, Expr)
+    Mul(Expr, Expr)
+    Neg(Expr)
+} impl {
+    fn eval(self) => int {
+        match self {
+            Expr.Num(n) => n
+            Expr.Add(a, b) => a.eval() + b.eval()
+            Expr.Mul(a, b) => a.eval() * b.eval()
+            Expr.Neg(e) => -e.eval()
+        }
+    }
+
+    fn show(self) => str {
+        match self {
+            Expr.Num(n) if n < 0 => "(" + n.to_str() + ")"
+            Expr.Num(n) => n.to_str()
+            Expr.Add(a, b) => "(" + a.show() + " + " + b.show() + ")"
+            Expr.Mul(a, b) => a.show() + " * " + b.show()
+            Expr.Neg(e) => "-" + e.show()
+        }
+    }
+
+    fn simplify(self) => Expr {
+        match self {
+            Expr.Add(Expr.Num(0), e) | Expr.Add(e, Expr.Num(0)) => e.simplify()
+            Expr.Mul(Expr.Num(1), e) | Expr.Mul(e, Expr.Num(1)) => e.simplify()
+            Expr.Mul(Expr.Num(0), _) | Expr.Mul(_, Expr.Num(0)) => Expr.Num(0)
+            Expr.Add(a, b) => Expr.Add(a.simplify(), b.simplify())
+            Expr.Mul(a, b) => Expr.Mul(a.simplify(), b.simplify())
+            Expr.Neg(Expr.Neg(e)) => e.simplify()
+            other => other
+        }
+    }
+}
+
+enum Color {
+    Red
+    Green
+    Blue
+}
+
+fn name(c: Color) => str {
+    match c {
+        Color.Red => "빨강"
+        Color.Green | Color.Blue => "초록이나 파랑"
+    }
+}
+
+fn classify(n: int) => str {
+    match n {
+        0 => "영"
+        1 | 2 | 3 => "작음"
+        x if x < 0 => "음수"
+        _ => "큼"
+    }
+}
+
+fn greet(s: str, polite: bool) => str {
+    match (s) {
+        "hi" if polite => "안녕하세요"
+        "hi" => "안녕"
+        _ => "?"
+    }
+}
+
+// 가드가 실패하면 | 의 다음 대안을 시험한다
+fn guard_alt(p: Expr) => str {
+    match p {
+        Expr.Num(n) | Expr.Neg(Expr.Num(n)) if n > 10 => "큰 수 " + n.to_str()
+        _ => "그 밖"
+    }
+}
+
+fn main() {
+    let e = Expr.Add(Expr.Num(2), Expr.Mul(Expr.Num(3), Expr.Neg(Expr.Num(4))))
+    io.print(e.eval())
+    io.print(e.show())
+    let s = Expr.Add(Expr.Num(0), Expr.Mul(Expr.Num(1), Expr.Neg(Expr.Neg(Expr.Num(7)))))
+    io.print(s.simplify().show())
+    io.print(Expr.Mul(Expr.Num(5), Expr.Num(0)).simplify().eval())
+
+    io.print(name(Color.Red))
+    io.print(name(Color.Blue))
+    for n in [0, 2, -5, 9] {
+        io.print(classify(n))
+    }
+    io.print(greet("hi", true))
+    io.print(greet("hi", false))
+    io.print(greet("yo", true))
+
+    io.print(guard_alt(Expr.Neg(Expr.Num(20))))
+    io.print(guard_alt(Expr.Num(5)))
+
+    // 구조 비교
+    io.print(Expr.Num(1) == Expr.Num(1))
+    io.print(Expr.Add(Expr.Num(1), Expr.Num(2)) == Expr.Add(Expr.Num(1), Expr.Num(3)))
+    io.print(Color.Red != Color.Green)
+
+    // match는 식이다. 블록 팔
+    let c = Color.Green
+    let n = match c {
+        Color.Red => 1
+        Color.Green => {
+            let k = 10
+            k * 2
+        }
+        Color.Blue => 3
+    }
+    io.print(n)
+}

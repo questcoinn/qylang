@@ -1,9 +1,11 @@
 // 연산자로 끝난 줄과 괄호 안의 줄바꿈은 다음 줄로 이어진다
+import std.io
+
 fn main() {
-    print(1 +
+    io.print(1 +
         2 +
         3)
-    print(
+    io.print(
         10
         *
         2

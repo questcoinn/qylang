@@ -1,5 +1,7 @@
 #include "types.hpp"
 
+#include <set>
+
 namespace qy {
 
 TypeTable& type_table() {
@@ -7,25 +9,157 @@ TypeTable& type_table() {
     return table;
 }
 
-Type TypeTable::array_of(Type elem) {
-    for (size_t i = 0; i < array_elems_.size(); ++i) {
-        if (array_elems_[i] == elem) return array_at(i);
-    }
-    array_elems_.push_back(elem);
-    return array_at(array_elems_.size() - 1);
+void TypeTable::clear() {
+    structs.clear();
+    enums.clear();
+    traits.clear();
+    impls.clear();
+    array_elems_.clear();
+    adts_.clear();
+    adt_ids_.clear();
+    vars_.clear();
+    param_names = nullptr;
 }
 
-bool TypeTable::contains_array(Type t) const {
-    if (t.is_array()) return true;
-    if (!t.is_struct()) return false;
-    // 구조체가 자기 자신을 값으로 담는 경우는 sema가 에러로 막으므로 무한히 돌지 않는다
-    for (const FieldDef& f : structs[t.id].fields) {
-        if (contains_array(f.type)) return true;
+Type TypeTable::array_of(Type elem) {
+    for (size_t i = 0; i < array_elems_.size(); ++i) {
+        if (array_elems_[i] == elem) return Type(Type::Kind::Array, static_cast<int32_t>(i));
+    }
+    array_elems_.push_back(elem);
+    return Type(Type::Kind::Array, static_cast<int32_t>(array_elems_.size() - 1));
+}
+
+Type TypeTable::adt(bool is_enum, int decl, std::vector<Type> args) {
+    std::string key = (is_enum ? "e" : "s") + std::to_string(decl);
+    for (Type a : args) key += "," + std::to_string(static_cast<int>(a.kind)) + ":" + std::to_string(a.id);
+    auto kind = is_enum ? Type::Kind::Enum : Type::Kind::Struct;
+    if (auto it = adt_ids_.find(key); it != adt_ids_.end()) return Type(kind, it->second);
+    int id = static_cast<int>(adts_.size());
+    adts_.push_back(AdtInst{is_enum, decl, std::move(args)});
+    adt_ids_[key] = id;
+    return Type(kind, id);
+}
+
+Type TypeTable::field_type(Type s, int field) {
+    std::vector<Type> args = adts_[s.id].args;
+    return subst(structs[adts_[s.id].decl].fields[field].type, args);
+}
+
+std::vector<Type> TypeTable::payload_types(Type e, int variant) {
+    std::vector<Type> args = adts_[e.id].args;
+    std::vector<Type> out;
+    for (Type t : enums[adts_[e.id].decl].variants[variant].payload) out.push_back(subst(t, args));
+    return out;
+}
+
+Type TypeTable::subst(Type t, const std::vector<Type>& args) {
+    switch (t.kind) {
+        case Type::Kind::Param:
+            return t.id < static_cast<int>(args.size()) ? args[t.id] : Type::Error;
+        case Type::Kind::Array:
+            return array_of(subst(elem(t), args));
+        case Type::Kind::Struct:
+        case Type::Kind::Enum: {
+            AdtInst in = adts_[t.id];  // adt()가 adts_를 늘릴 수 있으므로 복사한다
+            if (in.args.empty()) return t;
+            for (Type& a : in.args) a = subst(a, args);
+            return adt(in.is_enum, in.decl, std::move(in.args));
+        }
+        default:
+            return t;
+    }
+}
+
+Type TypeTable::new_var() {
+    vars_.emplace_back();
+    return Type(Type::Kind::Var, static_cast<int32_t>(vars_.size() - 1));
+}
+
+Type TypeTable::resolve(Type t) const {
+    while (t.is_var() && vars_[t.id]) t = *vars_[t.id];
+    return t;
+}
+
+Type TypeTable::zonk(Type t) {
+    t = resolve(t);
+    switch (t.kind) {
+        case Type::Kind::Array:
+            return array_of(zonk(elem(t)));
+        case Type::Kind::Struct:
+        case Type::Kind::Enum: {
+            AdtInst in = adts_[t.id];
+            if (in.args.empty()) return t;
+            for (Type& a : in.args) a = zonk(a);
+            return adt(in.is_enum, in.decl, std::move(in.args));
+        }
+        default:
+            return t;
+    }
+}
+
+bool TypeTable::has_var(Type t) {
+    t = resolve(t);
+    if (t.is_var()) return true;
+    if (t.is_array()) return has_var(elem(t));
+    if (t.is_adt()) {
+        for (Type a : adts_[t.id].args) {
+            if (has_var(a)) return true;
+        }
     }
     return false;
 }
 
+bool TypeTable::occurs(Type var, Type t) {
+    t = resolve(t);
+    if (t == var) return true;
+    if (t.is_array()) return occurs(var, elem(t));
+    if (t.is_adt()) {
+        std::vector<Type> args = adts_[t.id].args;
+        for (Type a : args) {
+            if (occurs(var, a)) return true;
+        }
+    }
+    return false;
+}
+
+bool TypeTable::has_param(Type t) const {
+    if (t.is_param()) return true;
+    if (t.is_array()) return has_param(array_elems_[t.id]);
+    if (t.is_adt()) {
+        for (Type a : adts_[t.id].args) {
+            if (has_param(a)) return true;
+        }
+    }
+    return false;
+}
+
+bool TypeTable::contains_array(Type t) {
+    if (t.is_array()) return true;
+    if (!t.is_struct()) return false;
+    // 구조체가 자기 자신을 값으로 담는 경우는 sema가 에러로 막으므로 무한히 돌지 않는다
+    const StructDef& def = sdef(t);
+    for (size_t i = 0; i < def.fields.size(); ++i) {
+        if (contains_array(field_type(t, static_cast<int>(i)))) return true;
+    }
+    return false;
+}
+
+int TypeTable::find_impl(int trait, Type target) const {
+    for (size_t i = 0; i < impls.size(); ++i) {
+        if (impls[i].trait == trait && impls[i].target == target) return static_cast<int>(i);
+    }
+    return -1;
+}
+
 std::string type_name(Type t) {
+    TypeTable& tt = type_table();
+    t = tt.resolve(t);
+    auto with_args = [&](const std::string& name, const std::vector<Type>& args) {
+        if (args.empty()) return name;
+        std::string s = name + "<";
+        for (size_t i = 0; i < args.size(); ++i) s += (i ? ", " : "") + type_name(args[i]);
+        return s + ">";
+    };
     switch (t.kind) {
         case Type::Kind::Int: return "int";
         case Type::Kind::Bool: return "bool";
@@ -33,8 +167,13 @@ std::string type_name(Type t) {
         case Type::Kind::Unit: return "()";
         case Type::Kind::Never: return "!";
         case Type::Kind::Error: return "<에러>";
-        case Type::Kind::Struct: return type_table().structs[t.id].name;
-        case Type::Kind::Array: return "[" + type_name(type_table().elem(t)) + "]";
+        case Type::Kind::Struct: return with_args(tt.sdef(t).name, tt.inst(t).args);
+        case Type::Kind::Enum: return with_args(tt.edef(t).name, tt.inst(t).args);
+        case Type::Kind::Array: return "[" + type_name(tt.elem(t)) + "]";
+        case Type::Kind::Param:
+            if (tt.param_names && t.id < static_cast<int>(tt.param_names->size())) return (*tt.param_names)[t.id].name;
+            return "T" + std::to_string(t.id);
+        case Type::Kind::Var: return "_";
     }
     return "?";
 }

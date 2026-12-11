@@ -1,5 +1,7 @@
+import std.io
+
 fn main() {
     let v = [1, 2, 3]
-    print(v[2])
-    print(v[3])
+    io.print(v[2])
+    io.print(v[3])
 }

@@ -1,4 +1,8 @@
+// 읽지 못한 파일에 unwrap()을 부르면 패닉한다
+import std.fs
+import std.io
+
 fn main() {
-    let text = read_file("tests/run/data/없는파일.txt")
-    print(text)
+    let text = fs.read_file("tests/run/data/없는파일.txt").unwrap()
+    io.print(text)
 }

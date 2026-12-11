@@ -1,0 +1,29 @@
+tests/errors/trait_errors.qy:17:8: 에러: 타입 자체의 메서드와 트레잇 메서드의 이름이 같습니다: 'show'
+ 17 |     fn show(self) => str {
+    |        ^^^^
+tests/errors/trait_errors.qy:20:8: 에러: 트레잇 'Show'의 선언과 메서드 모양이 다릅니다: 'size'
+ 20 |     fn size(self, extra: int) => int {
+    |        ^^^^
+    = 도움말: 트레잇 선언: fn size(self) => int
+tests/errors/trait_errors.qy:25:1: 에러: 트레잇 'Show' 구현에 빠진 메서드가 있습니다: size
+ 25 | impl Show for int {
+    | ^^^^^^^^^^^^^^^^^
+tests/errors/trait_errors.qy:31:1: 에러: 이 타입에는 이미 같은 트레잇을 구현했습니다: 'int' (트레잇 'Show')
+ 31 | impl Show for int {
+    | ^^^^^^^^^^^^^^^^^
+tests/errors/trait_errors.qy:41:15: 에러: 트레잇은 int, bool, str, 구조체, 열거형에만 구현할 수 있습니다
+ 41 | impl Show for [int] {
+    |               ^^^^^
+tests/errors/trait_errors.qy:47:6: 에러: 기본 제공 트레잇은 직접 구현할 수 없습니다: 'Eq'
+ 47 | impl Eq for P {}
+    |      ^^
+tests/errors/trait_errors.qy:49:6: 에러: 알 수 없는 트레잇 'Nope'
+ 49 | impl Nope for P {}
+    |      ^^^^
+tests/errors/trait_errors.qy:52:8: 에러: 트레잇 메서드는 첫 매개변수로 self를 받아야 합니다
+ 52 |     fn no_self() => int
+    |        ^^^^^^^
+tests/errors/trait_errors.qy:53:16: 에러: 트레잇 메서드에는 타입 매개변수를 둘 수 없습니다
+ 53 |     fn generic<T>(self, x: T)
+    |                ^
+에러 9개로 컴파일을 중단했습니다.

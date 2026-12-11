@@ -1,4 +1,6 @@
 // 5단계: 열거형(합 타입)과 match 표현식
+import std.io
+
 enum Shape {
     Circle(int),
     Rect(int, int),
@@ -14,9 +16,9 @@ fn area(s: Shape) => int {
 }
 
 fn main() {
-    print(area(Shape.Circle(2)))
-    print(area(Shape.Rect(3, 4)))
-    print(area(Shape.Empty))
+    io.print(area(Shape.Circle(2)))
+    io.print(area(Shape.Rect(3, 4)))
+    io.print(area(Shape.Empty))
 }
 
 // 출력:

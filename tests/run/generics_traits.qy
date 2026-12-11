@@ -1,0 +1,149 @@
+// 제네릭과 트레잇: 타입 추론, 제약, 기본 타입에 트레잇 구현, 제네릭 구조체 메서드 (D20)
+import std.io
+
+trait Show {
+    fn show(self) => str
+}
+
+impl Show for int {
+    fn show(self) => str {
+        "#" + self.to_str()
+    }
+}
+
+impl Show for bool {
+    fn show(self) => str {
+        if self { "참" } else { "거짓" }
+    }
+}
+
+struct Point {
+    x: int,
+    y: int,
+}
+
+impl Show for Point {
+    fn show(self) => str {
+        "(" + self.x.to_str() + ", " + self.y.to_str() + ")"
+    }
+}
+
+trait Counter {
+    fn bump(mut self)
+    fn get(self) => int
+}
+
+struct Tally {
+    n: int,
+}
+
+impl Counter for Tally {
+    fn bump(mut self) {
+        self.n += 1
+    }
+    fn get(self) => int {
+        self.n
+    }
+}
+
+fn show_all<T: Show>(items: [T]) => str {
+    let mut out = ""
+    for i, x in items {
+        if i > 0 {
+            out += " "
+        }
+        out += x.show()
+    }
+    out
+}
+
+fn bump_twice<C: Counter>(c: C) => int {
+    let mut m = c
+    m.bump()
+    m.bump()
+    m.get()
+}
+
+fn index_of<T: Eq>(items: [T], target: T) => int {
+    for i, x in items {
+        if x == target {
+            return i
+        }
+    }
+    -1
+}
+
+fn largest<T>(items: [T], greater: bool) => T {
+    if greater { items[items.len() - 1] } else { items[0] }
+}
+
+fn wrap<T>(x: T) => Option<T> {
+    Some(x)
+}
+
+fn hash_of<K: Hash>(k: K) => bool {
+    k.hash() >= 0
+}
+
+struct Stack<T> {
+    items: [T],
+} impl {
+    fn new() => Stack<T> {
+        Stack { items: [] }
+    }
+    fn push(mut self, x: T) {
+        self.items.push(x)
+    }
+    fn pop(mut self) => Option<T> {
+        if self.items.len() == 0 {
+            return None
+        }
+        Some(self.items.pop())
+    }
+    fn len(self) => int {
+        self.items.len()
+    }
+}
+
+struct Pair<A, B> {
+    first: A,
+    second: B,
+} impl {
+    fn swap(self) => Pair<B, A> {
+        Pair { first: self.second, second: self.first }
+    }
+}
+
+fn main() {
+    io.print(show_all([1, 2, 3]))
+    io.print(show_all([true, false]))
+    io.print(show_all([Point { x: 1, y: 2 }]))
+    io.print(5.show())
+    io.print(bump_twice(Tally { n: 10 }))
+
+    io.print(index_of(["a", "b", "c"], "c"))
+    io.print(index_of([[1], [2, 3]], [2, 3]))
+    io.print(index_of([Point { x: 1, y: 1 }], Point { x: 0, y: 0 }))
+    io.print(largest(["x", "y", "z"], true))
+    io.print(largest([4, 5], false))
+    io.print(wrap(wrap(7)).unwrap().unwrap())
+    io.print(wrap(()).is_some())
+    io.print(hash_of("키") && hash_of(-3) && hash_of(true))
+
+    let mut s = Stack.new()
+    s.push("a")
+    s.push("b")
+    io.print(s.len())
+    io.print(s.pop().unwrap())
+    io.print(s.pop().unwrap())
+    io.print(s.pop().is_none())
+
+    let mut nums: Stack<int> = Stack.new()
+    nums.push(1)
+    io.print(nums.len())
+
+    let p = Pair { first: 1, second: "one" }
+    let q = p.swap()
+    io.print(q.first)
+    io.print(q.second)
+}

@@ -1,0 +1,5 @@
+import modlib.nothere
+import std.nothere
+import std
+
+fn main() {}

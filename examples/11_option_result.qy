@@ -1,4 +1,6 @@
 // 5단계: Option, Result, ? 연산자, panic
+import std.io
+
 enum ParseError {
     Empty,
     BadDigit(str),
@@ -32,17 +34,17 @@ fn find(arr: [int], target: int) => Option<int> {
 
 fn main() {
     match sum_two("3", "4") {
-        Ok(v) => print(v),
-        Err(_) => print("error"),
+        Ok(v) => io.print(v),
+        Err(_) => io.print("error"),
     }
     match sum_two("3", "x") {
-        Ok(v) => print(v),
-        Err(ParseError.BadDigit(c)) => print("bad digit: " + c),
-        Err(ParseError.Empty) => print("empty"),
+        Ok(v) => io.print(v),
+        Err(ParseError.BadDigit(c)) => io.print("bad digit: " + c),
+        Err(ParseError.Empty) => io.print("empty"),
     }
     match find([10, 20, 30], 20) {
-        Some(i) => print(i),
-        None => print("not found"),
+        Some(i) => io.print(i),
+        None => io.print("not found"),
     }
     let arr = [1, 2]
     if arr.len() < 3 {

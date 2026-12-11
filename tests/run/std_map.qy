@@ -1,0 +1,41 @@
+// std.map: 넣기, 바꾸기, 찾기, 지우기, 커지기, 넣은 순서대로 키 (D21)
+import std.map
+import std.io
+
+fn main() {
+    let mut m: map.Map<str, int> = map.Map.new()
+    m.set("b", 2)
+    m.set("a", 1)
+    m.set("c", 3)
+    m.set("a", 10)
+    io.print(m.len())
+    io.print(m.get("a").unwrap())
+    io.print(m.get("z").is_none())
+    io.print(m.contains("c"))
+    io.print(m.remove("b").unwrap())
+    io.print(m.remove("b").is_none())
+    io.print(m.len())
+    for k in m.keys() {
+        io.print(k + "=" + m.get(k).unwrap().to_str())
+    }
+
+    // 버킷 수(16)보다 훨씬 많이 넣어도 모두 찾는다
+    let mut squares = map.Map.new()
+    for i in 0..1000 {
+        squares.set(i, i * i)
+    }
+    let mut ok = true
+    for i in 0..1000 {
+        if squares.get(i).unwrap() != i * i {
+            ok = false
+        }
+    }
+    io.print(ok)
+    io.print(squares.len())
+    io.print(squares.keys()[999])
+
+    let mut flags: map.Map<bool, str> = map.new()
+    flags.set(true, "예")
+    flags.set(false, "아니요")
+    io.print(flags.get(false).unwrap())
+}

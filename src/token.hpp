@@ -34,6 +34,11 @@ enum class TokenKind {
     KwSelf,
     KwFor,
     KwIn,
+    KwEnum,
+    KwMatch,
+    KwTrait,
+    KwImport,
+    KwExport,
 
     // 구두점
     LParen,
@@ -47,7 +52,9 @@ enum class TokenKind {
     Semicolon, // ; ([값; 개수] 배열 리터럴에서만 쓴다)
     Comma,
     Colon,
-    FatArrow,  // => (반환 타입, 5단계에서 match 팔)
+    FatArrow,  // => (반환 타입, match 팔)
+    Pipe,      // | (match 패턴 묶기)
+    Question,  // ? (Result/Option 전파)
     Arrow,     // -> (쓰지 않는다. 반환 타입에 잘못 쓰면 '=>'로 안내하려고 토큰으로 남겨 둔다)
 
     // 연산자

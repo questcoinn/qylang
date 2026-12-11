@@ -1,7 +1,9 @@
+import std.io
+
 fn main() {
     let count = 3
     let total = 10
-    print(cout + totl)
+    io.print(cout + totl)
 }
 
 fn add_one(n: int) => int {
@@ -9,10 +11,10 @@ fn add_one(n: int) => int {
 }
 
 fn helper() {
-    print(add_on(1))
+    io.print(add_on(1))
     prnt(2)
     let mut sum = 0
     sun = 1
     let x: bol = true
-    print(sum)
+    io.print(sum)
 }

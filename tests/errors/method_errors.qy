@@ -1,3 +1,5 @@
+import std.io
+
 struct Point { x: int, y: int }
 impl {
     fn x(self) => int { self.x }
@@ -12,10 +14,10 @@ fn main() {
     let p = Point.origin()
     p.bump()
     p.x = 3
-    print(p.summ())
-    print(p.sum(1))
-    print(Point.sum())
-    print(p.origin().x)
-    print(Point.nothing())
+    io.print(p.summ())
+    io.print(p.sum(1))
+    io.print(Point.sum())
+    io.print(p.origin().x)
+    io.print(Point.nothing())
     Point.origin().bump()
 }

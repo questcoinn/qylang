@@ -1,5 +1,7 @@
+import std.io
+
 fn main() {
     let x = 1
     x = 2
-    print(x)
+    io.print(x)
 }

@@ -1,0 +1,90 @@
+// Option, Result, ?, to_int, Ok(()) (D19)
+import std.io
+
+fn first_even(v: [int]) => Option<int> {
+    for x in v {
+        if x % 2 == 0 {
+            return Some(x)
+        }
+    }
+    None
+}
+
+// Option에 ?: None이면 바로 None을 돌려준다
+fn sum_first_evens(a: [int], b: [int]) => Option<int> {
+    Some(first_even(a)? + first_even(b)?)
+}
+
+fn parse_all(words: [str]) => Result<[int], str> {
+    let mut out: [int] = []
+    for w in words {
+        match w.to_int() {
+            Some(n) => out.push(n)
+            None => {
+                return Err("정수가 아닙니다: " + w)
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn total(text: str) => Result<int, str> {
+    let nums = parse_all(text.split_whitespace())?
+    let mut sum = 0
+    for n in nums {
+        sum += n
+    }
+    Ok(sum)
+}
+
+fn check(n: int) => Result<(), str> {
+    if n < 0 {
+        return Err("음수")
+    }
+    Ok(())
+}
+
+fn check_all(v: [int]) => Result<(), str> {
+    for n in v {
+        check(n)?
+    }
+    Ok(())
+}
+
+fn show(r: Result<int, str>) => str {
+    match r {
+        Ok(n) => "Ok " + n.to_str()
+        Err(e) => "Err " + e
+    }
+}
+
+fn main() {
+    io.print(sum_first_evens([1, 4, 5], [3, 6]).unwrap())
+    io.print(sum_first_evens([1, 3], [2]).is_none())
+    io.print(first_even([7]).unwrap_or(-1))
+
+    io.print(show(total("1 2 3")))
+    io.print(show(total("1 x 3")))
+    io.print(check_all([1, 2]).is_ok())
+    io.print(check_all([1, -2]).is_err())
+    match check_all([-1]) {
+        Ok(()) => io.print("ok")
+        Err(e) => io.print(e)
+    }
+
+    for s in ["42", "-7", "+3", "", "-", "12a", "9223372036854775807", "9223372036854775808", "-9223372036854775808"] {
+        match s.to_int() {
+            Some(n) => io.print(n)
+            None => io.print("없음: '" + s + "'")
+        }
+    }
+
+    let none: Option<str> = None
+    io.print(none.unwrap_or("기본값"))
+    let r: Result<int, str> = Err("실패")
+    io.print(r.unwrap_or(0))
+    io.print(Some(3) == Some(3))
+    io.print(Some([1, 2]) == Some([1, 2]))
+    let x: Option<int> = None
+    io.print(x == None)
+}

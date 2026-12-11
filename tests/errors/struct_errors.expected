@@ -1,33 +1,33 @@
-tests/errors/struct_errors.qy:3:8: 에러: 이미 선언된 구조체 'Point'
- 3 | struct Point { z: int }
+tests/errors/struct_errors.qy:5:8: 에러: 이미 선언된 구조체 'Point'
+ 5 | struct Point { z: int }
    |        ^^^^^
-tests/errors/struct_errors.qy:5:22: 에러: 이 구조체에 이미 'a' 필드가 있습니다
- 5 | struct Dup { a: int, a: bool }
+tests/errors/struct_errors.qy:7:22: 에러: 이 구조체에 이미 'a' 필드가 있습니다
+ 7 | struct Dup { a: int, a: bool }
    |                      ^
-tests/errors/struct_errors.qy:7:8: 에러: 기본 타입 이름은 구조체 이름으로 쓸 수 없습니다: 'int'
- 7 | struct int { v: int }
+tests/errors/struct_errors.qy:9:8: 에러: 기본 타입 이름은 구조체 이름으로 쓸 수 없습니다: 'int'
+ 9 | struct int { v: int }
    |        ^^^
-tests/errors/struct_errors.qy:10:13: 에러: 구조체 'Point'의 필드가 빠졌습니다: y
- 10 |     let p = Point { x: 1 }
+tests/errors/struct_errors.qy:12:13: 에러: 구조체 'Point'의 필드가 빠졌습니다: y
+ 12 |     let p = Point { x: 1 }
     |             ^^^^^
-tests/errors/struct_errors.qy:11:33: 에러: 구조체 'Point'에 'z' 필드가 없습니다
- 11 |     let q = Point { x: 1, y: 2, z: 3 }
+tests/errors/struct_errors.qy:13:33: 에러: 구조체 'Point'에 'z' 필드가 없습니다
+ 13 |     let q = Point { x: 1, y: 2, z: 3 }
     |                                 ^
-tests/errors/struct_errors.qy:12:27: 에러: 필드 'x'를 두 번 썼습니다
- 12 |     let r = Point { x: 1, x: 2, y: 3 }
+tests/errors/struct_errors.qy:14:27: 에러: 필드 'x'를 두 번 썼습니다
+ 14 |     let r = Point { x: 1, x: 2, y: 3 }
     |                           ^
-tests/errors/struct_errors.qy:13:24: 에러: 필드 'x': int 필요 (현재: bool)
- 13 |     let s = Point { x: true, y: 2 }
+tests/errors/struct_errors.qy:15:24: 에러: 필드 'x': int 필요 (현재: bool)
+ 15 |     let s = Point { x: true, y: 2 }
     |                        ^^^^
-tests/errors/struct_errors.qy:14:13: 에러: 알 수 없는 구조체 'Pointt'
- 14 |     let t = Pointt { x: 1, y: 2 }
+tests/errors/struct_errors.qy:16:13: 에러: 알 수 없는 구조체 'Pointt'
+ 16 |     let t = Pointt { x: 1, y: 2 }
     |             ^^^^^^
     = 도움말: 비슷한 이름이 있습니다: 'Point'
-tests/errors/struct_errors.qy:15:13: 에러: 구조체 'Point'에 'z' 필드가 없습니다
- 15 |     print(q.z)
-    |             ^
-tests/errors/struct_errors.qy:16:13: 에러: 구조체 'Point'에 'xx' 필드가 없습니다
- 16 |     print(q.xx)
-    |             ^^
+tests/errors/struct_errors.qy:17:16: 에러: 구조체 'Point'에 'z' 필드가 없습니다
+ 17 |     io.print(q.z)
+    |                ^
+tests/errors/struct_errors.qy:18:16: 에러: 구조체 'Point'에 'xx' 필드가 없습니다
+ 18 |     io.print(q.xx)
+    |                ^^
     = 도움말: 비슷한 이름이 있습니다: 'x'
 에러 10개로 컴파일을 중단했습니다.

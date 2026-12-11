@@ -1,4 +1,6 @@
 // 저장 위치가 있는 식의 계산 순서
+import std.io
+
 struct Counter { n: int }
 
 fn main() {
@@ -9,9 +11,9 @@ fn main() {
         i += 1
         5
     }
-    print(a[0])
-    print(a[1])
-    print(i)
+    io.print(a[0])
+    io.print(a[1])
+    io.print(i)
 
     // 복합 대입: 오른쪽을 먼저 계산한 뒤 현재 값을 읽는다
     let mut c = Counter { n: 1 }
@@ -19,7 +21,7 @@ fn main() {
         c.n = 10
         1
     }
-    print(c.n)
+    io.print(c.n)
 
     // 인자는 왼쪽부터
     let mut k = 1
@@ -27,9 +29,9 @@ fn main() {
         k = 2
         k
     }, k]
-    print(v[0])
-    print(v[1])
-    print(v[2])
+    io.print(v[0])
+    io.print(v[1])
+    io.print(v[2])
 
     // 구조체 리터럴은 적은 순서대로 계산한다
     let mut order = ""
@@ -39,6 +41,6 @@ fn main() {
             1
         },
     }
-    print(order)
-    print(p.n)
+    io.print(order)
+    io.print(p.n)
 }

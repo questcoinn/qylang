@@ -29,6 +29,13 @@ std::string describe(TokenKind kind) {
         case TokenKind::KwSelf: return "'self'";
         case TokenKind::KwFor: return "'for'";
         case TokenKind::KwIn: return "'in'";
+        case TokenKind::KwEnum: return "'enum'";
+        case TokenKind::KwMatch: return "'match'";
+        case TokenKind::KwTrait: return "'trait'";
+        case TokenKind::KwImport: return "'import'";
+        case TokenKind::KwExport: return "'export'";
+        case TokenKind::Pipe: return "'|'";
+        case TokenKind::Question: return "'?'";
         case TokenKind::LParen: return "'('";
         case TokenKind::RParen: return "')'";
         case TokenKind::LBrace: return "'{'";
@@ -111,8 +118,9 @@ bool is_known_start(std::string_view s, size_t i) {
         case '+': case '-': case '*': case '/': case '%': case '!': case '=':
         case '<': case '>':
             return true;
+        case '|': case '?':
+            return true;
         case '&':
-        case '|':
             return i + 1 < s.size() && s[i + 1] == c;
         default:
             return false;
@@ -133,6 +141,7 @@ bool ends_statement(TokenKind k) {
         case TokenKind::RParen:
         case TokenKind::RBrace:
         case TokenKind::RBracket:
+        case TokenKind::Question:
             return true;
         default:
             return false;
@@ -149,6 +158,9 @@ TokenKind keyword_or_ident(std::string_view word) {
         {"false", TokenKind::KwFalse},   {"struct", TokenKind::KwStruct},
         {"impl", TokenKind::KwImpl},     {"self", TokenKind::KwSelf},
         {"for", TokenKind::KwFor},       {"in", TokenKind::KwIn},
+        {"enum", TokenKind::KwEnum},     {"match", TokenKind::KwMatch},
+        {"trait", TokenKind::KwTrait},   {"import", TokenKind::KwImport},
+        {"export", TokenKind::KwExport},
     };
     for (const auto& [kw, kind] : kKeywords) {
         if (word == kw) return kind;
@@ -158,7 +170,7 @@ TokenKind keyword_or_ident(std::string_view word) {
 
 class Lexer {
 public:
-    Lexer(const SourceFile& src, Diagnostics& diag) : s_(src.text()), diag_(diag) {}
+    Lexer(const SourceFile& src, Diagnostics& diag) : s_(src.text()), base_(src.base()), diag_(diag) {}
 
     std::vector<Token> run() {
         while (i_ < s_.size()) step();
@@ -171,8 +183,8 @@ private:
         out_.push_back({kind, span(start, end), s_.substr(start, end - start)});
     }
 
-    static Span span(size_t start, size_t end) {
-        return Span{static_cast<uint32_t>(start), static_cast<uint32_t>(end)};
+    Span span(size_t start, size_t end) const {
+        return Span{base_ + static_cast<uint32_t>(start), base_ + static_cast<uint32_t>(end)};
     }
 
     bool next_is(char c) const { return i_ + 1 < s_.size() && s_[i_ + 1] == c; }
@@ -276,6 +288,8 @@ private:
             case '=': kind = TokenKind::Eq; break;
             case '<': kind = TokenKind::Lt; break;
             case '>': kind = TokenKind::Gt; break;
+            case '|': kind = TokenKind::Pipe; break;
+            case '?': kind = TokenKind::Question; break;
             default:
                 lex_unknown();
                 return;
@@ -327,6 +341,7 @@ private:
     }
 
     std::string_view s_;
+    uint32_t base_;  // 이 파일의 전체 오프셋 시작
     Diagnostics& diag_;
     std::vector<Token> out_;
     std::vector<char> nesting_;  // 열린 괄호 종류: '(' 또는 '{'

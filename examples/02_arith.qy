@@ -1,9 +1,11 @@
 // 1단계: 정수 사칙연산과 우선순위
+import std.io
+
 fn main() {
-    print(1 + 2 * 3)
-    print((10 - 4) / 2)
-    print(17 % 5)
-    print(-3 + 10)
+    io.print(1 + 2 * 3)
+    io.print((10 - 4) / 2)
+    io.print(17 % 5)
+    io.print(-3 + 10)
 }
 
 // 출력:

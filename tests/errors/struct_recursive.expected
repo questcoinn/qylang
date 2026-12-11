@@ -1,9 +1,9 @@
 tests/errors/struct_recursive.qy:1:27: 에러: 구조체가 자기 자신을 값으로 담고 있어 크기가 무한합니다 (Node → Node)
  1 | struct Node { value: int, next: Node }
    |                           ^^^^
-   = 도움말: 배열로 감싸면 됩니다 (예: next: [Node])
+   = 도움말: 배열이나 Option으로 감싸면 됩니다 (예: next: Option<Node>)
 tests/errors/struct_recursive.qy:4:12: 에러: 구조체들이 서로를 값으로 담고 있어 크기가 무한합니다 (A → B → A)
  4 | struct B { a: A }
    |            ^
-   = 도움말: 배열로 감싸면 됩니다 (예: a: [A])
+   = 도움말: 배열이나 Option으로 감싸면 됩니다 (예: a: Option<A>)
 에러 2개로 컴파일을 중단했습니다.

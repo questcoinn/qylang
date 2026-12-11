@@ -1,0 +1,41 @@
+import std.io
+
+trait Show {
+    fn show(self) => str
+}
+
+struct Point {
+    x: int,
+}
+
+fn show_it<T: Show>(x: T) => str {
+    x.show()
+}
+
+fn same<T>(a: T, b: T) => bool {
+    a == b
+}
+
+fn call_missing<T>(x: T) => int {
+    x.len()
+}
+
+fn bad_bound<T: Shw>(x: T) {}
+
+struct Box<T> {
+    v: T,
+}
+
+fn main() {
+    io.print(show_it(1))
+    let x = None
+    let v = []
+    let b: Box = Box { v: 1 }
+    let c: Box<int, int> = Box { v: 1 }
+    let d: int<str> = 1
+    let p: Show = Point { x: 1 }
+    io.print(same(1, "a"))
+    io.print(Point { x: 1 }.hash())
+    let t: Option<int> = Some("a")
+    io.print(call_missing(1))
+}

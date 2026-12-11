@@ -1,5 +1,7 @@
+import std.io
+
 fn main() {
-    print(-true)
-    print(!1)
-    print(true && 1)
+    io.print(-true)
+    io.print(!1)
+    io.print(true && 1)
 }

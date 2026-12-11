@@ -62,7 +62,7 @@ void Diagnostics::error(Span span, std::string_view message, std::string_view he
 
 void Diagnostics::error(std::string_view message) {
     ++errors_;
-    pending_.push_back({false, false, 0, src_.path() + ": 에러: " + std::string(message) + "\n"});
+    pending_.push_back({false, false, 0, sources_.at(0).path() + ": 에러: " + std::string(message) + "\n"});
 }
 
 void Diagnostics::warning(Span span, std::string_view message, std::string_view help) {
@@ -87,6 +87,7 @@ void Diagnostics::flush() {
 
 std::string Diagnostics::render(std::string_view kind, Span span, std::string_view message,
                                  std::string_view help) const {
+    const SourceFile& src_ = sources_.find(span.start);
     auto [line, col] = src_.line_col(span.start);
     std::string out = src_.path() + ":" + std::to_string(line) + ":" + std::to_string(col) + ": " +
                       std::string(kind) + ": " + std::string(message) + "\n";

@@ -1,4 +1,6 @@
+import std.io
+
 fn main() {
-    print("a" == "a")
-    print(1 == true)
+    io.print("a" == "a")
+    io.print(1 == true)
 }

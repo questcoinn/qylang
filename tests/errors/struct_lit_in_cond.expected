@@ -1,5 +1,5 @@
-tests/errors/struct_lit_in_cond.qy:5:13: 에러: 조건식 안에서는 구조체 리터럴을 괄호로 감싸야 합니다
- 5 |     if p == P { x: 1 } {
+tests/errors/struct_lit_in_cond.qy:7:13: 에러: 조건식 안에서는 구조체 리터럴을 괄호로 감싸야 합니다
+ 7 |     if p == P { x: 1 } {
    |             ^^^^^^^^^^
    = 도움말: 예: (P { ... })
 에러 1개로 컴파일을 중단했습니다.

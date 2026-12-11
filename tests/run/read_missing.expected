@@ -1,1 +1,1 @@
-panic: 파일을 읽을 수 없습니다: tests/run/data/없는파일.txt (No such file or directory) (tests/run/read_missing.qy:2:16)
+panic: Err 값에 unwrap()을 불렀습니다 (tests/run/read_missing.qy:6:56)

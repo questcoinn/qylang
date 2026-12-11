@@ -1,30 +1,30 @@
-tests/errors/string_errors.qy:3:11: 에러: 문자열은 인덱스로 읽을 수 없습니다
- 3 |     print(s[0])
-   |           ^
+tests/errors/string_errors.qy:5:14: 에러: 문자열은 인덱스로 읽을 수 없습니다
+ 5 |     io.print(s[0])
+   |              ^
    = 도움말: 바이트는 s.byte_at(i), 부분 문자열은 s.slice(a, b)로 얻습니다
-tests/errors/string_errors.qy:4:13: 에러: str 타입에는 'size' 메서드가 없습니다
- 4 |     print(s.size())
-   |             ^^^^
-tests/errors/string_errors.qy:5:13: 에러: '+' 연산의 양쪽 타입이 다릅니다 (str, int)
- 5 |     print(s + 1)
-   |             ^
+tests/errors/string_errors.qy:6:16: 에러: str 타입에는 'size' 메서드가 없습니다
+ 6 |     io.print(s.size())
+   |                ^^^^
+tests/errors/string_errors.qy:7:16: 에러: '+' 연산의 양쪽 타입이 다릅니다 (str, int)
+ 7 |     io.print(s + 1)
+   |                ^
    = 도움말: 값을 문자열로 바꾸려면 to_str()을 쓰세요 (예: n.to_str())
-tests/errors/string_errors.qy:6:11: 에러: 메서드 'slice'의 인자 수: 2개 필요 (현재: 1개)
- 6 |     print(s.slice(0))
-   |           ^^^^^^^^^^
-tests/errors/string_errors.qy:7:25: 에러: 메서드 'split'의 인자 1: str 필요 (현재: int)
- 7 |     let parts = s.split(1)
+tests/errors/string_errors.qy:8:14: 에러: 메서드 'slice'의 인자 수: 2개 필요 (현재: 1개)
+ 8 |     io.print(s.slice(0))
+   |              ^^^^^^^^^^
+tests/errors/string_errors.qy:9:25: 에러: 메서드 'split'의 인자 1: str 필요 (현재: int)
+ 9 |     let parts = s.split(1)
    |                         ^
-tests/errors/string_errors.qy:8:13: 에러: int 타입에는 'len' 메서드가 없습니다
- 8 |     print(1.len())
-   |             ^^^
-tests/errors/string_errors.qy:9:11: 에러: '-' 연산: int 필요 (현재: str)
- 9 |     print(s - "a")
-   |           ^
-tests/errors/string_errors.qy:9:15: 에러: '-' 연산: int 필요 (현재: str)
- 9 |     print(s - "a")
-   |               ^^^
-tests/errors/string_errors.qy:11:10: 에러: '+=' 오른쪽: str 필요 (현재: int)
- 11 |     t += 1
+tests/errors/string_errors.qy:10:16: 에러: int 타입에는 'len' 메서드가 없습니다
+ 10 |     io.print(1.len())
+    |                ^^^
+tests/errors/string_errors.qy:11:14: 에러: '-' 연산: int 필요 (현재: str)
+ 11 |     io.print(s - "a")
+    |              ^
+tests/errors/string_errors.qy:11:18: 에러: '-' 연산: int 필요 (현재: str)
+ 11 |     io.print(s - "a")
+    |                  ^^^
+tests/errors/string_errors.qy:13:10: 에러: '+=' 오른쪽: str 필요 (현재: int)
+ 13 |     t += 1
     |          ^
 에러 9개로 컴파일을 중단했습니다.

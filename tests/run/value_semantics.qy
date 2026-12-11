@@ -1,4 +1,6 @@
 // 배열과 구조체는 값 타입: 대입하면 복사된다 (D16, D17)
+import std.io
+
 struct Bag {
     items: [int],
     name: str,
@@ -16,54 +18,54 @@ fn main() {
     let mut b = a
     b[0] = 100
     b.push(4)
-    print(a[0])
-    print(a.len())
-    print(b[0])
+    io.print(a[0])
+    io.print(a.len())
+    io.print(b[0])
 
     // 구조체 안의 배열도 함께 복사
     let bag = Bag { items: [5], name: "가방" }
     let mut bag2 = bag
     bag2.items[0] = 50
-    print(bag.items[0])
-    print(bag2.items[0])
+    io.print(bag.items[0])
+    io.print(bag2.items[0])
 
     // 함수가 받은 값을 바꿔 돌려줘도 원래 값은 그대로
     let bag3 = add_one(bag)
-    print(bag.items.len())
-    print(bag3.items.len())
+    io.print(bag.items.len())
+    io.print(bag3.items.len())
 
     // 2차원 배열: 행을 꺼내 바꿔도 원래 배열은 그대로
     let mut grid = [[1, 2], [3, 4]]
     let mut row = grid[0]
     row[0] = 9
-    print(grid[0][0])
+    io.print(grid[0][0])
     grid[1] = row
     row[1] = 7
-    print(grid[1][0])
-    print(grid[1][1])
+    io.print(grid[1][0])
+    io.print(grid[1][1])
 
     // [값; n]으로 만든 원소들은 서로 독립
     let mut rows = [[0]; 3]
     rows[0][0] = 1
-    print(rows[1][0])
+    io.print(rows[1][0])
 
     // 리터럴에 넣은 배열도 복사
     let inner = [1]
     let mut outer = [inner, inner]
     outer[0][0] = 2
-    print(inner[0])
-    print(outer[1][0])
+    io.print(inner[0])
+    io.print(outer[1][0])
 
     // push한 값도 복사
     let mut list: [[int]] = []
     let mut item = [1]
     list.push(item)
     item[0] = 2
-    print(list[0][0])
+    io.print(list[0][0])
 
     // 자기 원소를 push해도 안전
     let mut self_push = [[1]]
     self_push.push(self_push[0])
     self_push[1][0] = 5
-    print(self_push[0][0])
+    io.print(self_push[0][0])
 }

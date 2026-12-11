@@ -1,12 +1,14 @@
+import std.io
+
 fn main() {
     let s = "abc"
-    print(s[0])
-    print(s.size())
-    print(s + 1)
-    print(s.slice(0))
+    io.print(s[0])
+    io.print(s.size())
+    io.print(s + 1)
+    io.print(s.slice(0))
     let parts = s.split(1)
-    print(1.len())
-    print(s - "a")
+    io.print(1.len())
+    io.print(s - "a")
     let mut t = "x"
     t += 1
 }

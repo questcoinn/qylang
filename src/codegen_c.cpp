@@ -1,16 +1,18 @@
 // IR → C 코드.
 //
 // 이름 규칙:
-//   qylang 함수 main          → qy_main (런타임의 C main()이 부른다)
-//   qylang 함수 foo           → qyf_foo
-//   메서드 Point.dist2 (번호 3) → qym3_Point_dist2  (번호를 넣어 이름이 겹치지 않게 한다)
-//   구조체 Point              → qys_Point, 필드 x → f_x
-//   매개변수 n                 → p_n  (mut self는 포인터 p_self로 받고 (*p_self)로 쓴다)
-//   변수 x (번호 3)            → v3_x      (섀도잉된 같은 이름도 번호로 구분된다)
-//   임시 변수 (번호 7)          → t7
+//   qylang 함수 main             → qy_main (런타임의 C main()이 부른다)
+//   그 밖의 함수 (IR 번호 3)       → qyf3_이름   예: qyf3_Point_dist2, qyf4_max_int
+//   구조체 인스턴스 (번호 2)        → qys2_Point, 필드 x → f_x
+//   열거형 인스턴스 (번호 5)        → qye5_Shape: {tag, p}. p는 변형 값(payload)이 든 GC 힙 블록
+//   변형 k의 값 블록               → qyev5_k, 값 i번째 → f<i>
+//   매개변수 n                    → p_n  (mut self는 포인터 p_self로 받고 (*p_self)로 쓴다)
+//   변수 x (번호 3)               → v3_x      (섀도잉된 같은 이름도 번호로 구분된다)
+//   임시 변수 (번호 7)             → t7
 //
 // 배열은 모두 런타임의 qy_arr {data, len, cap}이다. 원소에 접근할 때 원소 타입으로 캐스팅한다.
-// 배열이 든 타입마다 깊은 복사 함수(qy_copy_a번호, qy_copy_s번호)를 만든다.
+// 배열이 든 타입마다 깊은 복사 함수(qy_copy_*)를, ==로 비교하는 타입마다 비교 함수(qy_eq_*)를 만든다.
+// () 값은 자리만 차지하는 uint8_t로 담는다. 반환 타입이 ()인 함수는 void다.
 //
 // 지역 변수는 모두 함수 맨 앞에서 0으로 초기화해 선언한다. IR의 변수 번호가 함수 안에서
 // 유일하므로 C의 블록 범위를 신경 쓸 필요가 없다. 쓰지 않는 변수는 qylang이 이미 경고하므로
@@ -19,6 +21,8 @@
 #include "codegen_c.hpp"
 
 #include <cstdio>
+#include <functional>
+#include <set>
 
 namespace qy {
 
@@ -44,79 +48,182 @@ std::string c_string_literal(std::string_view s) {
     return out;
 }
 
+// C 이름에 쓸 수 있는 글자만 남긴다
+std::string ident(const std::string& s) {
+    std::string out;
+    for (char c : s) {
+        bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+        if (ok) {
+            out.push_back(c);
+        } else if (!out.empty() && out.back() != '_') {
+            out.push_back('_');
+        }
+    }
+    while (!out.empty() && out.back() == '_') out.pop_back();
+    return out;
+}
+
 std::string c_type(Type t) {
+    TypeTable& tt = type_table();
     switch (t.kind) {
         case Type::Kind::Int: return "int64_t";
         case Type::Kind::Bool: return "bool";
         case Type::Kind::Str: return "qy_str";
-        case Type::Kind::Struct: return "qys_" + type_table().def(t).name;
+        case Type::Kind::Unit: return "uint8_t";
+        case Type::Kind::Struct: return "qys" + std::to_string(t.id) + "_" + tt.sdef(t).name;
+        case Type::Kind::Enum: return "qye" + std::to_string(t.id) + "_" + tt.edef(t).name;
         case Type::Kind::Array: return "qy_arr";
         default: return "void";
     }
 }
 
 const char* c_zero(Type t) {
-    if (t == Type::Int) return "0";
+    if (t == Type::Int || t == Type::Unit) return "0";
     if (t == Type::Bool) return "false";
     return "{0}";
 }
 
-// 깊은 복사 함수 이름
-std::string copy_fn(Type t) {
-    return t.is_array() ? "qy_copy_a" + std::to_string(t.id) : "qy_copy_s" + std::to_string(t.id);
+// 타입마다 다른 도우미 함수 이름에 붙일 이름
+std::string type_key(Type t) {
+    switch (t.kind) {
+        case Type::Kind::Array: return "a" + std::to_string(t.id);
+        case Type::Kind::Struct: return "s" + std::to_string(t.id);
+        case Type::Kind::Enum: return "e" + std::to_string(t.id);
+        default: return "x";
+    }
 }
+
+std::string copy_fn(Type t) { return "qy_copy_" + type_key(t); }
+std::string eq_fn(Type t) { return "qy_eq_" + type_key(t); }
+std::string payload_type(Type e, int variant) { return "qyev" + std::to_string(e.id) + "_" + std::to_string(variant); }
 
 class CGen {
 public:
     explicit CGen(const ir::Program& prog) : prog_(prog), tt_(type_table()) {}
 
     std::string run() {
-        out_ += "// qylang이 생성한 코드. 원본: " + prog_.source_path + "\n";
-        out_ += "#include \"qy_runtime.h\"\n\n";
-        out_ += "static const char qy_src[] QY_UNUSED = " + c_string_literal(prog_.source_path) + ";\n";
+        collect_types();
 
-        emit_structs();
+        // 함수 본문을 먼저 만든다. 본문을 만들며 필요한 비교 함수를 모은다
+        std::string bodies;
+        std::swap(out_, bodies);
+        for (size_t i = 0; i < prog_.fns.size(); ++i) emit_fn(i);
+        std::swap(out_, bodies);
+
+        out_ += "// qylang이 생성한 코드. 원본: " + prog_.files[0] + "\n";
+        out_ += "#include \"qy_runtime.h\"\n\n";
+        out_ += "static const char *const qy_srcs[] QY_UNUSED = {";
+        for (size_t i = 0; i < prog_.files.size(); ++i) out_ += (i ? ", " : "") + c_string_literal(prog_.files[i]);
+        out_ += "};\n";
+
+        emit_types();
+        emit_constructors();
         emit_copy_fns();
+        emit_eq_fns();
 
         out_ += "\n";
         for (size_t i = 0; i < prog_.fns.size(); ++i) {
-            if (prog_.fns[i].name != "main") out_ += signature(i) + ";\n";
+            if (static_cast<int>(i) != prog_.main_fn) out_ += signature(i) + ";\n";
         }
-        for (size_t i = 0; i < prog_.fns.size(); ++i) emit_fn(i);
+        out_ += bodies;
         return out_;
     }
 
 private:
-    // ---- 타입 정의 ----
+    // ---- 쓰는 타입 모으기 ----
 
-    // 구조체가 다른 구조체를 값으로 담으면 그 구조체를 먼저 정의해야 한다
-    void emit_structs() {
-        if (tt_.structs.empty()) return;
-        out_ += "\n";
-        for (const StructDef& def : tt_.structs) out_ += "typedef struct qys_" + def.name + " qys_" + def.name + ";\n";
-        std::vector<bool> done(tt_.structs.size(), false);
-        for (size_t i = 0; i < tt_.structs.size(); ++i) emit_struct(static_cast<int>(i), done);
+    void collect_types() {
+        for (const ir::Function& fn : prog_.fns) {
+            for (const ir::LocalInfo& l : fn.locals) use_type(l.type);
+            use_type(fn.ret);
+        }
     }
 
-    void emit_struct(int id, std::vector<bool>& done) {
-        if (done[id]) return;
-        done[id] = true;
-        const StructDef& def = tt_.structs[id];
-        for (const FieldDef& f : def.fields) {
-            if (f.type.is_struct()) emit_struct(f.type.id, done);
+    void use_type(Type t) {
+        if (!t.is_adt() && !t.is_array()) return;
+        if (!seen_.insert(t).second) return;
+        if (t.is_array()) {
+            arrays_.push_back(t);
+            use_type(tt_.elem(t));
+        } else if (t.is_struct()) {
+            for (size_t i = 0; i < tt_.sdef(t).fields.size(); ++i) use_type(tt_.field_type(t, static_cast<int>(i)));
+            structs_.push_back(t);
+        } else {
+            enums_.push_back(t);
+            for (size_t v = 0; v < tt_.edef(t).variants.size(); ++v) {
+                for (Type p : tt_.payload_types(t, static_cast<int>(v))) use_type(p);
+            }
         }
-        out_ += "struct qys_" + def.name + " {\n";
-        for (const FieldDef& f : def.fields) out_ += "    " + c_type(f.type) + " f_" + f.name + ";\n";
-        if (def.fields.empty()) out_ += "    char unused_;  // C는 빈 구조체를 허용하지 않는다\n";
-        out_ += "};\n";
+    }
+
+    // ---- 타입 정의 ----
+
+    // 열거형 핸들은 크기가 일정하므로 먼저 정의한다. 구조체는 값으로 담는 구조체를 먼저 정의하고,
+    // 변형 값 블록은 모든 타입이 정의된 뒤에 정의한다.
+    void emit_types() {
+        if (structs_.empty() && enums_.empty()) return;
+        out_ += "\n";
+        for (Type e : enums_) out_ += "typedef struct { int32_t tag; void *p; } " + c_type(e) + ";\n";
+        for (Type s : structs_) out_ += "typedef struct " + c_type(s) + " " + c_type(s) + ";\n";
+        std::set<Type> done;
+        std::function<void(Type)> emit_struct = [&](Type s) {
+            if (!done.insert(s).second) return;
+            const StructDef& def = tt_.sdef(s);
+            for (size_t i = 0; i < def.fields.size(); ++i) {
+                Type f = tt_.field_type(s, static_cast<int>(i));
+                if (f.is_struct()) emit_struct(f);
+            }
+            out_ += "struct " + c_type(s) + " {\n";
+            for (size_t i = 0; i < def.fields.size(); ++i) {
+                out_ += "    " + c_type(tt_.field_type(s, static_cast<int>(i))) + " f_" + def.fields[i].name + ";\n";
+            }
+            if (def.fields.empty()) out_ += "    char unused_;  // C는 빈 구조체를 허용하지 않는다\n";
+            out_ += "};\n";
+        };
+        for (Type s : structs_) emit_struct(s);
+        for (Type e : enums_) {
+            for (size_t v = 0; v < tt_.edef(e).variants.size(); ++v) {
+                std::vector<Type> payload = tt_.payload_types(e, static_cast<int>(v));
+                if (payload.empty()) continue;
+                out_ += "typedef struct {";
+                for (size_t i = 0; i < payload.size(); ++i) out_ += " " + c_type(payload[i]) + " f" + std::to_string(i) + ";";
+                out_ += " } " + payload_type(e, static_cast<int>(v)) + ";\n";
+            }
+        }
+    }
+
+    // 값이 있는 변형마다 만드는 함수: 값을 GC 힙에 복사하고 핸들을 돌려준다
+    void emit_constructors() {
+        for (Type e : enums_) {
+            for (size_t v = 0; v < tt_.edef(e).variants.size(); ++v) {
+                std::vector<Type> payload = tt_.payload_types(e, static_cast<int>(v));
+                if (payload.empty()) continue;
+                std::string pt = payload_type(e, static_cast<int>(v));
+                std::string params;
+                for (size_t i = 0; i < payload.size(); ++i) {
+                    params += (i ? ", " : "") + c_type(payload[i]) + " a" + std::to_string(i);
+                }
+                out_ += "static inline QY_UNUSED " + c_type(e) + " " + ctor_name(e, static_cast<int>(v)) + "(" + params +
+                        ") {\n";
+                out_ += "    " + pt + " *p = qy_alloc(sizeof *p);\n";
+                for (size_t i = 0; i < payload.size(); ++i) {
+                    out_ += "    p->f" + std::to_string(i) + " = a" + std::to_string(i) + ";\n";
+                }
+                out_ += "    return (" + c_type(e) + "){" + std::to_string(v) + ", p};\n}\n";
+            }
+        }
+    }
+
+    static std::string ctor_name(Type e, int variant) {
+        return "qyc" + std::to_string(e.id) + "_" + std::to_string(variant);
     }
 
     // 배열이 든 타입마다 깊은 복사 함수를 만든다. 서로 부를 수 있으므로 선언을 먼저 모두 쓴다.
+    // 열거형은 값을 바꿀 수 없으므로 복사하지 않는다.
     void emit_copy_fns() {
         std::vector<Type> types;
-        for (size_t i = 0; i < tt_.array_count(); ++i) types.push_back(tt_.array_at(i));
-        for (size_t i = 0; i < tt_.structs.size(); ++i) {
-            Type s = Type::struct_type(static_cast<int32_t>(i));
+        for (Type a : arrays_) types.push_back(a);
+        for (Type s : structs_) {
             if (tt_.contains_array(s)) types.push_back(s);
         }
         if (types.empty()) return;
@@ -135,8 +242,11 @@ private:
                 }
                 out_ += "    return r;\n";
             } else {
-                for (const FieldDef& f : tt_.def(t).fields) {
-                    if (tt_.contains_array(f.type)) out_ += "    v.f_" + f.name + " = " + copy_fn(f.type) + "(v.f_" + f.name + ");\n";
+                const StructDef& def = tt_.sdef(t);
+                for (size_t i = 0; i < def.fields.size(); ++i) {
+                    Type f = tt_.field_type(t, static_cast<int>(i));
+                    const std::string& name = def.fields[i].name;
+                    if (tt_.contains_array(f)) out_ += "    v.f_" + name + " = " + copy_fn(f) + "(v.f_" + name + ");\n";
                 }
                 out_ += "    return v;\n";
             }
@@ -144,14 +254,75 @@ private:
         }
     }
 
+    // == 의 C 식. 필요한 비교 함수를 eq_types_에 모은다
+    std::string eq_expr(Type t, const std::string& a, const std::string& b) {
+        if (t == Type::Int || t == Type::Bool) return "(" + a + " == " + b + ")";
+        if (t == Type::Unit) return "true";
+        if (t == Type::Str) return "qy_str_eq(" + a + ", " + b + ")";
+        if (!eq_seen_.count(t)) {
+            eq_seen_.insert(t);
+            eq_types_.push_back(t);
+        }
+        return eq_fn(t) + "(" + a + ", " + b + ")";
+    }
+
+    // 구조 비교 함수 (D20). 비교 함수가 다른 비교 함수를 부르면 목록이 늘어난다
+    void emit_eq_fns() {
+        std::vector<std::string> defs;
+        for (size_t k = 0; k < eq_types_.size(); ++k) {
+            Type t = eq_types_[k];
+            std::string ct = c_type(t);
+            std::string d = "static bool " + eq_fn(t) + "(" + ct + " a, " + ct + " b) {\n";
+            if (t.is_array()) {
+                Type elem = tt_.elem(t);
+                std::string et = c_type(elem);
+                d += "    if (a.len != b.len) return false;\n";
+                d += "    for (int64_t i = 0; i < a.len; i++) {\n";
+                d += "        if (!" + eq_expr(elem, "((" + et + " *)a.data)[i]", "((" + et + " *)b.data)[i]") +
+                     ") return false;\n";
+                d += "    }\n    return true;\n";
+            } else if (t.is_struct()) {
+                const StructDef& def = tt_.sdef(t);
+                d += "    return true";
+                for (size_t i = 0; i < def.fields.size(); ++i) {
+                    std::string f = "f_" + def.fields[i].name;
+                    d += " && " + eq_expr(tt_.field_type(t, static_cast<int>(i)), "a." + f, "b." + f);
+                }
+                d += ";\n";
+            } else {
+                d += "    if (a.tag != b.tag) return false;\n";
+                d += "    switch (a.tag) {\n";
+                for (size_t v = 0; v < tt_.edef(t).variants.size(); ++v) {
+                    std::vector<Type> payload = tt_.payload_types(t, static_cast<int>(v));
+                    if (payload.empty()) continue;
+                    std::string pt = payload_type(t, static_cast<int>(v));
+                    d += "        case " + std::to_string(v) + ": {\n";
+                    d += "            const " + pt + " *x = a.p, *y = b.p;\n";
+                    d += "            return true";
+                    for (size_t i = 0; i < payload.size(); ++i) {
+                        std::string f = "f" + std::to_string(i);
+                        d += " && " + eq_expr(payload[i], "x->" + f, "y->" + f);
+                    }
+                    d += ";\n        }\n";
+                }
+                d += "        default: return true;\n    }\n";
+            }
+            d += "}\n";
+            defs.push_back(std::move(d));
+        }
+        if (eq_types_.empty()) return;
+        out_ += "\n";
+        for (Type t : eq_types_) {
+            out_ += "static bool " + eq_fn(t) + "(" + c_type(t) + " a, " + c_type(t) + " b);\n";
+        }
+        for (const std::string& d : defs) out_ += d;
+    }
+
     // ---- 함수 ----
 
     std::string fn_name(size_t index) const {
-        const std::string& name = prog_.fns[index].name;
-        if (name == "main") return "qy_main";
-        auto dot = name.find('.');
-        if (dot == std::string::npos) return "qyf_" + name;
-        return "qym" + std::to_string(index) + "_" + name.substr(0, dot) + "_" + name.substr(dot + 1);
+        if (static_cast<int>(index) == prog_.main_fn) return "qy_main";
+        return "qyf" + std::to_string(index) + "_" + ident(prog_.fns[index].name);
     }
 
     std::string local(const ir::Function& fn, ir::LocalId id) const {
@@ -162,10 +333,13 @@ private:
         return "v" + std::to_string(id) + "_" + info.name;
     }
 
+    static std::string ret_type(Type t) { return t == Type::Unit ? "void" : c_type(t); }
+
     std::string signature(size_t index) const {
         const ir::Function& fn = prog_.fns[index];
-        std::string s = fn.name == "main" ? "" : "static ";
-        s += c_type(fn.ret) + " " + fn_name(index) + "(";
+        bool is_main = static_cast<int>(index) == prog_.main_fn;
+        std::string s = is_main ? "" : "static ";
+        s += ret_type(fn.ret) + " " + fn_name(index) + "(";
         if (fn.num_params == 0) s += "void";
         for (int i = 0; i < fn.num_params; ++i) {
             if (i > 0) s += ", ";
@@ -211,7 +385,8 @@ private:
     }
 
     std::string loc(ir::SrcLoc l) const {
-        return "(qy_loc){qy_src, " + std::to_string(l.line) + ", " + std::to_string(l.col) + "}";
+        return "(qy_loc){qy_srcs[" + std::to_string(l.file) + "], " + std::to_string(l.line) + ", " +
+               std::to_string(l.col) + "}";
     }
 
     // 저장 위치를 C lvalue로 쓴다. 원소는 qy_arr_at()이 범위를 검사하고 주소를 돌려준다.
@@ -220,9 +395,11 @@ private:
         Type t = fn_->locals[p.base].type;
         for (const ir::Proj& proj : p.projs) {
             if (auto* f = std::get_if<ir::ProjField>(&proj)) {
-                const FieldDef& fd = tt_.def(t).fields[f->index];
-                s = "(" + s + ").f_" + fd.name;
-                t = fd.type;
+                s = "(" + s + ").f_" + tt_.sdef(t).fields[f->index].name;
+                t = tt_.field_type(t, f->index);
+            } else if (auto* v = std::get_if<ir::ProjVariant>(&proj)) {
+                s = "((" + payload_type(t, v->variant) + " *)(" + s + ").p)->f" + std::to_string(v->index);
+                t = tt_.payload_types(t, v->variant)[v->index];
             } else {
                 const auto& ix = std::get<ir::ProjIndex>(proj);
                 Type elem = tt_.elem(t);
@@ -237,7 +414,7 @@ private:
 
     // ---- 계산 ----
 
-    std::string rvalue(const ir::Rvalue& rv) const {
+    std::string rvalue(const ir::Rvalue& rv) {
         if (auto* u = std::get_if<ir::Use>(&rv)) return value(u->value);
         if (auto* r = std::get_if<ir::Read>(&rv)) return place(r->place);
         if (auto* c = std::get_if<ir::Copy>(&rv)) return copy_fn(c->type) + "(" + value(c->value) + ")";
@@ -260,6 +437,11 @@ private:
             return "qy_arr_from(" + std::to_string(lit->elems.size()) + ", sizeof(" + et + "), (" + et + "[]){" +
                    args(lit->elems) + "})";
         }
+        if (auto* lit = std::get_if<ir::EnumLit>(&rv)) {
+            if (lit->args.empty()) return "(" + c_type(lit->type) + "){" + std::to_string(lit->variant) + ", NULL}";
+            return ctor_name(lit->type, lit->variant) + "(" + args(lit->args) + ")";
+        }
+        if (auto* tag = std::get_if<ir::Tag>(&rv)) return "(int64_t)(" + place(tag->place) + ").tag";
         const auto& fill = std::get<ir::ArrayFill>(rv);
         std::string et = c_type(tt_.elem(fill.type));
         // (E[]){v}: 원소 하나짜리 배열 리터럴. 원소가 구조체나 배열이어도 v로 초기화할 수 있다
@@ -267,13 +449,15 @@ private:
                "}, " + loc(fill.loc) + ")";
     }
 
-    std::string binary(const ir::Binary& b) const {
+    std::string binary(const ir::Binary& b) {
         std::string l = value(b.lhs), r = value(b.rhs);
+        if (b.op == ir::BinOp::Eq || b.op == ir::BinOp::Ne) {
+            std::string eq = eq_expr(b.operand_type, l, r);
+            return b.op == ir::BinOp::Eq ? eq : "!" + eq;
+        }
         if (b.operand_type == Type::Str) {
             switch (b.op) {
                 case ir::BinOp::Add: return "qy_str_concat(" + l + ", " + r + ")";
-                case ir::BinOp::Eq: return "qy_str_eq(" + l + ", " + r + ")";
-                case ir::BinOp::Ne: return "!qy_str_eq(" + l + ", " + r + ")";
                 case ir::BinOp::Lt: return "qy_str_cmp(" + l + ", " + r + ") < 0";
                 case ir::BinOp::Le: return "qy_str_cmp(" + l + ", " + r + ") <= 0";
                 case ir::BinOp::Gt: return "qy_str_cmp(" + l + ", " + r + ") > 0";
@@ -291,8 +475,7 @@ private:
             case ir::BinOp::Le: return l + " <= " + r;
             case ir::BinOp::Gt: return l + " > " + r;
             case ir::BinOp::Ge: return l + " >= " + r;
-            case ir::BinOp::Eq: return l + " == " + r;
-            case ir::BinOp::Ne: return l + " != " + r;
+            default: break;
         }
         return "0";
     }
@@ -316,15 +499,24 @@ private:
             case Builtin::StrTrim: return "qy_str_trim(" + arg(0) + ")";
             case Builtin::StrContains: return "qy_str_contains(" + arg(0) + ", " + arg(1) + ")";
             case Builtin::StrStartsWith: return "qy_str_starts_with(" + arg(0) + ", " + arg(1) + ")";
+            case Builtin::StrParseOk: return "qy_str_parse_ok(" + arg(0) + ")";
+            case Builtin::StrParseValue: return "qy_str_parse_value(" + arg(0) + ")";
             case Builtin::IntToStr: return "qy_int_to_str(" + arg(0) + ")";
             case Builtin::BoolToStr: return "qy_bool_to_str(" + arg(0) + ")";
+            case Builtin::HashInt: return "qy_hash_int(" + arg(0) + ")";
+            case Builtin::HashStr: return "qy_hash_str(" + arg(0) + ")";
+            case Builtin::HashBool: return "qy_hash_int(" + arg(0) + " ? 1 : 0)";
             case Builtin::Args: return "qy_args()";
-            case Builtin::ReadFile: return "qy_read_file(" + arg(0) + ", " + l + ")";
-            case Builtin::WriteFile: return "qy_write_file(" + arg(0) + ", " + arg(1) + ", " + l + ")";
+            case Builtin::ReadFile: return "qy_read_file(" + arg(0) + ")";
+            case Builtin::WriteFile: return "qy_write_file(" + arg(0) + ", " + arg(1) + ")";
             case Builtin::ReadStdin: return "qy_read_stdin()";
+            case Builtin::ReadLine: return "qy_read_line()";
+            case Builtin::StdinEof: return "qy_stdin_eof()";
+            case Builtin::IoError: return "qy_io_error()";
             case Builtin::None:
             case Builtin::Print:
             case Builtin::Panic:
+            case Builtin::StrToInt:
                 break;  // lowering이 따로 처리한다
         }
         return "0";
@@ -370,7 +562,10 @@ private:
         } else if (auto* s = std::get_if<ir::Return>(&k)) {
             line(depth, s->value ? "return " + value(*s->value) + ";" : "return;");
         } else if (auto* s = std::get_if<ir::Panic>(&k)) {
-            line(depth, "qy_panic_str(" + loc(s->loc) + ", " + value(s->message) + ");");
+            line(depth, "qy_panic_str(" + (s->at_caller ? std::string("qy_caller") : loc(s->loc)) + ", " +
+                            value(s->message) + ");");
+        } else if (auto* s = std::get_if<ir::SetCaller>(&k)) {
+            line(depth, "qy_caller = " + loc(s->loc) + ";");
         } else {
             line(depth, "__builtin_unreachable();");
         }
@@ -398,6 +593,11 @@ private:
     TypeTable& tt_;
     const ir::Function* fn_ = nullptr;
     std::string out_;
+
+    std::set<Type> seen_;
+    std::vector<Type> arrays_, structs_, enums_;
+    std::set<Type> eq_seen_;
+    std::vector<Type> eq_types_;
 };
 
 }  // namespace

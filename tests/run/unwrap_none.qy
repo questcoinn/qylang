@@ -1,0 +1,16 @@
+// None에 unwrap()을 부르면 부른 위치를 보여 주며 패닉한다
+import std.io
+
+fn find(v: [int], x: int) => Option<int> {
+    for i, y in v {
+        if y == x {
+            return Some(i)
+        }
+    }
+    None
+}
+
+fn main() {
+    io.print(find([1, 2], 2).unwrap())
+    io.print(find([1, 2], 5).unwrap())
+}

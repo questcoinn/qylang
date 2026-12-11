@@ -1,0 +1,27 @@
+// 모듈: import, 모듈 이름을 붙인 타입·함수·변형, 다른 모듈의 트레잇 구현 (D21)
+import modlib.shapes
+import modlib.util
+import std.io
+
+fn total(items: [shapes.Named]) => int {
+    let mut sum = 0
+    for it in items {
+        sum += shapes.area(it.shape)
+    }
+    sum
+}
+
+fn main() {
+    let c = shapes.Shape.Circle(2)
+    let r: shapes.Shape = shapes.Shape.Rect(3, 4)
+    io.print(c.describe())
+    io.print(r.describe())
+    let items = [shapes.Named { name: "a", shape: c }, shapes.Named { name: "b", shape: r }]
+    io.print(total(items))
+    match items[1].shape {
+        shapes.Shape.Circle(_) => io.print("원")
+        shapes.Shape.Rect(w, _) => io.print(w)
+    }
+    io.print(util.twice_str(21))
+    io.print(c == shapes.Shape.Circle(2))
+}

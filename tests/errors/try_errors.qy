@@ -1,0 +1,26 @@
+import std.io
+
+fn a() => Result<int, str> {
+    Ok(1)
+}
+
+fn b() => Result<int, int> {
+    let x = a()?
+    Ok(x)
+}
+
+fn c() => Option<int> {
+    let x = a()?
+    Some(x)
+}
+
+fn d() => int {
+    let n = 5?
+    let m = a()?
+    n + m
+}
+
+fn main() {
+    let x = a()?
+    io.print(x + b().unwrap() + c().unwrap() + d())
+}

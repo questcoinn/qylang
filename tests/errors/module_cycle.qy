@@ -1,0 +1,6 @@
+import modlib.cyc_a
+import std.io
+
+fn main() {
+    io.print(cyc_a.a())
+}

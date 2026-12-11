@@ -1,5 +1,7 @@
-print(1)
+import std.io
+
+io.print(1)
 
 fn main() {
-    print(2)
+    io.print(2)
 }

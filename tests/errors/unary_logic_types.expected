@@ -1,10 +1,10 @@
-tests/errors/unary_logic_types.qy:2:12: 에러: '-' 연산: int 필요 (현재: bool)
- 2 |     print(-true)
-   |            ^^^^
-tests/errors/unary_logic_types.qy:3:12: 에러: '!' 연산: bool 필요 (현재: int)
- 3 |     print(!1)
-   |            ^
-tests/errors/unary_logic_types.qy:4:19: 에러: '&&' 연산: bool 필요 (현재: int)
- 4 |     print(true && 1)
-   |                   ^
+tests/errors/unary_logic_types.qy:4:15: 에러: '-' 연산: int 필요 (현재: bool)
+ 4 |     io.print(-true)
+   |               ^^^^
+tests/errors/unary_logic_types.qy:5:15: 에러: '!' 연산: bool 필요 (현재: int)
+ 5 |     io.print(!1)
+   |               ^
+tests/errors/unary_logic_types.qy:6:22: 에러: '&&' 연산: bool 필요 (현재: int)
+ 6 |     io.print(true && 1)
+   |                      ^
 에러 3개로 컴파일을 중단했습니다.

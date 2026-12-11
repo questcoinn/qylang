@@ -1,0 +1,32 @@
+// mod_basic.qy가 가져오는 모듈
+import modlib.util
+
+export enum Shape {
+    Circle(int)
+    Rect(int, int)
+}
+
+export struct Named {
+    name: str,
+    shape: Shape,
+}
+
+export trait Describe {
+    fn describe(self) => str
+}
+
+impl Describe for Shape {
+    fn describe(self) => str {
+        match self {
+            Shape.Circle(r) => "원 " + r.to_str()
+            Shape.Rect(w, h) => "사각형 " + w.to_str() + "x" + util.twice_str(h)
+        }
+    }
+}
+
+export fn area(s: Shape) => int {
+    match s {
+        Shape.Circle(r) => 3 * r * r
+        Shape.Rect(w, h) => w * h
+    }
+}

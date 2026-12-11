@@ -1,3 +1,5 @@
+import std.io
+
 fn main() {
     // 1부터 10까지의 짝수 합 (continue)
     let mut i = 0
@@ -9,7 +11,7 @@ fn main() {
         }
         sum += i
     }
-    print(sum)
+    io.print(sum)
 
     // 중첩 반복과 break: 안쪽 break는 안쪽 반복만 빠져나간다
     let mut row = 1
@@ -19,7 +21,7 @@ fn main() {
             if col > row {
                 break
             }
-            print(row * 10 + col)
+            io.print(row * 10 + col)
             col += 1
         }
         row += 1
@@ -27,7 +29,7 @@ fn main() {
 
     // 조건이 처음부터 거짓이면 본문을 실행하지 않는다
     while false {
-        print(999)
+        io.print(999)
     }
-    print(0)
+    io.print(0)
 }

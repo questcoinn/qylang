@@ -16,6 +16,8 @@ void qy_panic(qy_loc loc, const char *msg) {
     exit(101);
 }
 
+qy_loc qy_caller;
+
 void qy_panic_str(qy_loc loc, qy_str msg) {
     fflush(stdout);
     fprintf(stderr, "panic: %.*s (%s:%d:%d)\n", (int)msg.len, msg.ptr, loc.file, (int)loc.line, (int)loc.col);
@@ -33,9 +35,7 @@ static void qy_panicf(qy_loc loc, const char *fmt, ...) {
     qy_panic(loc, buf);
 }
 
-void qy_print_int(int64_t value) { printf("%lld\n", (long long)value); }
 
-void qy_print_bool(bool value) { puts(value ? "true" : "false"); }
 
 void qy_print_str(qy_str value) {
     fwrite(value.ptr, 1, (size_t)value.len, stdout);
@@ -256,32 +256,132 @@ static bool qy_read_all(FILE *f, qy_str *out) {
     return true;
 }
 
-qy_str qy_read_file(qy_str path, qy_loc loc) {
+static qy_str qy_last_error = {"", 0};
+static bool qy_eof = false;
+
+static void qy_set_error(const char *what, const char *path, int err) {
+    const char *reason = strerror(err);
+    int64_t n = (int64_t)(strlen(what) + strlen(path) + strlen(reason) + 8);
+    char *buf = qy_alloc_bytes(n);
+    snprintf(buf, (size_t)n, "%s: %s (%s)", what, path, reason);
+    qy_last_error = (qy_str){buf, (int64_t)strlen(buf)};
+}
+
+qy_str qy_io_error(void) {
+    qy_str e = qy_last_error;
+    qy_last_error = (qy_str){"", 0};
+    return e;
+}
+
+qy_str qy_read_file(qy_str path) {
     char *cpath = qy_cstr(path);
     FILE *f = fopen(cpath, "rb");
-    if (!f) qy_panicf(loc, "파일을 읽을 수 없습니다: %s (%s)", cpath, strerror(errno));
-    qy_str text;
+    if (!f) {
+        qy_set_error("파일을 읽을 수 없습니다", cpath, errno);
+        return (qy_str){"", 0};
+    }
+    qy_str text = {"", 0};
     bool ok = qy_read_all(f, &text);
     int err = errno;
     fclose(f);
-    if (!ok) qy_panicf(loc, "파일을 읽는 중 에러가 났습니다: %s (%s)", cpath, strerror(err));
+    if (!ok) {
+        qy_set_error("파일을 읽는 중 에러가 났습니다", cpath, err);
+        return (qy_str){"", 0};
+    }
     return text;
 }
 
-void qy_write_file(qy_str path, qy_str text, qy_loc loc) {
+void qy_write_file(qy_str path, qy_str text) {
     char *cpath = qy_cstr(path);
     FILE *f = fopen(cpath, "wb");
-    if (!f) qy_panicf(loc, "파일을 쓸 수 없습니다: %s (%s)", cpath, strerror(errno));
+    if (!f) {
+        qy_set_error("파일을 쓸 수 없습니다", cpath, errno);
+        return;
+    }
     size_t n = text.len > 0 ? fwrite(text.ptr, 1, (size_t)text.len, f) : 0;
     bool ok = n == (size_t)text.len;
-    if (fclose(f) != 0) ok = false;
-    if (!ok) qy_panicf(loc, "파일을 쓰는 중 에러가 났습니다: %s (%s)", cpath, strerror(errno));
+    int err = errno;
+    if (fclose(f) != 0) {
+        ok = false;
+        err = errno;
+    }
+    if (!ok) qy_set_error("파일을 쓰는 중 에러가 났습니다", cpath, err);
 }
 
 qy_str qy_read_stdin(void) {
     qy_str text = {"", 0};
     qy_read_all(stdin, &text);
+    qy_eof = true;
     return text;
+}
+
+qy_str qy_read_line(void) {
+    int64_t cap = 128, len = 0;
+    char *buf = qy_alloc_bytes(cap);
+    int c = EOF;
+    while ((c = getchar()) != EOF && c != '\n') {
+        if (len == cap) {
+            char *bigger = qy_alloc_bytes(cap * 2);
+            memcpy(bigger, buf, (size_t)len);
+            buf = bigger;
+            cap *= 2;
+        }
+        buf[len++] = (char)c;
+    }
+    qy_eof = c == EOF && len == 0;
+    if (len > 0 && buf[len - 1] == '\r') len--;
+    return (qy_str){buf, len};
+}
+
+bool qy_stdin_eof(void) { return qy_eof; }
+
+/* ---- 그 밖 ---- */
+
+void *qy_alloc(int64_t size) { return GC_MALLOC((size_t)(size > 0 ? size : 1)); }
+
+bool qy_str_parse_ok(qy_str s) {
+    int64_t i = 0;
+    if (s.len > 0 && (s.ptr[0] == '-' || s.ptr[0] == '+')) i = 1;
+    if (i == s.len) return false;
+    bool neg = s.ptr[0] == '-';
+    uint64_t v = 0;
+    uint64_t limit = neg ? 9223372036854775808ULL : 9223372036854775807ULL;
+    for (; i < s.len; i++) {
+        char c = s.ptr[i];
+        if (c < '0' || c > '9') return false;
+        uint64_t d = (uint64_t)(c - '0');
+        if (v > (limit - d) / 10) return false;
+        v = v * 10 + d;
+    }
+    return true;
+}
+
+int64_t qy_str_parse_value(qy_str s) {
+    int64_t i = 0;
+    bool neg = s.len > 0 && s.ptr[0] == '-';
+    if (s.len > 0 && (s.ptr[0] == '-' || s.ptr[0] == '+')) i = 1;
+    uint64_t v = 0;
+    for (; i < s.len; i++) v = v * 10 + (uint64_t)(s.ptr[i] - '0');
+    return neg ? (int64_t)(0 - v) : (int64_t)v;
+}
+
+/* splitmix64의 섞는 단계. 비슷한 정수도 고르게 흩어진다 */
+int64_t qy_hash_int(int64_t v) {
+    uint64_t x = (uint64_t)v + 0x9E3779B97F4A7C15ULL;
+    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
+    x ^= x >> 31;
+    return (int64_t)(x >> 1); /* 음수가 아니게 한다 */
+}
+
+/* FNV-1a */
+int64_t qy_hash_str(qy_str s) {
+    uint64_t h = 0xCBF29CE484222325ULL;
+    for (int64_t i = 0; i < s.len; i++) {
+        h ^= (unsigned char)s.ptr[i];
+        h *= 0x100000001B3ULL;
+    }
+    return (int64_t)(h >> 1);
 }
 
 int main(int argc, char **argv) {

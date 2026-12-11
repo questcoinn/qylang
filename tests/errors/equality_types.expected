@@ -1,4 +1,4 @@
-tests/errors/equality_types.qy:3:13: 에러: '==' 연산의 양쪽 타입이 다릅니다 (int, bool)
- 3 |     print(1 == true)
-   |             ^^
+tests/errors/equality_types.qy:5:16: 에러: '==' 연산의 양쪽 타입이 다릅니다 (int, bool)
+ 5 |     io.print(1 == true)
+   |                ^^
 에러 1개로 컴파일을 중단했습니다.

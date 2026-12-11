@@ -1,0 +1,13 @@
+tests/errors/print_moved_imported.qy:5:5: 에러: 알 수 없는 함수 'print'
+ 5 |     print(1)
+   |     ^^^^^
+   = 도움말: 비슷한 이름이 있습니다: 'io.print'
+tests/errors/print_moved_imported.qy:6:5: 에러: 제약을 만족하지 않는 타입입니다: '[int]' (함수 'print'의 T: Display)
+ 6 |     io.print([1, 2])
+   |     ^^^^^^^^^^^^^^^^
+   = 도움말: 배열에는 트레잇을 구현할 수 없습니다. 원소를 하나씩 다루세요
+tests/errors/print_moved_imported.qy:7:5: 에러: 제약을 만족하지 않는 타입입니다: '()' (함수 'print'의 T: Display)
+ 7 |     io.print(())
+   |     ^^^^^^^^^^^^
+   = 도움말: 값이 없는 식(타입 ())입니다
+에러 3개로 컴파일을 중단했습니다.

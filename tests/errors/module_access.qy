@@ -1,0 +1,16 @@
+import modlib.hidden
+import std.fs
+import std.fs
+import std.io
+
+fn hidden() {}
+
+fn main() {
+    io.print(hidden.open())
+    io.print(hidden.closed())
+    let s = hidden.Secret { v: 1 }
+    io.print(hiddn.open())
+    io.print(hidden.opn())
+    let t: hidden.Secret = 1
+    let u: nomod.Thing = 1
+}

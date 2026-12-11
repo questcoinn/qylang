@@ -1,19 +1,19 @@
-tests/errors/for_errors.qy:2:14: 에러: for 반복 대상: 배열 필요 (현재: int)
- 2 |     for x in 5 {
+tests/errors/for_errors.qy:4:14: 에러: for 반복 대상: 배열 필요 (현재: int)
+ 4 |     for x in 5 {
    |              ^
    = 도움말: 정수 범위는 'for i in 0..n'처럼 씁니다
-tests/errors/for_errors.qy:5:14: 에러: 문자열은 바로 반복할 수 없습니다
- 5 |     for c in "abc" {
+tests/errors/for_errors.qy:7:14: 에러: 문자열은 바로 반복할 수 없습니다
+ 7 |     for c in "abc" {
    |              ^^^^^
    = 도움말: split_whitespace()나 lines()로 나눈 배열을 반복하세요
-tests/errors/for_errors.qy:8:12: 에러: 범위 반복에는 변수를 하나만 쓸 수 있습니다
- 8 |     for i, j in 0..3 {
-   |            ^
-tests/errors/for_errors.qy:11:17: 에러: 범위 끝: int 필요 (현재: bool)
- 11 |     for i in 0..true {
+tests/errors/for_errors.qy:10:12: 에러: 범위 반복에는 변수를 하나만 쓸 수 있습니다
+ 10 |     for i, j in 0..3 {
+    |            ^
+tests/errors/for_errors.qy:13:17: 에러: 범위 끝: int 필요 (현재: bool)
+ 13 |     for i in 0..true {
     |                 ^^^^
-tests/errors/for_errors.qy:15:9: 에러: 반복 변수 'x'에는 대입할 수 없습니다
- 15 |         x = 3
+tests/errors/for_errors.qy:17:9: 에러: 반복 변수 'x'에는 대입할 수 없습니다
+ 17 |         x = 3
     |         ^
     = 도움말: 바꾸려면 'let mut' 변수에 복사하세요 (예: let mut v = x)
 에러 5개로 컴파일을 중단했습니다.

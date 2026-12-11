@@ -1,10 +1,12 @@
+import std.io
+
 struct P { x: int } impl {
     fn get(self) => int { self.x }
 }
 
 fn main() {
     let p = P { x: 1 }
-    print(p.x())
+    io.print(p.x())
     let g = p.get
     let v = [1]
     let n = v.len

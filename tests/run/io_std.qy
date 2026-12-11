@@ -1,0 +1,36 @@
+// 표준 라이브러리 입출력: std.env, std.fs, std.io (D21)
+import std.env
+import std.fs
+import std.io
+
+fn main() {
+    let argv = env.args()
+    io.print(argv.len())
+    io.print(argv[1])
+    io.print(argv[2])
+
+    let text = fs.read_file("tests/run/data/words.txt").unwrap()
+    io.print(text.split_whitespace().len())
+
+    match fs.write_file("tests/.out/io_std.txt", "첫 줄\n둘째 줄\n") {
+        Ok(()) => io.print("썼습니다")
+        Err(e) => io.print(e)
+    }
+    let back = fs.read_file("tests/.out/io_std.txt").unwrap()
+    io.print(back.lines().len())
+    io.print(back.lines()[1])
+
+    io.print("첫 줄: " + io.read_line().unwrap())
+    let rest = io.read_all()
+    for line in rest.lines() {
+        io.print("나머지: " + line)
+    }
+    io.print(io.read_line().is_none())
+
+    // 없는 파일은 패닉하지 않고 Err을 돌려준다
+    match fs.read_file("tests/run/data/없는파일.txt") {
+        Ok(_) => io.print("읽음")
+        Err(e) => io.print(e)
+    }
+    io.print(fs.write_file("tests/없는폴더/a.txt", "x").is_err())
+}

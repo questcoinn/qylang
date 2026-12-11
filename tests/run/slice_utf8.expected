@@ -1,2 +1,2 @@
 안
-panic: slice가 UTF-8 글자 중간을 자릅니다 (0..4) (tests/run/slice_utf8.qy:4:11)
+panic: slice가 UTF-8 글자 중간을 자릅니다 (0..4) (tests/run/slice_utf8.qy:6:14)

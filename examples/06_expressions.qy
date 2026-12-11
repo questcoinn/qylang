@@ -1,4 +1,6 @@
 // 2단계: 블록 표현식, if 표현식
+import std.io
+
 fn abs(x: int) => int {
     if x < 0 { -x } else { x }
 }
@@ -10,8 +12,8 @@ fn main() {
         t * 2
     }
     let sign = if a < 0 { "negative" } else { "non-negative" }
-    print(b)
-    print(sign)
+    io.print(b)
+    io.print(sign)
 }
 
 // 출력:

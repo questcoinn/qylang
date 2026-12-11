@@ -10,8 +10,10 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <optional>
 #include <sstream>
+#include <algorithm>
 #include <vector>
 
 #include "codegen_c.hpp"
@@ -120,6 +122,102 @@ int compile_c(const std::string& c_code, const std::string& output) {
     return 0;
 }
 
+// 표준 라이브러리 폴더. 환경 변수 QY_STD로 바꿀 수 있다
+std::string std_dir() {
+    const char* env = std::getenv("QY_STD");
+    return (env && *env) ? env : QY_STD_DIR;
+}
+
+// 모듈 파일을 찾아 읽고 파싱한다. import를 따라가며 필요한 모듈을 모두 읽는다.
+//   import geometry.point → (처음 컴파일한 파일의 폴더)/geometry/point.qy
+//   import std.map        → (표준 라이브러리 폴더)/map.qy
+// 모든 모듈은 prelude(std/prelude.qy)를 가져오기 없이 쓴다.
+class ModuleLoader {
+public:
+    ModuleLoader(SourceMap& sources, Diagnostics& diag, Program& program)
+        : sources_(sources), diag_(diag), prog_(program) {}
+
+    bool load_program(const std::string& entry_path, const std::string& entry_text) {
+        root_ = fs::path(entry_path).parent_path();
+        int main_module = add_module("main", entry_path, entry_text, false);
+        std::string prelude_path = (fs::path(std_dir()) / "prelude.qy").string();
+        std::optional<std::string> prelude = read_file(prelude_path);
+        if (!prelude) {
+            std::fprintf(stderr, "qylang: 표준 라이브러리를 찾을 수 없습니다: %s\n", prelude_path.c_str());
+            return false;
+        }
+        int prelude_module = add_module("std.prelude", "std/prelude.qy", *prelude, true);
+        prog_.modules[prelude_module].is_prelude = true;
+        resolve_imports(prelude_module);
+        resolve_imports(main_module);
+        return true;
+    }
+
+private:
+    int add_module(const std::string& module_path, const std::string& display_path, const std::string& text,
+                   bool is_std) {
+        int id = static_cast<int>(prog_.modules.size());
+        Module m;
+        m.path = module_path;
+        m.name = module_path.substr(module_path.rfind('.') + 1);
+        m.is_std = is_std;
+        prog_.modules.push_back(std::move(m));
+        by_path_[module_path] = id;
+        const SourceFile& src = sources_.add(display_path, text);
+        std::vector<Token> tokens = lex(src, diag_);
+        parse_module(tokens, src, diag_, prog_, id);
+        return id;
+    }
+
+    // module이 가져오는 모듈을 모두 읽는다. 순환은 에러다.
+    void resolve_imports(int module) {
+        visiting_.push_back(module);
+        for (size_t i = 0; i < prog_.modules[module].imports.size(); ++i) {
+            ImportDecl imp = prog_.modules[module].imports[i];
+            std::string path;
+            for (size_t k = 0; k < imp.path.size(); ++k) path += (k ? "." : "") + imp.path[k];
+
+            if (auto it = by_path_.find(path); it != by_path_.end()) {
+                auto cycle = std::find(visiting_.begin(), visiting_.end(), it->second);
+                if (cycle != visiting_.end()) {
+                    std::string chain;
+                    for (auto c = cycle; c != visiting_.end(); ++c) chain += prog_.modules[*c].path + " → ";
+                    diag_.error(imp.span, "모듈을 서로 가져오는 순환이 있습니다 (" + chain + path + ")");
+                }
+                prog_.modules[module].imports[i].module = it->second;
+                continue;
+            }
+
+            bool is_std = imp.path[0] == "std";
+            if (is_std && imp.path.size() == 1) {
+                diag_.error(imp.span, "표준 라이브러리 모듈 이름이 필요합니다 (예: import std.fs)");
+                continue;
+            }
+            fs::path file = is_std ? fs::path(std_dir()) : root_;
+            for (size_t k = is_std ? 1 : 0; k < imp.path.size(); ++k) file /= imp.path[k];
+            file += ".qy";
+            std::optional<std::string> text = read_file(file.string());
+            if (!text) {
+                diag_.error(imp.span, "모듈을 찾을 수 없습니다: '" + path + "' (찾아본 파일: " +
+                                          (is_std ? "std/" + file.filename().string() : file.string()) + ")");
+                continue;
+            }
+            std::string display = is_std ? "std/" + file.filename().string() : file.string();
+            int id = add_module(path, display, *text, is_std);
+            prog_.modules[module].imports[i].module = id;
+            resolve_imports(id);
+        }
+        visiting_.pop_back();
+    }
+
+    SourceMap& sources_;
+    Diagnostics& diag_;
+    Program& prog_;
+    fs::path root_;
+    std::map<std::string, int> by_path_;
+    std::vector<int> visiting_;
+};
+
 // --emit-c, --emit-ir 결과를 -o 파일이나 표준 출력에 쓴다
 int emit_text(const std::string& text, const BuildOptions& opts) {
     if (!opts.output_given) {
@@ -142,11 +240,10 @@ int run_build(const BuildOptions& opts) {
         return 1;
     }
 
-    SourceFile src(opts.input, std::move(*text));
-    Diagnostics diag(src);
-
-    std::vector<Token> tokens = lex(src, diag);
-    Program program = parse(tokens, src, diag);
+    SourceMap sources;
+    Diagnostics diag(sources);
+    Program program;
+    if (!ModuleLoader(sources, diag, program).load_program(opts.input, *text)) return 1;
     // 문법 에러가 있으면 AST가 불완전하므로 의미 분석을 하지 않는다
     if (!diag.has_errors()) analyze(program, diag);
 
@@ -157,7 +254,7 @@ int run_build(const BuildOptions& opts) {
     }
     if (diag.warning_count() > 0) std::fprintf(stderr, "경고 %zu개\n", diag.warning_count());
 
-    ir::Program ir_program = lower(program, src);
+    ir::Program ir_program = lower(program, sources);
     if (opts.emit_ir) return emit_text(ir::to_string(ir_program), opts);
 
     std::string c_code = generate_c(ir_program);
