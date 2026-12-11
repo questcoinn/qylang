@@ -32,7 +32,7 @@ struct Local {
 
 using Value = std::variant<ConstInt, ConstBool, ConstStr, Local>;
 
-// 패닉 메시지에 쓸 qylang 소스 위치
+// qylang 소스 위치. 패닉 메시지와 디버그 정보(#line)에 쓴다. line이 0이면 위치가 없다
 struct SrcLoc {
     uint32_t file = 0;  // Program::files의 인덱스
     uint32_t line = 0;
@@ -177,6 +177,7 @@ struct SetCaller {
 
 struct Stmt {
     std::variant<Assign, Eval, Print, If, Loop, Break, Continue, Return, Unreachable, Panic, SetCaller> kind;
+    SrcLoc loc;  // 이 문장을 만든 qylang 문장이나 식의 위치
 };
 
 // ---- 함수와 프로그램 ----
@@ -194,6 +195,7 @@ struct Function {
     int num_params = 0;
     Type ret = Type::Unit;
     Block body;
+    SrcLoc loc;  // 함수 이름의 위치
 };
 
 struct Program {

@@ -38,7 +38,7 @@
 | 쓸 내용 | 고칠 곳 |
 |---|---|
 | 언어 규칙을 새로 정하거나 바꿨다 | spec/의 해당 문서를 고치고, 결정 기록 표에 한 줄 남긴다 |
-| 컴파일러 구현 방식을 바꿨다 | internals/ |
-| 최적화를 넣고 수치를 쟀다 | internals/performance.md, 결정 기록 표 |
+| 컴파일러 구현 방식을 바꿨다 | internals/. 다른 방법을 두고 골랐으면 결정 기록 표에도 남긴다 ([기준](decisions/README.md#새-결정-쓰기)) |
+| 최적화를 넣고 수치를 쟀다 | internals/performance.md |
 | 단계를 마쳤다 | roadmap.md의 결과 |
 | 빌드·테스트 방법이 바뀌었다 | development.md |

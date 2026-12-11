@@ -82,7 +82,8 @@ std::string payload_type(Type e, int variant) { return "qyev" + std::to_string(e
 
 class CGen {
 public:
-    explicit CGen(const ir::Program& prog) : prog_(prog), tt_(type_table()) {}
+    CGen(const ir::Program& prog, bool line_directives)
+        : prog_(prog), tt_(type_table()), line_directives_(line_directives) {}
 
     std::string run() {
         collect_types();
@@ -411,13 +412,18 @@ private:
     void emit_fn(size_t index) {
         const ir::Function& fn = prog_.fns[index];
         fn_ = &fn;
-        out_ += "\n" + signature(index) + " {\n";
+        out_ += "\n";
+        line_directive(fn.loc);
+        out_ += signature(index) + " {";
+        // #line을 넣을 때는 변수 선언을 함수 이름 줄에 붙여, 선언이 qylang의 다음 줄들로 잡히지 않게 한다
+        std::string sep = line_directives_ ? " " : "\n    ";
         // 쓰지 않는 매개변수는 qylang이 이미 경고했으므로 C 컴파일러 경고는 끈다
-        for (int i = 0; i < fn.num_params; ++i) out_ += "    (void)p_" + fn.locals[i].name + ";\n";
+        for (int i = 0; i < fn.num_params; ++i) out_ += sep + "(void)p_" + fn.locals[i].name + ";";
         for (size_t i = fn.num_params; i < fn.locals.size(); ++i) {
             Type t = fn.locals[i].type;
-            out_ += "    " + c_type(t) + " " + local(fn, static_cast<ir::LocalId>(i)) + " QY_UNUSED = " + c_zero(t) + ";\n";
+            out_ += sep + c_type(t) + " " + local(fn, static_cast<ir::LocalId>(i)) + " QY_UNUSED = " + c_zero(t) + ";";
         }
+        out_ += "\n";
         emit_block(fn.body, 1);
         out_ += "}\n";
     }
@@ -596,7 +602,14 @@ private:
         for (const ir::Stmt& s : block) emit_stmt(s, depth);
     }
 
+    // 다음 C 줄이 qylang 소스의 어느 줄인지 알린다 (docs/internals/pipeline.md#디버그-정보)
+    void line_directive(ir::SrcLoc l) {
+        if (!line_directives_ || l.line == 0) return;
+        out_ += "#line " + std::to_string(l.line) + " " + c_string_literal(prog_.files[l.file]) + "\n";
+    }
+
     void emit_stmt(const ir::Stmt& stmt, int depth) {
+        line_directive(stmt.loc);
         const auto& k = stmt.kind;
         if (auto* s = std::get_if<ir::Assign>(&k)) {
             std::string dst = place(s->dst);
@@ -657,6 +670,7 @@ private:
 
     const ir::Program& prog_;
     TypeTable& tt_;
+    bool line_directives_;
     const ir::Function* fn_ = nullptr;
     std::string out_;
 
@@ -669,6 +683,8 @@ private:
 
 }  // namespace
 
-std::string generate_c(const ir::Program& program) { return CGen(program).run(); }
+std::string generate_c(const ir::Program& program, bool line_directives) {
+    return CGen(program, line_directives).run();
+}
 
 }  // namespace qy

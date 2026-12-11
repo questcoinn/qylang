@@ -168,6 +168,7 @@ public:
         }
         ret_ = T(fn_.ret_type);
         out_.ret = ret_;
+        out_.loc = loc(fn_.name_span);
         out_.num_params = static_cast<int>(fn_.params.size());
         for (size_t i = 0; i < fn_.locals.size(); ++i) {
             const LocalInfo& local = fn_.locals[i];
@@ -190,6 +191,7 @@ public:
             if (!diverged && fn_.body.tail) lower_expr(*fn_.body.tail);
             if (ret_ != Type::Unit) emit(ir::Unreachable{});
         } else if (!diverged && fn_.body.tail) {
+            AtLoc at(*this, fn_.body.tail->span);
             with_moves(*fn_.body.tail, [&] {
                 std::optional<ir::Value> value = lower_expr(*fn_.body.tail);
                 if (ret_ == Type::Unit) return;
@@ -210,8 +212,16 @@ private:
 
     template <typename S>
     void emit(S&& stmt) {
-        cur_->push_back(ir::Stmt{std::forward<S>(stmt)});
+        cur_->push_back(ir::Stmt{std::forward<S>(stmt), cur_loc_});
     }
+
+    // 살아 있는 동안 내보내는 IR 문장에 span의 위치를 단다
+    struct AtLoc {
+        FnLowerer& l;
+        ir::SrcLoc saved;
+        AtLoc(FnLowerer& lowerer, Span span) : l(lowerer), saved(lowerer.cur_loc_) { l.cur_loc_ = l.loc(span); }
+        ~AtLoc() { l.cur_loc_ = saved; }
+    };
 
     ir::LocalId new_temp(Type type) {
         out_.locals.push_back(ir::LocalInfo{"", type, false});
@@ -331,7 +341,7 @@ private:
             if (!local || !is_mutable_var(local->id)) continue;
             ir::LocalId copy = new_temp(Type::Int);
             cur_->insert(cur_->begin() + static_cast<std::ptrdiff_t>(mark),
-                         ir::Stmt{ir::Assign{ir::place_of(copy), ir::Use{*local}}});
+                         ir::Stmt{ir::Assign{ir::place_of(copy), ir::Use{*local}}, cur_loc_});
             ++mark;
             ix->index = ir::Local{copy};
         }
@@ -344,11 +354,15 @@ private:
             lower_stmt(stmt);
             if (stmt.diverges) return std::nullopt;  // 나머지는 실행되지 않는다
         }
-        if (block.tail) return lower_expr(*block.tail);
+        if (block.tail) {
+            AtLoc at(*this, block.tail->span);
+            return lower_expr(*block.tail);
+        }
         return std::nullopt;
     }
 
     void lower_stmt(const Stmt& stmt) {
+        AtLoc at(*this, stmt.span);
         std::visit([&](const auto& s) { lower(s); }, stmt.kind);
     }
 
@@ -411,7 +425,7 @@ private:
 
     void emit_break_unless(const ir::Value& cond) {
         ir::If check{cond, {}, {}};
-        check.else_block.push_back(ir::Stmt{ir::Break{}});
+        check.else_block.push_back(ir::Stmt{ir::Break{}, cur_loc_});
         emit(std::move(check));
     }
 
@@ -846,7 +860,7 @@ private:
             ir::LocalId copy = new_temp(out_.locals[local->id].type);
             alias_temps_.insert(copy);
             cur_->insert(cur_->begin() + static_cast<std::ptrdiff_t>(ends[k]),
-                         ir::Stmt{ir::Assign{ir::place_of(copy), ir::Use{*local}}});
+                         ir::Stmt{ir::Assign{ir::place_of(copy), ir::Use{*local}}, cur_loc_});
             values[k] = ir::Local{copy};
         }
         return values;
@@ -859,6 +873,7 @@ private:
     TypeTable& tt_;
     Type ret_ = Type::Unit;
     ir::Function out_;
+    ir::SrcLoc cur_loc_;  // 지금 내리는 문장의 위치 (AtLoc)
     ir::Block* cur_ = nullptr;
     std::unordered_set<ir::LocalId> alias_temps_;  // 다른 저장 위치와 내용을 공유할 수 있는 임시 변수
     std::unordered_set<ir::LocalId> movable_;      // 반환식에서 복사 없이 넘길 가변 지역 변수

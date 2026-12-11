@@ -82,7 +82,7 @@ std::vector<std::string> gc_link_args() {
     return args;
 }
 
-int compile_c(const std::string& c_code, const std::string& output) {
+int compile_c(const std::string& c_code, const std::string& output, bool debug) {
     std::string c_path = (fs::temp_directory_path() / "qylang-XXXXXX.c").string();
     int fd = mkstemps(c_path.data(), 2);
     if (fd < 0) {
@@ -102,12 +102,13 @@ int compile_c(const std::string& c_code, const std::string& output) {
     std::vector<std::string> args = {
         cc,
         "-std=c11",
-        "-O2",
+        debug ? "-O0" : "-O2",
         "-I" + runtime_dir,
         std::string("-I") + QY_GC_INCLUDE_DIR,
         c_path,
         runtime_dir + "/qy_runtime.c",
     };
+    if (debug) args.push_back("-g");
     for (std::string& a : gc_link_args()) args.push_back(std::move(a));
     args.push_back("-o");
     args.push_back(output);
@@ -262,10 +263,10 @@ int run_build(const BuildOptions& opts) {
     ir::Program ir_program = lower(program, sources);
     if (opts.emit_ir) return emit_text(ir::to_string(ir_program), opts);
 
-    std::string c_code = generate_c(ir_program);
+    std::string c_code = generate_c(ir_program, opts.debug);
     if (opts.emit_c) return emit_text(c_code, opts);
 
-    return compile_c(c_code, opts.output);
+    return compile_c(c_code, opts.output, opts.debug);
 }
 
 }  // namespace qy
