@@ -1,0 +1,7 @@
+fn main() {
+    1 + 2
+}
+
+fn g() -> int {
+    true
+}

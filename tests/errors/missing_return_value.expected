@@ -1,0 +1,4 @@
+tests/errors/missing_return_value.qy:5:1: 에러: 함수 'f'는 int 값을 돌려줘야 하는데, 마지막에 값이 없습니다
+ 5 | }
+   | ^
+에러 1개로 컴파일을 중단했습니다.

@@ -2,7 +2,14 @@
 #ifndef QY_RUNTIME_H
 #define QY_RUNTIME_H
 
+#include <stdbool.h>
 #include <stdint.h>
+
+/* qylang str: 불변 UTF-8 바이트열. 널 문자로 끝나지 않을 수 있으므로 길이를 함께 가진다. */
+typedef struct {
+    const char *ptr;
+    int64_t len;
+} qy_str;
 
 /* 패닉 메시지에 쓸 qylang 소스 위치 */
 typedef struct {
@@ -14,7 +21,10 @@ typedef struct {
 /* 메시지와 위치를 표준 에러에 출력하고 종료 코드 101로 끝낸다 */
 _Noreturn void qy_panic(qy_loc loc, const char *msg);
 
+/* print: 값을 출력하고 줄을 바꾼다 */
 void qy_print_int(int64_t value);
+void qy_print_bool(bool value);
+void qy_print_str(qy_str value);
 
 /* 생성된 코드의 진입점. 런타임의 main()이 GC를 초기화한 뒤 부른다 */
 void qy_main(void);

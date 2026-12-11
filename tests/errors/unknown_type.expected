@@ -1,0 +1,10 @@
+tests/errors/unknown_type.qy:1:9: 에러: 알 수 없는 타입 'float' (사용 가능: int, bool, str)
+ 1 | fn f(x: float) -> string {
+   |         ^^^^^
+tests/errors/unknown_type.qy:1:19: 에러: 알 수 없는 타입 'string' (사용 가능: int, bool, str)
+ 1 | fn f(x: float) -> string {
+   |                   ^^^^^^
+tests/errors/unknown_type.qy:6:12: 에러: 알 수 없는 타입 'i32' (사용 가능: int, bool, str)
+ 6 |     let y: i32 = 1
+   |            ^^^
+에러 3개로 컴파일을 중단했습니다.

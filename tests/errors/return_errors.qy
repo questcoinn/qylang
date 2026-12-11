@@ -1,0 +1,14 @@
+fn a() -> int {
+    return true
+}
+
+fn b() {
+    return 1
+}
+
+fn c() -> bool {
+    return
+}
+
+fn main() {
+}

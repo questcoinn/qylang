@@ -1,0 +1,40 @@
+fn grade(score: int) -> str {
+    if score >= 90 {
+        "A"
+    } else if score >= 80 {
+        "B"
+    } else if score >= 70 {
+        "C"
+    } else {
+        "F"
+    }
+}
+
+fn main() {
+    print(grade(95))
+    print(grade(85))
+    print(grade(72))
+    print(grade(10))
+
+    // 식 자리에 if와 블록을 쓸 수 있다
+    let n = 7
+    print(if n % 2 == 0 { n / 2 } else { 3 * n + 1 })
+    print(1 + if n > 5 { 10 } else { 20 } * 2)
+    print({
+        let a = 3
+        let b = 4
+        a * a + b * b
+    })
+
+    // else가 다음 줄에 있어도 된다
+    if n > 100 {
+        print("big")
+    }
+    else {
+        print("small")
+    }
+
+    // 중첩된 if 식
+    let kind = if n > 0 { if n % 2 == 0 { "양수 짝수" } else { "양수 홀수" } } else { "0 이하" }
+    print(kind)
+}

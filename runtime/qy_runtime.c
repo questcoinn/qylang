@@ -12,6 +12,13 @@ void qy_panic(qy_loc loc, const char *msg) {
 
 void qy_print_int(int64_t value) { printf("%lld\n", (long long)value); }
 
+void qy_print_bool(bool value) { puts(value ? "true" : "false"); }
+
+void qy_print_str(qy_str value) {
+    fwrite(value.ptr, 1, (size_t)value.len, stdout);
+    putchar('\n');
+}
+
 int main(void) {
     GC_INIT();
     qy_main();

@@ -1,0 +1,4 @@
+tests/errors/print_redeclared.qy:1:4: 에러: print는 내장 함수라 같은 이름으로 함수를 선언할 수 없습니다
+ 1 | fn print(x: int) {
+   |    ^^^^^
+에러 1개로 컴파일을 중단했습니다.

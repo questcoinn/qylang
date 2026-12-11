@@ -1,0 +1,15 @@
+fn pick(b: bool) -> str {
+    if b { "예" } else { "아니오" }
+}
+
+fn main() {
+    print("plain")
+    print("탭\t문자")
+    print("줄\n바꿈")
+    print("따옴표 \" 와 역슬래시 \\")
+    print("")
+    print(pick(true))
+    print(pick(false))
+    let s = "변수에 담은 문자열"
+    print(s)
+}

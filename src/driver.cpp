@@ -16,8 +16,11 @@
 
 #include "codegen_c.hpp"
 #include "diagnostic.hpp"
+#include "ir.hpp"
 #include "lexer.hpp"
+#include "lower.hpp"
 #include "parser.hpp"
+#include "sema.hpp"
 #include "source.hpp"
 
 extern char** environ;
@@ -117,6 +120,19 @@ int compile_c(const std::string& c_code, const std::string& output) {
     return 0;
 }
 
+// --emit-c, --emit-ir 결과를 -o 파일이나 표준 출력에 쓴다
+int emit_text(const std::string& text, const BuildOptions& opts) {
+    if (!opts.output_given) {
+        std::fwrite(text.data(), 1, text.size(), stdout);
+        return 0;
+    }
+    if (!write_file(opts.output, text)) {
+        std::fprintf(stderr, "qylang: 파일에 쓸 수 없습니다: %s\n", opts.output.c_str());
+        return 1;
+    }
+    return 0;
+}
+
 }  // namespace
 
 int run_build(const BuildOptions& opts) {
@@ -131,8 +147,8 @@ int run_build(const BuildOptions& opts) {
 
     std::vector<Token> tokens = lex(src, diag);
     Program program = parse(tokens, src, diag);
-    std::string c_code;
-    if (!diag.has_errors()) c_code = generate_c(program, src, diag);
+    // 문법 에러가 있으면 AST가 불완전하므로 의미 분석을 하지 않는다
+    if (!diag.has_errors()) analyze(program, diag);
 
     diag.flush();
     if (diag.has_errors()) {
@@ -140,17 +156,11 @@ int run_build(const BuildOptions& opts) {
         return 1;
     }
 
-    if (opts.emit_c) {
-        if (!opts.output_given) {
-            std::fwrite(c_code.data(), 1, c_code.size(), stdout);
-            return 0;
-        }
-        if (!write_file(opts.output, c_code)) {
-            std::fprintf(stderr, "qylang: 파일에 쓸 수 없습니다: %s\n", opts.output.c_str());
-            return 1;
-        }
-        return 0;
-    }
+    ir::Program ir_program = lower(program, src);
+    if (opts.emit_ir) return emit_text(ir::to_string(ir_program), opts);
+
+    std::string c_code = generate_c(ir_program);
+    if (opts.emit_c) return emit_text(c_code, opts);
 
     return compile_c(c_code, opts.output);
 }

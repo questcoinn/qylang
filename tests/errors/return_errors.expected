@@ -1,0 +1,10 @@
+tests/errors/return_errors.qy:2:12: 에러: 반환값: int 필요 (현재: bool)
+ 2 |     return true
+   |            ^^^^
+tests/errors/return_errors.qy:6:5: 에러: 반환 타입이 없는 함수에서는 값 없이 return만 쓸 수 있습니다
+ 6 |     return 1
+   |     ^^^^^^^^
+tests/errors/return_errors.qy:10:5: 에러: return에 bool 값 필요
+ 10 |     return
+    |     ^^^^^^
+에러 3개로 컴파일을 중단했습니다.

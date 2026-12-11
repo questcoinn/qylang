@@ -1,0 +1,73 @@
+// 함수는 선언 순서와 상관없이 부를 수 있다
+fn main() {
+    print(add(2, 3))
+    print(max3(4, 9, 7))
+    greet("qylang")
+    print(is_even(10))
+    print(is_odd(7))
+    print(sign(-5))
+    print(sign(0))
+    print(sign(8))
+    print(gcd(48, 36))
+    countdown(3)
+}
+
+fn add(a: int, b: int) -> int {
+    a + b
+}
+
+fn max(a: int, b: int) -> int {
+    if a > b { a } else { b }
+}
+
+fn max3(a: int, b: int, c: int) -> int {
+    max(max(a, b), c)
+}
+
+fn greet(name: str) {
+    print("안녕,")
+    print(name)
+}
+
+// 서로 부르는 함수
+fn is_even(n: int) -> bool {
+    if n == 0 { true } else { is_odd(n - 1) }
+}
+
+fn is_odd(n: int) -> bool {
+    if n == 0 { false } else { is_even(n - 1) }
+}
+
+// 모든 경로가 return으로 끝나면 마지막 값이 없어도 된다
+fn sign(x: int) -> int {
+    if x < 0 {
+        return -1
+    } else if x == 0 {
+        return 0
+    } else {
+        return 1
+    }
+}
+
+fn gcd(a: int, b: int) -> int {
+    let mut x = a
+    let mut y = b
+    while y != 0 {
+        let t = x % y
+        x = y
+        y = t
+    }
+    x
+}
+
+// 반환 타입이 없는 함수의 return
+fn countdown(n: int) {
+    let mut i = n
+    while true {
+        print(i)
+        if i == 0 {
+            return
+        }
+        i -= 1
+    }
+}

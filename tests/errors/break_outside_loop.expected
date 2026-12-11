@@ -1,0 +1,7 @@
+tests/errors/break_outside_loop.qy:2:5: 에러: break는 반복문 안에서만 쓸 수 있습니다
+ 2 |     break
+   |     ^^^^^
+tests/errors/break_outside_loop.qy:4:9: 에러: continue는 반복문 안에서만 쓸 수 있습니다
+ 4 |         continue
+   |         ^^^^^^^^
+에러 2개로 컴파일을 중단했습니다.

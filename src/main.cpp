@@ -16,11 +16,12 @@ namespace {
 void print_usage() {
     std::fprintf(stderr,
                  "사용법:\n"
-                 "  qylang build <파일.qy> [-o <출력 파일>] [--emit-c]\n"
+                 "  qylang build <파일.qy> [-o <출력 파일>] [--emit-c | --emit-ir]\n"
                  "  qylang --version\n"
                  "\n"
-                 "  --emit-c  실행 파일 대신 생성한 C 코드를 출력한다 (-o가 없으면 표준 출력)\n"
-                 "  QY_CC     사용할 C 컴파일러 (기본값: cc)\n");
+                 "  --emit-c   실행 파일 대신 생성한 C 코드를 출력한다 (-o가 없으면 표준 출력)\n"
+                 "  --emit-ir  실행 파일 대신 중간 표현(IR)을 출력한다 (-o가 없으면 표준 출력)\n"
+                 "  QY_CC      사용할 C 컴파일러 (기본값: cc)\n");
 }
 
 }  // namespace
@@ -56,6 +57,8 @@ int main(int argc, char** argv) {
             opts.output_given = true;
         } else if (args[i] == "--emit-c") {
             opts.emit_c = true;
+        } else if (args[i] == "--emit-ir") {
+            opts.emit_ir = true;
         } else if (opts.input.empty()) {
             opts.input = args[i];
         } else {

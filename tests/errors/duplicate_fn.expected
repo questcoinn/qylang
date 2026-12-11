@@ -1,0 +1,4 @@
+tests/errors/duplicate_fn.qy:4:4: 에러: 이미 선언된 함수 'f'
+ 4 | fn f() {
+   |    ^
+에러 1개로 컴파일을 중단했습니다.

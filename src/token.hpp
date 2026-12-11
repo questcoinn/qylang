@@ -12,19 +12,54 @@ enum class TokenKind {
     Eof,
     Error,    // 알 수 없는 문자. lexer가 이미 에러를 보고했으므로 파서는 다시 보고하지 않는다
     Newline,  // 문장을 끝내는 줄바꿈. 규칙은 lexer.hpp 참고
+
     Int,
+    Str,  // 따옴표를 포함한 원문. 값은 decode_string_literal()로 얻는다
     Ident,
+
+    // 키워드
     KwFn,
+    KwLet,
+    KwMut,
+    KwIf,
+    KwElse,
+    KwWhile,
+    KwBreak,
+    KwContinue,
+    KwReturn,
+    KwTrue,
+    KwFalse,
+
+    // 구두점
     LParen,
     RParen,
     LBrace,
     RBrace,
     Comma,
+    Colon,
+    Arrow,  // ->
+
+    // 연산자
     Plus,
     Minus,
     Star,
     Slash,
     Percent,
+    Bang,       // !
+    AndAnd,     // &&
+    OrOr,       // ||
+    EqEq,       // ==
+    BangEq,     // !=
+    Lt,         // <
+    LtEq,       // <=
+    Gt,         // >
+    GtEq,       // >=
+    Eq,         // =
+    PlusEq,     // +=
+    MinusEq,    // -=
+    StarEq,     // *=
+    SlashEq,    // /=
+    PercentEq,  // %=
 };
 
 struct Token {
@@ -36,5 +71,8 @@ struct Token {
 // 에러 메시지용 설명. 예: "')'", "줄바꿈", "이름 'foo'"
 std::string describe(const Token& tok);
 std::string describe(TokenKind kind);
+
+// 문자열 리터럴 원문("...")을 실제 바이트열로 바꾼다. 이스케이프는 lexer가 이미 검사했다.
+std::string decode_string_literal(std::string_view text);
 
 }  // namespace qy

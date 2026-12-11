@@ -1,0 +1,7 @@
+fn f(x: float) -> string {
+    "a"
+}
+
+fn main() {
+    let y: i32 = 1
+}

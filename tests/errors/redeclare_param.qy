@@ -1,0 +1,8 @@
+fn f(n: int) {
+    let n = 2
+    print(n)
+}
+
+fn main() {
+    f(1)
+}

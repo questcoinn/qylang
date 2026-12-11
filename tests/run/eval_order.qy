@@ -1,0 +1,23 @@
+// 식은 왼쪽에서 오른쪽으로 계산한다
+fn t(label: str, v: int) -> int {
+    print(label)
+    v
+}
+
+fn add3(a: int, b: int, c: int) -> int {
+    a + b + c
+}
+
+fn main() {
+    print(t("a", 1) + t("b", 2) * t("c", 3))
+    print(add3(t("x", 1), t("y", 2), t("z", 3)))
+
+    // 왼쪽 피연산자는 오른쪽 계산 중의 대입보다 먼저 읽는다
+    let mut x = 1
+    let r = x + {
+        x = 100
+        x
+    }
+    print(r)
+    print(x)
+}

@@ -1,0 +1,5 @@
+fn main() {
+    print(-true)
+    print(!1)
+    print(true && 1)
+}

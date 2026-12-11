@@ -1,0 +1,33 @@
+fn main() {
+    let a = 10
+    let b: int = 3
+    let mut c = a + b
+    print(c)
+    c = c * 2
+    print(c)
+    c += 1
+    c -= 2
+    c *= 3
+    c /= 5
+    c %= 4
+    print(c)          // ((26 + 1 - 2) * 3 / 5) % 4 = 15 % 4 = 3
+
+    let flag: bool = true
+    let name: str = "qy"
+    print(flag)
+    print(name)
+
+    // 안쪽 블록에서 바깥 변수를 가린다
+    let x = 1
+    if true {
+        let x = "inner"
+        print(x)
+    }
+    print(x)
+
+    // 오른쪽의 x는 바깥 변수다
+    {
+        let x = x + 100
+        print(x)
+    }
+}

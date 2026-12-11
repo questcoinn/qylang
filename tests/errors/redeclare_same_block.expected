@@ -1,0 +1,4 @@
+tests/errors/redeclare_same_block.qy:3:9: 에러: 이 블록에 이미 'x' 변수가 있습니다
+ 3 |     let x = 2
+   |         ^
+에러 1개로 컴파일을 중단했습니다.

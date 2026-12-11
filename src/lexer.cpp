@@ -11,18 +11,46 @@ std::string describe(TokenKind kind) {
         case TokenKind::Error: return "알 수 없는 문자";
         case TokenKind::Newline: return "줄바꿈";
         case TokenKind::Int: return "정수";
+        case TokenKind::Str: return "문자열";
         case TokenKind::Ident: return "이름";
         case TokenKind::KwFn: return "'fn'";
+        case TokenKind::KwLet: return "'let'";
+        case TokenKind::KwMut: return "'mut'";
+        case TokenKind::KwIf: return "'if'";
+        case TokenKind::KwElse: return "'else'";
+        case TokenKind::KwWhile: return "'while'";
+        case TokenKind::KwBreak: return "'break'";
+        case TokenKind::KwContinue: return "'continue'";
+        case TokenKind::KwReturn: return "'return'";
+        case TokenKind::KwTrue: return "'true'";
+        case TokenKind::KwFalse: return "'false'";
         case TokenKind::LParen: return "'('";
         case TokenKind::RParen: return "')'";
         case TokenKind::LBrace: return "'{'";
         case TokenKind::RBrace: return "'}'";
         case TokenKind::Comma: return "','";
+        case TokenKind::Colon: return "':'";
+        case TokenKind::Arrow: return "'->'";
         case TokenKind::Plus: return "'+'";
         case TokenKind::Minus: return "'-'";
         case TokenKind::Star: return "'*'";
         case TokenKind::Slash: return "'/'";
         case TokenKind::Percent: return "'%'";
+        case TokenKind::Bang: return "'!'";
+        case TokenKind::AndAnd: return "'&&'";
+        case TokenKind::OrOr: return "'||'";
+        case TokenKind::EqEq: return "'=='";
+        case TokenKind::BangEq: return "'!='";
+        case TokenKind::Lt: return "'<'";
+        case TokenKind::LtEq: return "'<='";
+        case TokenKind::Gt: return "'>'";
+        case TokenKind::GtEq: return "'>='";
+        case TokenKind::Eq: return "'='";
+        case TokenKind::PlusEq: return "'+='";
+        case TokenKind::MinusEq: return "'-='";
+        case TokenKind::StarEq: return "'*='";
+        case TokenKind::SlashEq: return "'/='";
+        case TokenKind::PercentEq: return "'%='";
     }
     return "?";
 }
@@ -31,7 +59,28 @@ std::string describe(const Token& tok) {
     if (tok.kind == TokenKind::Int || tok.kind == TokenKind::Ident) {
         return describe(tok.kind) + " '" + std::string(tok.text) + "'";
     }
+    if (tok.kind == TokenKind::Str) return "문자열 " + std::string(tok.text);
     return describe(tok.kind);
+}
+
+std::string decode_string_literal(std::string_view text) {
+    std::string out;
+    // 앞뒤 따옴표를 뺀다
+    for (size_t i = 1; i + 1 < text.size(); ++i) {
+        char c = text[i];
+        if (c != '\\') {
+            out.push_back(c);
+            continue;
+        }
+        char e = text[++i];
+        switch (e) {
+            case 'n': out.push_back('\n'); break;
+            case 't': out.push_back('\t'); break;
+            case 'r': out.push_back('\r'); break;
+            default: out.push_back(e); break;  // \\ \"
+        }
+    }
+    return out;
 }
 
 namespace {
@@ -46,108 +95,218 @@ bool is_known_start(std::string_view s, size_t i) {
     if (c == ' ' || c == '\t' || c == '\r' || c == '\n') return true;
     if (is_digit(c) || is_ident_start(c)) return true;
     switch (c) {
-        case '(': case ')': case '{': case '}': case ',':
-        case '+': case '-': case '*': case '/': case '%':
+        case '(': case ')': case '{': case '}': case ',': case ':': case '"':
+        case '+': case '-': case '*': case '/': case '%': case '!': case '=':
+        case '<': case '>':
             return true;
+        case '&':
+        case '|':
+            return i + 1 < s.size() && s[i + 1] == c;
         default:
             return false;
     }
 }
 
 bool ends_statement(TokenKind k) {
-    return k == TokenKind::Int || k == TokenKind::Ident || k == TokenKind::RParen ||
-           k == TokenKind::RBrace;
+    switch (k) {
+        case TokenKind::Int:
+        case TokenKind::Str:
+        case TokenKind::Ident:
+        case TokenKind::KwTrue:
+        case TokenKind::KwFalse:
+        case TokenKind::KwReturn:
+        case TokenKind::KwBreak:
+        case TokenKind::KwContinue:
+        case TokenKind::RParen:
+        case TokenKind::RBrace:
+            return true;
+        default:
+            return false;
+    }
 }
 
-}  // namespace
-
-std::vector<Token> lex(const SourceFile& src, Diagnostics& diag) {
-    std::string_view s = src.text();
-    std::vector<Token> out;
-    std::vector<char> nesting;  // 열린 괄호 종류: '(' 또는 '{'
-    size_t i = 0;
-
-    auto push = [&](TokenKind kind, size_t start, size_t end) {
-        out.push_back({kind, Span{static_cast<uint32_t>(start), static_cast<uint32_t>(end)},
-                       s.substr(start, end - start)});
+TokenKind keyword_or_ident(std::string_view word) {
+    static const std::pair<std::string_view, TokenKind> kKeywords[] = {
+        {"fn", TokenKind::KwFn},       {"let", TokenKind::KwLet},
+        {"mut", TokenKind::KwMut},     {"if", TokenKind::KwIf},
+        {"else", TokenKind::KwElse},   {"while", TokenKind::KwWhile},
+        {"break", TokenKind::KwBreak}, {"continue", TokenKind::KwContinue},
+        {"return", TokenKind::KwReturn}, {"true", TokenKind::KwTrue},
+        {"false", TokenKind::KwFalse},
     };
+    for (const auto& [kw, kind] : kKeywords) {
+        if (word == kw) return kind;
+    }
+    return TokenKind::Ident;
+}
 
-    while (i < s.size()) {
-        char c = s[i];
+class Lexer {
+public:
+    Lexer(const SourceFile& src, Diagnostics& diag) : s_(src.text()), diag_(diag) {}
+
+    std::vector<Token> run() {
+        while (i_ < s_.size()) step();
+        push(TokenKind::Eof, s_.size(), s_.size());
+        return std::move(out_);
+    }
+
+private:
+    void push(TokenKind kind, size_t start, size_t end) {
+        out_.push_back({kind, span(start, end), s_.substr(start, end - start)});
+    }
+
+    static Span span(size_t start, size_t end) {
+        return Span{static_cast<uint32_t>(start), static_cast<uint32_t>(end)};
+    }
+
+    bool next_is(char c) const { return i_ + 1 < s_.size() && s_[i_ + 1] == c; }
+
+    void step() {
+        char c = s_[i_];
 
         if (c == '\n') {
-            bool in_parens = !nesting.empty() && nesting.back() == '(';
-            if (!in_parens && !out.empty() && ends_statement(out.back().kind)) {
-                push(TokenKind::Newline, i, i + 1);
+            bool in_parens = !nesting_.empty() && nesting_.back() == '(';
+            if (!in_parens && !out_.empty() && ends_statement(out_.back().kind)) {
+                push(TokenKind::Newline, i_, i_ + 1);
             }
-            ++i;
-            continue;
+            ++i_;
+            return;
         }
         if (c == ' ' || c == '\t' || c == '\r') {
-            ++i;
-            continue;
+            ++i_;
+            return;
         }
-        if (c == '/' && i + 1 < s.size() && s[i + 1] == '/') {
-            while (i < s.size() && s[i] != '\n') ++i;
-            continue;
+        if (c == '/' && next_is('/')) {
+            while (i_ < s_.size() && s_[i_] != '\n') ++i_;
+            return;
         }
 
-        size_t start = i;
+        size_t start = i_;
         if (is_digit(c)) {
-            while (i < s.size() && is_digit(s[i])) ++i;
-            push(TokenKind::Int, start, i);
-            continue;
+            while (i_ < s_.size() && is_digit(s_[i_])) ++i_;
+            push(TokenKind::Int, start, i_);
+            return;
         }
         if (is_ident_start(c)) {
-            while (i < s.size() && is_ident_char(s[i])) ++i;
-            std::string_view word = s.substr(start, i - start);
-            push(word == "fn" ? TokenKind::KwFn : TokenKind::Ident, start, i);
-            continue;
+            while (i_ < s_.size() && is_ident_char(s_[i_])) ++i_;
+            push(keyword_or_ident(s_.substr(start, i_ - start)), start, i_);
+            return;
+        }
+        if (c == '"') {
+            lex_string();
+            return;
+        }
+
+        // 두 글자 연산자를 먼저 본다
+        auto two = [&](char second, TokenKind kind) {
+            if (!next_is(second)) return false;
+            i_ += 2;
+            push(kind, start, i_);
+            return true;
+        };
+        switch (c) {
+            case '-': if (two('>', TokenKind::Arrow) || two('=', TokenKind::MinusEq)) return; break;
+            case '+': if (two('=', TokenKind::PlusEq)) return; break;
+            case '*': if (two('=', TokenKind::StarEq)) return; break;
+            case '/': if (two('=', TokenKind::SlashEq)) return; break;
+            case '%': if (two('=', TokenKind::PercentEq)) return; break;
+            case '=': if (two('=', TokenKind::EqEq)) return; break;
+            case '!': if (two('=', TokenKind::BangEq)) return; break;
+            case '<': if (two('=', TokenKind::LtEq)) return; break;
+            case '>': if (two('=', TokenKind::GtEq)) return; break;
+            case '&': if (two('&', TokenKind::AndAnd)) return; break;
+            case '|': if (two('|', TokenKind::OrOr)) return; break;
+            default: break;
         }
 
         TokenKind kind;
         switch (c) {
             case '(':
                 kind = TokenKind::LParen;
-                nesting.push_back('(');
+                nesting_.push_back('(');
                 break;
             case ')':
                 kind = TokenKind::RParen;
-                if (!nesting.empty() && nesting.back() == '(') nesting.pop_back();
+                if (!nesting_.empty() && nesting_.back() == '(') nesting_.pop_back();
                 break;
             case '{':
                 kind = TokenKind::LBrace;
-                nesting.push_back('{');
+                nesting_.push_back('{');
                 break;
             case '}':
                 kind = TokenKind::RBrace;
-                if (!nesting.empty() && nesting.back() == '{') nesting.pop_back();
+                if (!nesting_.empty() && nesting_.back() == '{') nesting_.pop_back();
                 break;
             case ',': kind = TokenKind::Comma; break;
+            case ':': kind = TokenKind::Colon; break;
             case '+': kind = TokenKind::Plus; break;
             case '-': kind = TokenKind::Minus; break;
             case '*': kind = TokenKind::Star; break;
             case '/': kind = TokenKind::Slash; break;
             case '%': kind = TokenKind::Percent; break;
-            default: {
-                // 붙어 있는 알 수 없는 문자들은 에러 하나로 묶는다 (예: "안녕")
-                size_t end = i;
-                while (end < s.size() && !is_known_start(s, end)) {
-                    end = std::min(s.size(), end + utf8_char_len(static_cast<unsigned char>(s[end])));
-                }
-                std::string msg = "알 수 없는 문자 '" + std::string(s.substr(start, end - start)) + "'";
-                diag.error(Span{static_cast<uint32_t>(start), static_cast<uint32_t>(end)}, msg);
-                push(TokenKind::Error, start, end);
-                i = end;
-                continue;
-            }
+            case '!': kind = TokenKind::Bang; break;
+            case '=': kind = TokenKind::Eq; break;
+            case '<': kind = TokenKind::Lt; break;
+            case '>': kind = TokenKind::Gt; break;
+            default:
+                lex_unknown();
+                return;
         }
-        ++i;
-        push(kind, start, i);
+        ++i_;
+        push(kind, start, i_);
     }
 
-    push(TokenKind::Eof, s.size(), s.size());
-    return out;
-}
+    void lex_string() {
+        size_t start = i_;
+        ++i_;  // 여는 따옴표
+        bool ok = true;
+        while (i_ < s_.size() && s_[i_] != '"' && s_[i_] != '\n') {
+            if (s_[i_] == '\\') {
+                char e = i_ + 1 < s_.size() ? s_[i_ + 1] : '\0';
+                if (e == 'n' || e == 't' || e == 'r' || e == '\\' || e == '"') {
+                    i_ += 2;
+                    continue;
+                }
+                size_t len = e == '\0' || e == '\n' ? 1 : 1 + utf8_char_len(static_cast<unsigned char>(e));
+                diag_.error(span(i_, i_ + len), "지원하지 않는 이스케이프 '" +
+                                                    std::string(s_.substr(i_, len)) +
+                                                    "' (지원: \\n \\t \\r \\\\ \\\")");
+                ok = false;
+                i_ += len;
+                continue;
+            }
+            ++i_;
+        }
+        if (i_ >= s_.size() || s_[i_] != '"') {
+            diag_.error(span(start, start + 1), "문자열이 같은 줄에서 닫히지 않았습니다");
+            push(TokenKind::Error, start, i_);
+            return;
+        }
+        ++i_;  // 닫는 따옴표
+        push(ok ? TokenKind::Str : TokenKind::Error, start, i_);
+    }
+
+    // 붙어 있는 알 수 없는 문자들은 에러 하나로 묶는다
+    void lex_unknown() {
+        size_t start = i_;
+        size_t end = i_;
+        do {
+            end = std::min(s_.size(), end + utf8_char_len(static_cast<unsigned char>(s_[end])));
+        } while (end < s_.size() && !is_known_start(s_, end));
+        diag_.error(span(start, end), "알 수 없는 문자 '" + std::string(s_.substr(start, end - start)) + "'");
+        push(TokenKind::Error, start, end);
+        i_ = end;
+    }
+
+    std::string_view s_;
+    Diagnostics& diag_;
+    std::vector<Token> out_;
+    std::vector<char> nesting_;  // 열린 괄호 종류: '(' 또는 '{'
+    size_t i_ = 0;
+};
+
+}  // namespace
+
+std::vector<Token> lex(const SourceFile& src, Diagnostics& diag) { return Lexer(src, diag).run(); }
 
 }  // namespace qy

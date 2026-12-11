@@ -1,0 +1,4 @@
+tests/errors/bad_escape.qy:2:16: 에러: 지원하지 않는 이스케이프 '\q' (지원: \n \t \r \\ \")
+ 2 |     print("bad \q escape")
+   |                ^^
+에러 1개로 컴파일을 중단했습니다.

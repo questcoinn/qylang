@@ -25,7 +25,11 @@ add_executable(qylang
   src/source.cpp
   src/diagnostic.cpp
   src/lexer.cpp
+  src/ast.cpp
   src/parser.cpp
+  src/sema.cpp
+  src/lower.cpp
+  src/ir_print.cpp
   src/codegen_c.cpp
 )
 

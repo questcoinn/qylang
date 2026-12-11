@@ -1,0 +1,6 @@
+fn main() {
+    let mut x = 1
+    x = true
+    let mut ok = true
+    ok += 1
+}

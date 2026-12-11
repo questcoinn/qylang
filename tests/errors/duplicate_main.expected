@@ -1,4 +1,4 @@
-tests/errors/duplicate_main.qy:5:4: 에러: main 함수가 이미 선언되어 있습니다
+tests/errors/duplicate_main.qy:5:4: 에러: 이미 선언된 함수 'main'
  5 | fn main() {
    |    ^^^^
 에러 1개로 컴파일을 중단했습니다.

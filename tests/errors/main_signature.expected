@@ -1,0 +1,7 @@
+tests/errors/main_signature.qy:1:9: 에러: main은 매개변수를 받을 수 없습니다
+ 1 | fn main(argc: int) -> int {
+   |         ^^^^
+tests/errors/main_signature.qy:1:23: 에러: main은 값을 돌려줄 수 없습니다
+ 1 | fn main(argc: int) -> int {
+   |                       ^^^
+에러 2개로 컴파일을 중단했습니다.
