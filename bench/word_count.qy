@@ -1,0 +1,29 @@
+// 벤치마크: 문자열 만들기, 해시 맵 조회·갱신
+import std.map
+import std.io
+
+fn next_rand(x: int) => int {
+    (x * 1103515245 + 12345) % 2147483648
+}
+
+fn main() {
+    let mut counts: map.Map<str, int> = map.Map.new()
+    let mut r = 7
+    for _ in 0..2000000 {
+        r = next_rand(r)
+        let w = "w" + (r % 50000).to_str()
+        let n = counts.get(w).unwrap_or(0)
+        counts.set(w, n + 1)
+    }
+    let mut best = ""
+    let mut best_n = 0
+    for w in counts.keys() {
+        let n = counts.get(w).unwrap()
+        if n > best_n {
+            best = w
+            best_n = n
+        }
+    }
+    io.print(counts.len())
+    io.print(best + ": " + best_n.to_str())
+}

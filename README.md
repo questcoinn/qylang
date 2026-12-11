@@ -68,6 +68,14 @@ tests/run.sh
 - `tests/run.sh fib`처럼 이름 일부를 주면 해당 테스트만 실행한다.
 - `UPDATE=1 tests/run.sh`는 실제 출력으로 `.expected`를 덮어쓴다. 결과를 눈으로 확인한 뒤에만 쓴다.
 
+## 벤치마크
+
+```bash
+bench/run.sh
+```
+
+`bench/*.qy`를 컴파일해 출력을 확인하고, 걸린 시간과 최대 메모리를 잰다. 프로그램 설명과 기준 수치는 [bench/README.md](bench/README.md)에 있다.
+
 ## 폴더 구조
 
 | 폴더 | 내용 |
@@ -76,3 +84,4 @@ tests/run.sh
 | `runtime/` | 생성된 C 코드와 함께 링크되는 런타임 (C) |
 | `examples/` | 목표 예제 프로그램 |
 | `tests/` | 테스트 하네스와 테스트 케이스 |
+| `bench/` | 벤치마크 프로그램과 측정 스크립트 |
