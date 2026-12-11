@@ -67,11 +67,22 @@ int spawn_and_wait(const std::vector<std::string>& args, int& exit_code) {
 }
 
 // Boehm GC는 정적 라이브러리가 있으면 그것을 링크한다.
-// 만든 실행 파일이 Homebrew 설치에 의존하지 않게 하기 위해서다.
+// 만든 실행 파일이 GC 패키지 설치(Homebrew, libgc-dev 등)에 의존하지 않게 하기 위해서다.
+// Linux에서 정적 libgc.a는 pthread를 쓰므로 -lpthread를 함께 넘긴다
+// (glibc 2.34 이전에는 pthread가 libc와 분리되어 있다).
 std::vector<std::string> gc_link_args() {
+    std::vector<std::string> args;
     fs::path static_lib = fs::path(QY_GC_LIB_DIR) / "libgc.a";
-    if (fs::exists(static_lib)) return {static_lib.string()};
-    return {std::string("-L") + QY_GC_LIB_DIR, "-lgc"};
+    if (fs::exists(static_lib)) {
+        args.push_back(static_lib.string());
+    } else {
+        args.push_back(std::string("-L") + QY_GC_LIB_DIR);
+        args.push_back("-lgc");
+    }
+#ifdef __linux__
+    args.push_back("-lpthread");
+#endif
+    return args;
 }
 
 int compile_c(const std::string& c_code, const std::string& output) {

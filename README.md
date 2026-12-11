@@ -8,11 +8,21 @@
 
 ## 준비
 
-macOS arm64 기준.
+macOS와 Linux를 지원한다. C 컴파일러(`cc`, clang 또는 gcc), CMake, Boehm GC가 필요하다.
+
+macOS:
 
 ```bash
 brew install cmake bdw-gc
 ```
+
+Linux (Debian/Ubuntu):
+
+```bash
+sudo apt install build-essential cmake libgc-dev
+```
+
+Fedora는 `sudo dnf install gcc cmake gc-devel`, Arch는 `sudo pacman -S base-devel cmake gc`로 설치한다. GC를 다른 경로에 설치했다면 `cmake -S . -B build -DCMAKE_PREFIX_PATH=<설치 경로>`로 알려 준다.
 
 ## 빌드
 

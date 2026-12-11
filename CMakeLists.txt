@@ -12,10 +12,20 @@ endif()
 
 # 생성된 C 코드를 빌드할 때 쓸 Boehm GC 위치.
 # 컴파일러 자체는 GC를 링크하지 않고, 드라이버가 clang에 경로만 넘긴다.
-find_path(QY_GC_INCLUDE_DIR gc.h HINTS /opt/homebrew/opt/bdw-gc/include)
-find_library(QY_GC_LIBRARY gc HINTS /opt/homebrew/opt/bdw-gc/lib)
+# macOS는 Homebrew 경로를, Linux는 시스템 기본 경로(/usr/include, /usr/lib/...)를 찾는다.
+# 다른 곳에 설치했다면 -DCMAKE_PREFIX_PATH=<설치 경로>로 알려 준다.
+find_path(QY_GC_INCLUDE_DIR gc.h
+  HINTS /opt/homebrew/opt/bdw-gc/include /usr/local/opt/bdw-gc/include)
+find_library(QY_GC_LIBRARY gc
+  HINTS /opt/homebrew/opt/bdw-gc/lib /usr/local/opt/bdw-gc/lib)
 if(NOT QY_GC_INCLUDE_DIR OR NOT QY_GC_LIBRARY)
-  message(FATAL_ERROR "Boehm GC를 찾지 못했습니다. brew install bdw-gc 를 실행하세요.")
+  if(APPLE)
+    message(FATAL_ERROR "Boehm GC를 찾지 못했습니다. brew install bdw-gc 를 실행하세요.")
+  else()
+    message(FATAL_ERROR "Boehm GC를 찾지 못했습니다. "
+      "Debian/Ubuntu는 sudo apt install libgc-dev, Fedora는 sudo dnf install gc-devel, "
+      "Arch는 sudo pacman -S gc 를 실행하세요.")
+  endif()
 endif()
 get_filename_component(QY_GC_LIB_DIR ${QY_GC_LIBRARY} DIRECTORY)
 

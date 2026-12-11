@@ -147,8 +147,8 @@
 
 - 첫 백엔드: C 코드로 변환하고 시스템 `clang`으로 컴파일한다(1~5단계).
 - 나중에 옮길 백엔드: LLVM C++ API(6단계)
-- 지원할 플랫폼: macOS arm64만. 다른 플랫폼은 6단계에서 검토한다.
-- 필요한 설치: `brew install cmake bdw-gc` (LLVM은 6단계에서 설치)
+- 지원할 플랫폼: macOS(arm64)와 Linux(x86_64 확인). 처음에는 macOS arm64만 지원했고, 5단계 뒤에 Linux를 추가했다.
+- 필요한 설치: macOS는 `brew install cmake bdw-gc`, Debian/Ubuntu는 `apt install build-essential cmake libgc-dev` (LLVM은 6단계에서 설치)
 
 ---
 
@@ -355,7 +355,7 @@ fn main() {
 **컴파일러 동작**
 
 - C 컴파일러: 환경 변수 `QY_CC`가 있으면 그것을, 없으면 PATH의 `cc`를 쓴다.
-- Boehm GC는 정적 라이브러리(`libgc.a`)로 링크한다. 만든 실행 파일은 Homebrew 설치 없이도 실행된다.
+- Boehm GC는 정적 라이브러리(`libgc.a`)가 있으면 그것으로 링크한다. 만든 실행 파일은 Homebrew나 `libgc` 패키지 설치 없이도 실행된다. Linux에서는 `-lpthread`를 함께 넘긴다.
 - 에러 메시지는 한국어로, `파일:줄:열: 에러: 내용` 형식에 해당 줄과 `^` 밑줄을 붙인다. 열은 바이트가 아니라 문자 단위로 센다.
 
 ---
