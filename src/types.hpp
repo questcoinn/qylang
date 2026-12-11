@@ -1,14 +1,4 @@
-// qylang 타입.
-//
-// Type은 종류(kind)와 번호(id)로 이루어진 작은 값이다. 기본 타입은 번호가 없다.
-// 나머지 번호가 가리키는 정보는 TypeTable에 있다.
-//   Struct, Enum: 인스턴스 번호. 선언 번호와 타입 인자의 조합이다 (Pair<int, str>).
-//   Array: 원소 타입 번호
-//   Param: 지금 검사하는 제네릭 선언의 타입 매개변수 번호 (FnDecl::type_params의 인덱스)
-//   Var: 타입 추론 변수 번호. 의미 분석 중에만 쓰고, 함수 검사가 끝나면 실제 타입으로 바꾼다.
-// 같은 조합은 같은 번호를 쓰므로 두 타입이 같은지는 kind와 id만 비교하면 된다.
-//
-// 컴파일러는 프로그램 하나를 컴파일하고 끝나므로 TypeTable은 전역 하나(type_table())를 쓴다.
+// qylang 타입. 표현 방식 (docs/internals/pipeline.md#타입-표현)
 #pragma once
 
 #include <cstdint>

@@ -1,22 +1,4 @@
-// IR → C 코드.
-//
-// 이름 규칙:
-//   qylang 함수 main             → qy_main (런타임의 C main()이 부른다)
-//   그 밖의 함수 (IR 번호 3)       → qyf3_이름   예: qyf3_Point_dist2, qyf4_max_int
-//   구조체 인스턴스 (번호 2)        → qys2_Point, 필드 x → f_x
-//   열거형 인스턴스 (번호 5)        → qye5_Shape: {tag, p}. p는 변형 값(payload)이 든 GC 힙 블록
-//   변형 k의 값 블록               → qyev5_k, 값 i번째 → f<i>
-//   매개변수 n                    → p_n  (mut self는 포인터 p_self로 받고 (*p_self)로 쓴다)
-//   변수 x (번호 3)               → v3_x      (섀도잉된 같은 이름도 번호로 구분된다)
-//   임시 변수 (번호 7)             → t7
-//
-// 배열은 모두 런타임의 qy_arr {data, len, cap}이다. 원소에 접근할 때 원소 타입으로 캐스팅한다.
-// 배열이 든 타입마다 깊은 복사 함수(qy_copy_*)를, ==로 비교하는 타입마다 비교 함수(qy_eq_*)를 만든다.
-// () 값은 자리만 차지하는 uint8_t로 담는다. 반환 타입이 ()인 함수는 void다.
-//
-// 지역 변수는 모두 함수 맨 앞에서 0으로 초기화해 선언한다. IR의 변수 번호가 함수 안에서
-// 유일하므로 C의 블록 범위를 신경 쓸 필요가 없다. 쓰지 않는 변수는 qylang이 이미 경고하므로
-// QY_UNUSED를 붙여 C 컴파일러 경고를 끈다.
+// IR → C 코드. 이름 규칙과 생성 규칙 (docs/internals/pipeline.md#c-코드-생성)
 
 #include "codegen_c.hpp"
 
@@ -266,7 +248,7 @@ private:
         return eq_fn(t) + "(" + a + ", " + b + ")";
     }
 
-    // 구조 비교 함수 (D20). 비교 함수가 다른 비교 함수를 부르면 목록이 늘어난다
+    // 구조 비교 함수. 비교 함수가 다른 비교 함수를 부르면 목록이 늘어난다
     void emit_eq_fns() {
         std::vector<std::string> defs;
         for (size_t k = 0; k < eq_types_.size(); ++k) {

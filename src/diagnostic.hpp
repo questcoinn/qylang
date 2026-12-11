@@ -20,13 +20,7 @@ public:
     Diagnostics(const Diagnostics&) = delete;
     Diagnostics& operator=(const Diagnostics&) = delete;
 
-    // 위치가 있는 에러. 출력할 때 해당 줄과 밑줄(^)을 같이 보여 준다.
-    // help가 있으면 아래에 도움말 줄을 붙인다.
-    //
-    //   foo.qy:3:11: 에러: 알 수 없는 이름 'cout'
-    //    3 |     print(cout)
-    //      |           ^^^^
-    //      = 도움말: 비슷한 이름이 있습니다: 'count'
+    // 위치가 있는 에러. 해당 줄, 밑줄(^), 도움말 줄을 함께 출력한다 (docs/spec/diagnostics.md).
     void error(Span span, std::string_view message, std::string_view help = {});
 
     // 특정 위치가 없는 에러 (예: main 함수가 없음). 위치가 있는 에러 뒤에 출력한다.

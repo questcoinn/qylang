@@ -1,12 +1,4 @@
-// IR을 사람이 읽을 수 있는 텍스트로 출력한다 (qylang build --emit-ir).
-//
-//   fn fib(n#0: int) => int {
-//     t1: bool = n#0 < 2
-//     if t1 { ... } else { ... }
-//     return t5
-//   }
-//
-// 변수는 이름#번호, 임시 변수는 t번호로 쓴다.
+// IR을 텍스트로 출력한다 (--emit-ir). 변수는 이름#번호, 임시 변수는 t번호로 쓴다.
 
 #include <set>
 

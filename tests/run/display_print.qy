@@ -1,4 +1,4 @@
-// io.print와 Display 트레잇 (D22)
+// io.print와 Display 트레잇
 import std.io
 
 struct Point {

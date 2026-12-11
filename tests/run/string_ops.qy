@@ -1,4 +1,4 @@
-// 문자열 연산과 메서드 (D17)
+// 문자열 연산과 메서드
 import std.io
 
 fn show(parts: [str]) {

@@ -66,10 +66,7 @@ int spawn_and_wait(const std::vector<std::string>& args, int& exit_code) {
     return 0;
 }
 
-// Boehm GC는 정적 라이브러리가 있으면 그것을 링크한다.
-// 만든 실행 파일이 GC 패키지 설치(Homebrew, libgc-dev 등)에 의존하지 않게 하기 위해서다.
-// Linux에서 정적 libgc.a는 pthread를 쓰므로 -lpthread를 함께 넘긴다
-// (glibc 2.34 이전에는 pthread가 libc와 분리되어 있다).
+// 정적 libgc.a가 있으면 그것을 링크한다. Linux에서는 -lpthread도 넘긴다 (docs/internals/pipeline.md#드라이버).
 std::vector<std::string> gc_link_args() {
     std::vector<std::string> args;
     fs::path static_lib = fs::path(QY_GC_LIB_DIR) / "libgc.a";
@@ -139,10 +136,7 @@ std::string std_dir() {
     return (env && *env) ? env : QY_STD_DIR;
 }
 
-// 모듈 파일을 찾아 읽고 파싱한다. import를 따라가며 필요한 모듈을 모두 읽는다.
-//   import geometry.point → (처음 컴파일한 파일의 폴더)/geometry/point.qy
-//   import std.map        → (표준 라이브러리 폴더)/map.qy
-// 모든 모듈은 prelude(std/prelude.qy)를 가져오기 없이 쓴다.
+// import를 따라가며 모듈 파일을 모두 읽고 파싱한다 (docs/internals/pipeline.md#모듈-읽기).
 class ModuleLoader {
 public:
     ModuleLoader(SourceMap& sources, Diagnostics& diag, Program& program)

@@ -1,4 +1,4 @@
-// 표준 라이브러리 입출력: std.env, std.fs, std.io (D21)
+// 표준 라이브러리 입출력: std.env, std.fs, std.io
 import std.env
 import std.fs
 import std.io

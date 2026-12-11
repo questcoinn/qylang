@@ -1,4 +1,4 @@
-// Option, Result, ?, to_int, Ok(()) (D19)
+// Option, Result, ?, to_int, Ok(())
 import std.io
 
 fn first_even(v: [int]) => Option<int> {

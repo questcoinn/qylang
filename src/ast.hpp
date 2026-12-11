@@ -1,9 +1,4 @@
-// 추상 구문 트리.
-//
-// 파서가 만들고, 의미 분석(sema)이 "sema가 채움" 표시가 있는 필드를 채운다.
-// lowering은 sema가 채운 정보를 믿고 IR을 만든다.
-//
-// 여러 모듈(파일)의 선언이 Program 하나에 모두 들어간다. 선언마다 어느 모듈에 속하는지 적어 둔다.
+// 추상 구문 트리. 파서가 만들고 sema가 "sema가 채움" 필드를 채운다 (docs/internals/pipeline.md#의미-분석).
 #pragma once
 
 #include <cstdint>
@@ -140,8 +135,7 @@ struct BinaryExpr {
     Span op_span;  // 연산자 위치. 0으로 나누기 패닉 위치로 쓴다
 };
 
-// 함수 호출 f(x), 메서드 호출 p.dist2(q), 정적 메서드 호출 Point.new(1, 2), 모듈 함수 point.origin().
-// 메서드 호출이면 callee가 FieldExpr이고, 그 base가 받는 값(receiver)이다.
+// 함수·메서드·정적 메서드·모듈 함수 호출. 메서드 호출이면 callee가 FieldExpr이고 그 base가 받는 값이다.
 // 열거형 변형 생성(Shape.Circle(1), Some(x))은 sema가 EnumLit로 바꾼다.
 struct CallExpr {
     ExprPtr callee;
@@ -309,9 +303,7 @@ struct WhileStmt {
     Block body;
 };
 
-// for x in arr { }        first = x
-// for i, x in arr { }     first = i, second = x
-// for i in a..b { }       first = i, iter = a, range_end = b
+// for x in arr: first=x / for i, x in arr: first=i, second=x / for i in a..b: first=i, iter=a, range_end=b
 struct ForStmt {
     std::string first;
     Span first_span;
@@ -373,9 +365,7 @@ struct FnDecl {
 
     SelfKind self_kind = SelfKind::None;
 
-    // sema가 채움
-    // 타입 매개변수 전체. 메서드는 붙은 타입의 매개변수를 앞에 두고, 그 뒤에 자신의 것을 둔다.
-    // Param(i) 타입은 이 목록의 i번째를 가리킨다.
+    // sema가 채움. 타입 매개변수 전체(붙은 타입의 것 먼저, 자신의 것 뒤). Param(i)는 i번째다.
     std::vector<TypeParamInfo> type_params;
     std::vector<Type> param_types;
     Type ret_type = Type::Unit;

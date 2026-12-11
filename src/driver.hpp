@@ -14,10 +14,7 @@ struct BuildOptions {
     bool emit_ir = false;       // 실행 파일 대신 IR을 출력한다
 };
 
-// 성공하면 0, 실패하면 1을 돌려준다.
-//
-// C 컴파일러는 환경 변수 QY_CC가 있으면 그것을, 없으면 PATH의 `cc`를 쓴다.
-// QY_CC에는 실행 파일 하나만 쓴다 (인자를 붙일 수 없다).
+// 성공하면 0, 실패하면 1. C 컴파일러 선택 (docs/internals/pipeline.md#드라이버)
 int run_build(const BuildOptions& opts);
 
 }  // namespace qy

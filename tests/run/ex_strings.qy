@@ -1,4 +1,4 @@
-// 4단계: 불변 UTF-8 문자열 (D17)
+// 4단계: 불변 UTF-8 문자열
 import std.io
 
 fn greet(name: str) => str {

@@ -1,4 +1,4 @@
-// 모든 모듈이 가져오기(import) 없이 쓰는 기본 선언 (D19, D22).
+// 모든 모듈이 가져오기(import) 없이 쓰는 기본 선언.
 // 여기서 export한 이름은 다른 모듈에서 모듈 이름 없이 쓴다. Some, None, Ok, Err는 열거형 이름도 붙이지 않는다.
 
 // 값이 있을 수도, 없을 수도 있다
@@ -67,7 +67,7 @@ export enum Result<T, E> {
     }
 }
 
-// 문자열로 나타낼 수 있는 값. io.print가 받는다 (D22)
+// 문자열로 나타낼 수 있는 값. io.print가 받는다
 export trait Display {
     fn to_str(self) => str
 }

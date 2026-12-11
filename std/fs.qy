@@ -1,4 +1,4 @@
-// 파일 읽고 쓰기 (D21)
+// 파일 읽고 쓰기
 
 // 파일 내용 전체. 읽지 못하면 에러 메시지
 export fn read_file(path: str) => Result<str, str> {

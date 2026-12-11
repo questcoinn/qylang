@@ -1,38 +1,4 @@
-// AST → IR 변환.
-//
-// lower_expr()는 식의 값을 담은 ir::Value를 돌려준다. 값이 없으면 nullopt인데, 이유는 둘 중 하나다.
-//   - 식의 타입이 () (반환값 없는 함수 호출, else 없는 if 등)
-//   - 식의 타입이 Never (실행이 return/break/continue로 빠져나갔다)
-// 값이 필요한 자리에서는 value_of()를 쓴다. 타입이 ()이면 자리를 채울 값 0을 주고,
-// 그래도 nullopt면 빠져나간 경우이므로 이후 코드는 만들지 않는다.
-//
-// 제네릭 (D20)
-//   타입 인자마다 함수를 따로 만든다 (단형화). main에서 시작해 부르는 함수를 차례로 만든다.
-//   함수 안의 모든 타입은 T()로 타입 매개변수를 실제 타입으로 바꿔 쓴다.
-//   트레잇 메서드 호출(T: Show일 때 x.show())은 실제 타입의 구현을 찾아 부른다.
-//
-// 값 타입 의미론 (D16, D17)
-//   배열은 C에서 {data, len, cap} 핸들이라, 핸들을 그냥 복사하면 두 변수가 같은 내용을 공유한다.
-//   그래서 배열이 든 값을 "다른 곳과 공유할 수 있는 값"에서 꺼내 어딘가에 저장할 때 깊은 복사(Copy)를 한다.
-//     공유할 수 있는 값: 이름 있는 변수·매개변수, 필드나 원소를 읽은 임시 변수(Read)
-//     저장: let, 대입, 구조체·배열·열거형 값의 원소, push 인자, 반환값
-//   함수 인자로 넘길 때는 복사하지 않는다. 매개변수는 불변이라 받은 쪽이 바꿀 수 없고,
-//   받은 쪽이 어딘가에 저장하면 그때 복사한다. 처음 구현이라 필요보다 조금 더 복사할 수 있다.
-//   열거형 값은 만든 뒤 바꿀 수 없으므로 공유해도 된다 (D18).
-//
-// 반환할 때 넘기기 (D23)
-//   가변 지역 변수(let mut)는 항상 자기 내용을 혼자 가진다. 저장할 때 복사하기 때문이다.
-//   반환식은 함수에서 마지막으로 계산하므로, 그 안에서 한 번만 쓰고 반복문 안에 있지 않은
-//   가변 지역 변수는 그 뒤로 쓰이지 않는다. 그런 변수는 복사하지 않고 그대로 넘긴다(move).
-//     return Ok(Json.Arr(items))   // items를 복사하지 않는다
-//
-// match (D18)
-//   팔을 차례로 시험한다. ok 변수가 false인 동안만 다음 팔을 본다.
-//     ok = false
-//     if !ok { <패턴 검사 → 가드 검사 → ok = true; 결과 = 팔의 값> }
-//     if !ok { ... }
-//   패턴 검사는 "맞으면 이어서 할 일(cont)"을 받아 안쪽으로 중첩한 if를 만든다.
-//   | 패턴은 대안마다 if !ok { ... }를 만든다. 가드가 실패하면 다음 대안을 시험한다.
+// AST → IR 변환. 값 복사, 반환 move, match 풀기 규칙 (docs/internals/ir.md)
 
 #include "lower.hpp"
 
@@ -262,7 +228,7 @@ private:
         return ir::Local{t};
     }
 
-    // 반환식 e를 내리는 동안, e 안에서 한 번만 쓰는 가변 지역 변수를 복사 없이 넘기게 한다 (D23)
+    // 반환식 e를 내리는 동안, e 안에서 한 번만 쓰는 가변 지역 변수를 복사 없이 넘기게 한다
     void with_moves(const Expr& e, const std::function<void()>& body) {
         NameCounter counter;
         counter.expr(e, false);
@@ -449,11 +415,7 @@ private:
         emit(std::move(check));
     }
 
-    // for i in a..b { body }
-    //   →  cur = a; end = b; loop { if !(cur < end) break; i = cur; cur = cur + 1; body }
-    // for i, x in arr { body }
-    //   →  t = arr; k = 0; n = len(t); loop { if !(k < n) break; x = t[k]; i = k; k = k + 1; body }
-    // 카운터를 본문 앞에서 늘리므로 continue가 다음 반복으로 바로 넘어갈 수 있다.
+    // for를 loop로 푼다 (docs/internals/ir.md#for-풀기)
     void lower(const ForStmt& s) {
         ir::LocalId counter;
         ir::Value end;
@@ -867,12 +829,7 @@ private:
         emit(std::move(branch));
     }
 
-    // 피연산자를 왼쪽부터 차례로 계산한다.
-    //
-    // 변수는 임시 변수에 복사하지 않고 그대로 쓰는데, 그러면 순서가 틀어질 수 있다.
-    //   x + { x = 5; 1 }   // 왼쪽 x는 대입 전 값이어야 한다
-    // 그래서 앞쪽 피연산자가 가변 변수이고 뒤쪽 피연산자를 계산하며 문장이 생겼다면,
-    // 그 변수를 계산 시점에 임시 변수로 복사해 둔다.
+    // 피연산자를 왼쪽부터 계산한다. 앞의 가변 변수를 뒤 피연산자가 바꿀 수 있으면 임시 변수에 고정한다 (docs/internals/ir.md#계산-순서-고정)
     std::optional<std::vector<ir::Value>> lower_operands(const std::vector<const Expr*>& exprs) {
         std::vector<ir::Value> values;
         std::vector<size_t> ends;  // 각 피연산자 계산이 끝난 시점의 문장 수
@@ -904,7 +861,7 @@ private:
     ir::Function out_;
     ir::Block* cur_ = nullptr;
     std::unordered_set<ir::LocalId> alias_temps_;  // 다른 저장 위치와 내용을 공유할 수 있는 임시 변수
-    std::unordered_set<ir::LocalId> movable_;      // 반환식에서 복사 없이 넘길 가변 지역 변수 (D23)
+    std::unordered_set<ir::LocalId> movable_;      // 반환식에서 복사 없이 넘길 가변 지역 변수
 };
 
 ir::Program ProgramLowerer::run() {
