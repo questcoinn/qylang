@@ -6,10 +6,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/*
- * 생성된 코드가 쓰지 않을 수도 있는 선언에 붙인다. 쓰지 않는 변수는 qylang이 이미 경고하므로
- * C 컴파일러가 다시 경고하지 않게 한다.
- */
+/* 생성된 코드가 쓰지 않을 수도 있는 선언에 붙여 C 컴파일러 경고를 끈다. */
 #define QY_UNUSED __attribute__((unused))
 
 /* qylang str: 불변 UTF-8 바이트열. 널 문자로 끝나지 않을 수 있으므로 길이를 함께 가진다. */
@@ -18,11 +15,7 @@ typedef struct {
     int64_t len;
 } qy_str;
 
-/*
- * qylang 배열 [T]. 원소 타입과 상관없이 같은 모양이고, 원소 크기는 함수에 따로 넘긴다.
- * 내용은 GC 힙에 있다. 값 타입 의미론(D17)은 컴파일러가 복사(qy_arr_copy)를 넣어 지킨다.
- * {0}은 빈 배열이다.
- */
+/* qylang 배열 [T]. {0}은 빈 배열이다 (docs/internals/runtime.md#값-표현) */
 typedef struct {
     void *data;
     int64_t len;
@@ -42,10 +35,7 @@ _Noreturn void qy_panic(qy_loc loc, const char *msg);
 /* qylang의 panic("...") */
 _Noreturn void qy_panic_str(qy_loc loc, qy_str msg);
 
-/*
- * prelude 함수(unwrap 등)를 부른 위치. prelude 안의 panic은 이 위치를 보여 준다.
- * 사용자가 고칠 곳은 prelude가 아니라 unwrap을 부른 곳이기 때문이다.
- */
+/* prelude 함수(unwrap 등)를 부른 위치. prelude 안의 panic은 이 위치를 보여 준다. */
 extern qy_loc qy_caller;
 
 /* std.io의 print: 문자열을 출력하고 줄을 바꾼다 */
@@ -92,18 +82,14 @@ bool qy_str_parse_ok(qy_str s);
 /* qy_str_parse_ok가 참일 때 읽은 값 */
 int64_t qy_str_parse_value(qy_str s);
 
-/* Hash 트레잇 (D20) */
+/* Hash 트레잇 */
 int64_t qy_hash_int(int64_t v);
 int64_t qy_hash_str(qy_str s);
 
 /* GC 힙에 size 바이트를 0으로 채워 할당한다 (열거형 변형 값) */
 void *qy_alloc(int64_t size);
 
-/*
- * ---- 입출력. 표준 라이브러리(std.fs, std.env, std.io)만 부른다 ----
- * 실패하면 패닉하지 않고 에러 메시지를 남긴다. qy_io_error()가 마지막 에러를 돌려주고 지운다
- * (에러가 없었으면 빈 문자열).
- */
+/* ---- 입출력. 표준 라이브러리만 부른다. 실패하면 qy_io_error()가 마지막 에러를 돌려주고 지운다 ---- */
 qy_arr qy_args(void);
 qy_str qy_read_file(qy_str path);
 void qy_write_file(qy_str path, qy_str text);
@@ -113,11 +99,7 @@ qy_str qy_read_line(void);
 bool qy_stdin_eof(void);
 qy_str qy_io_error(void);
 
-/*
- * 정수 연산.
- * C에서 부호 있는 정수 오버플로는 미정의 동작이므로, 부호 없는 정수로 계산해
- * 2의 보수로 감싼다(wrap). 예: 9223372036854775807 + 1 == -9223372036854775808
- */
+/* 정수 연산. 부호 없는 정수로 계산해 오버플로를 감싼다 (docs/internals/runtime.md#정수-연산) */
 static inline int64_t qy_add(int64_t a, int64_t b) { return (int64_t)((uint64_t)a + (uint64_t)b); }
 static inline int64_t qy_sub(int64_t a, int64_t b) { return (int64_t)((uint64_t)a - (uint64_t)b); }
 static inline int64_t qy_mul(int64_t a, int64_t b) { return (int64_t)((uint64_t)a * (uint64_t)b); }

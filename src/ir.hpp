@@ -1,17 +1,4 @@
-// 고수준 IR (DECISIONS.md D8).
-//
-// AST와 다른 점:
-//   - 모든 값에 타입이 정해져 있고, 이름은 지역 변수 번호로 해석되어 있다.
-//   - 식이 없다. 연산의 피연산자는 항상 상수나 지역 변수이고, 중간 결과는 임시 변수에 담는다.
-//     그래서 계산 순서가 문장 순서로 고정된다 (왼쪽에서 오른쪽).
-//   - if 식, 블록 식, &&, ||는 임시 변수와 If 문으로 풀려 있다.
-//   - while, for는 무한 반복(Loop)과 조건 검사 + Break로 풀려 있다.
-//   - 값 타입 의미론(D16, D17)에 필요한 배열 복사가 Copy로 드러나 있다.
-//
-// 저장 위치(Place)는 지역 변수에서 시작해 필드·원소를 따라간 곳이다. 예: a[i].x
-//
-// C 백엔드(codegen_c)와 나중의 LLVM 백엔드가 이 IR을 입력으로 받는다.
-// 구조체와 배열 타입 정보는 type_table()에 있다.
+// 고수준 IR (D5, docs/internals/ir.md). 구조체와 배열 타입 정보는 type_table()에 있다.
 #pragma once
 
 #include <cstdint>
@@ -45,7 +32,7 @@ struct Local {
 
 using Value = std::variant<ConstInt, ConstBool, ConstStr, Local>;
 
-// 패닉 메시지에 쓸 qylang 소스 위치
+// qylang 소스 위치. 패닉 메시지와 디버그 정보(#line)에 쓴다. line이 0이면 위치가 없다
 struct SrcLoc {
     uint32_t file = 0;  // Program::files의 인덱스
     uint32_t line = 0;
@@ -130,7 +117,7 @@ struct ArrayFill {
     Value count;
     SrcLoc loc;  // 개수가 음수일 때 패닉 위치
 };
-// 열거형 값 만들기. 값은 GC 힙에 두고 바꾸지 않으므로 여러 곳에서 공유해도 된다
+// 열거형 값 만들기. 변형 값은 바꾸지 않으므로 여러 곳에서 공유해도 된다
 struct EnumLit {
     Type type;
     int variant;
@@ -190,6 +177,7 @@ struct SetCaller {
 
 struct Stmt {
     std::variant<Assign, Eval, Print, If, Loop, Break, Continue, Return, Unreachable, Panic, SetCaller> kind;
+    SrcLoc loc;  // 이 문장을 만든 qylang 문장이나 식의 위치
 };
 
 // ---- 함수와 프로그램 ----
@@ -207,6 +195,7 @@ struct Function {
     int num_params = 0;
     Type ret = Type::Unit;
     Block body;
+    SrcLoc loc;  // 함수 이름의 위치
 };
 
 struct Program {

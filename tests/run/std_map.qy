@@ -1,4 +1,4 @@
-// std.map: 넣기, 바꾸기, 찾기, 지우기, 커지기, 넣은 순서대로 키 (D21)
+// std.map: 넣기, 바꾸기, 찾기, 지우기, 커지기, 넣은 순서대로 키
 import std.map
 import std.io
 

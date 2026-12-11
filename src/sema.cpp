@@ -35,9 +35,7 @@ size_t edit_distance(const std::string& a, const std::string& b) {
     return prev[b.size()];
 }
 
-// 오타로 보이는 이름에 대해 후보 중 가장 비슷한 이름을 찾는다. 없으면 빈 문자열.
-// 5글자 이하는 1글자, 6글자 이상은 2글자까지 다른 것만 비슷하다고 본다.
-// 한 글자 이름은 다른 한 글자 이름과 모두 1글자 차이라 제안하지 않는다.
+// 후보 중 가장 비슷한 이름을 찾는다. 없으면 빈 문자열 (docs/spec/diagnostics.md#이름-제안)
 std::string closest_name(const std::string& name, const std::vector<std::string>& candidates) {
     if (name.size() <= 1) return "";
     size_t limit = name.size() <= 5 ? 1 : 2;
@@ -309,7 +307,7 @@ private:
         return out;
     }
 
-    // 구조체가 자기 자신을 값으로 담으면 크기가 무한하다. 배열과 열거형은 내용을 힙에 두므로 괜찮다.
+    // 구조체가 자기 자신을 값으로 담으면 크기가 무한하다. 배열은 내용을 힙에 두고, 자신을 담는 열거형도 코드 생성기가 힙에 두므로 괜찮다.
     void check_recursive_structs() {
         std::vector<int> state(tt_.structs.size(), 0);  // 0: 아직, 1: 방문 중, 2: 끝
         std::vector<int> path;                          // 지금 방문 중인 구조체들

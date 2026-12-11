@@ -1,0 +1,87 @@
+# 표준 라이브러리
+
+표준 라이브러리는 [std/](../../std/) 폴더에 qylang으로 쓰여 있다. `import std.이름`으로 가져온다. 컴파일러는 빌드할 때 정한 폴더에서 찾고, 환경 변수 `QY_STD`로 다른 폴더를 쓸 수 있다.
+
+내장 함수는 `panic` 하나뿐이다([diagnostics.md](diagnostics.md#실행-중-패닉)). 출력도 `std.io`의 함수다.
+
+## prelude
+
+모든 모듈이 가져오기 없이 쓴다([std/prelude.qy](../../std/prelude.qy)).
+
+| 이름 | 설명 |
+|---|---|
+| `Option<T>` | `Some(T)`, `None` ([enums.md](enums.md#option과-result)) |
+| `Result<T, E>` | `Ok(T)`, `Err(E)` |
+| `trait Display` | `to_str(self) => str`. `int`, `bool`, `str`에 구현되어 있다 |
+
+`Option`의 메서드:
+
+| 메서드 | 설명 |
+|---|---|
+| `unwrap() => T` | 값을 꺼낸다. `None`이면 패닉 |
+| `unwrap_or(default) => T` | `None`이면 default |
+| `is_some()`, `is_none()` | |
+
+`Result`의 메서드:
+
+| 메서드 | 설명 |
+|---|---|
+| `unwrap() => T` | 성공 값을 꺼낸다. `Err`이면 패닉 |
+| `unwrap_or(default) => T` | `Err`이면 default |
+| `is_ok()`, `is_err()` | |
+
+prelude 함수 안에서 패닉이 나면, 패닉 위치는 prelude 안이 아니라 그 함수를 부른 곳으로 보여 준다. 고칠 곳은 부른 쪽이기 때문이다.
+
+## std.io
+
+| 함수 | 설명 |
+|---|---|
+| `print<T: Display>(x: T)` | `x.to_str()`을 출력하고 줄을 바꾼다 |
+| `read_line() => Option<str>` | 표준 입력에서 한 줄. 끝의 줄바꿈은 뺀다. 입력이 끝나면 `None` |
+| `read_all() => str` | 남은 표준 입력 전체 |
+
+```
+import std.io
+
+fn main() {
+    io.print("hello")
+}
+```
+
+사용자 타입도 `impl Display for 타입`을 쓰면 `io.print`로 출력할 수 있다. 배열은 출력할 수 없으므로 원소를 하나씩 출력한다.
+
+## std.fs
+
+| 함수 | 설명 |
+|---|---|
+| `read_file(path) => Result<str, str>` | 파일 내용 전체 |
+| `write_file(path, text) => Result<(), str>` | 파일을 text로 덮어쓴다 |
+
+에러 값은 경로와 이유를 담은 메시지다.
+
+## std.env
+
+| 함수 | 설명 |
+|---|---|
+| `args() => [str]` | 명령줄 인자. `args()[0]`은 프로그램 경로다 |
+
+## std.map
+
+`Map<K: Hash + Eq, V>`: 해시 맵. 다른 값처럼 값 타입이다.
+
+| 메서드 | 설명 |
+|---|---|
+| `map.new()`, `map.Map.new()` | 빈 맵 |
+| `set(k, v)` | 값을 넣는다. 키가 있으면 바꾼다 (`mut`) |
+| `get(k) => Option<V>` | |
+| `contains(k) => bool` | |
+| `remove(k) => Option<V>` | 지운 값. 없었으면 `None` (`mut`) |
+| `len() => int` | |
+| `keys() => [K]` | 키를 넣은 순서대로 |
+
+```
+import std.map
+
+let mut counts: map.Map<str, int> = map.new()
+counts.set("a", counts.get("a").unwrap_or(0) + 1)
+```

@@ -1,4 +1,4 @@
-// 모듈: import, 모듈 이름을 붙인 타입·함수·변형, 다른 모듈의 트레잇 구현 (D21)
+// 모듈: import, 모듈 이름을 붙인 타입·함수·변형, 다른 모듈의 트레잇 구현
 import modlib.shapes
 import modlib.util
 import std.io

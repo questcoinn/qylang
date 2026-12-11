@@ -1,8 +1,5 @@
-// 해시 맵 (D21). 키는 Hash와 Eq를 구현한 타입(int, str, bool)이다.
-// keys()는 키를 넣은 순서대로 돌려준다.
-//
-// 구현: 항목은 keys_/values/alive 배열에 넣은 순서대로 쌓고, 버킷은 항목 번호 목록이다.
-// remove는 항목을 지우지 않고 alive를 false로 바꾼다.
+// 해시 맵. 키는 Hash와 Eq를 구현한 타입이다 (docs/spec/stdlib.md#stdmap).
+// 구현: 항목은 넣은 순서대로 배열에 쌓고 버킷은 항목 번호 목록이다. remove는 alive만 false로 바꾼다.
 
 export struct Map<K: Hash + Eq, V> {
     keys_: [K],

@@ -1,46 +1,4 @@
-// 재귀 하향 파서. 식은 Pratt 파싱으로 처리한다.
-//
-// 문법 (5단계):
-//   program    = { import | [ "export" ] ( fn_decl | struct_decl | enum_decl | trait_decl ) | impl_decl }
-//   import     = "import" IDENT { "." IDENT }
-//   fn_decl    = "fn" IDENT [ generics ] "(" [ params ] ")" [ "=>" type ] block
-//   generics   = "<" IDENT [ ":" path { "+" path } ] { "," ... } ">"
-//   params     = param { "," param }        메서드는 첫 매개변수로 "self" 또는 "mut self"를 쓸 수 있다
-//   param      = IDENT ":" type
-//   struct_decl= "struct" IDENT [ generics ] "{" [ field { (","|NEWLINE) field } ] "}" [ impl_block ]
-//   enum_decl  = "enum" IDENT [ generics ] "{" [ variant { (","|NEWLINE) variant } ] "}" [ impl_block ]
-//   variant    = IDENT [ "(" type { "," type } ")" ]
-//   impl_block = "impl" "{" { fn_decl } "}"
-//   trait_decl = "trait" IDENT "{" { "fn" IDENT "(" params ")" [ "=>" type ] } "}"
-//   impl_decl  = "impl" path "for" type "{" { fn_decl } "}"
-//   field      = IDENT ":" type
-//   type       = path [ "<" type { "," type } ">" ] | "[" type "]" | "(" ")"
-//   path       = IDENT [ "." IDENT ]                              모듈 이름.타입 이름
-//   block      = "{" { stmt } "}"                        마지막 문장이 식이면 블록의 값
-//   stmt       = ( let | assign | return | "break" | "continue" | while | for | expr ) 문장끝
-//   문장끝      = NEWLINE | 다음이 "}" | 파일 끝
-//   let        = "let" [ "mut" ] IDENT [ ":" type ] "=" expr
-//   assign     = place ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ) expr     place: 이름, 필드, 원소
-//   return     = "return" [ expr ]
-//   while      = "while" expr⁰ block
-//   for        = "for" IDENT [ "," IDENT ] "in" expr⁰ [ ".." expr⁰ ] block
-//   expr       = 정수 | 문자열 | "true" | "false" | 이름 | "self" | "(" expr ")" | "(" ")" | block | if | match
-//              | 구조체리터럴 | "[" [ expr { "," expr } ] "]" | "[" expr ";" expr "]"
-//              | ("-" | "!") expr | expr 이항연산자 expr | expr "?"
-//              | expr "(" [ expr { "," expr } ] ")" | expr "." IDENT | expr "[" expr "]"
-//   구조체리터럴 = path "{" [ 필드값 { (","|NEWLINE) 필드값 } ] "}"     필드값 = IDENT [ ":" expr ]
-//   if         = "if" expr⁰ block [ "else" ( if | block ) ]
-//   match      = "match" expr⁰ "{" { arm (","|NEWLINE) } "}"
-//   arm        = pattern [ "if" expr ] "=>" expr
-//   pattern    = 단일패턴 { "|" 단일패턴 }
-//   단일패턴    = "_" | 정수 | "-" 정수 | 문자열 | "true" | "false" | IDENT
-//              | IDENT { "." IDENT } [ "(" pattern { "," pattern } ")" ]
-//
-//   expr⁰: 구조체 리터럴을 괄호 없이 쓸 수 없는 식. `if p == Point { ... } {`에서 어느 '{'가
-//          블록인지 정할 수 없기 때문이다 (D16).
-//
-// 이항 연산자 우선순위 (낮은 것부터): ||, &&, 비교(== != < <= > >=), + -, * / %
-// 비교 연산자는 이어 쓸 수 없다 (a < b < c는 에러).
+// 재귀 하향 파서. 식은 Pratt 파싱으로 처리한다. 문법 (docs/spec/syntax.md#문법-요약)
 
 #include "parser.hpp"
 
@@ -164,10 +122,7 @@ private:
         fail(peek(), missing_token_span(), what + " 필요 (현재: " + describe(peek()) + ")");
     }
 
-    // 빠진 토큰을 가리킬 위치. 다음 토큰이 다른 줄에 있거나 파일 끝이면,
-    // 다음 토큰 대신 직전 토큰 바로 뒤를 가리키는 편이 읽기 쉽다.
-    //   print(1 + 2       <- 여기서 ')'가 빠졌다고 알려 준다
-    //   }
+    // 빠진 토큰의 위치. 다음 토큰이 다른 줄이거나 파일 끝이면 직전 토큰 바로 뒤를 가리킨다.
     Span missing_token_span() const {
         const Token& cur = peek();
         if (pos_ == 0) return cur.span;

@@ -1,0 +1,22 @@
+// 벤치마크: 큰 배열의 인덱스 읽기·쓰기 (범위 검사 포함)
+import std.io
+
+fn count_primes(n: int) => int {
+    let mut composite = [false; n + 1]
+    let mut count = 0
+    for i in 2..n + 1 {
+        if !composite[i] {
+            count += 1
+            let mut j = i * i
+            while j <= n {
+                composite[j] = true
+                j += i
+            }
+        }
+    }
+    count
+}
+
+fn main() {
+    io.print(count_primes(20000000))
+}

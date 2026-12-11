@@ -1,0 +1,217 @@
+// 벤치마크: JSON 텍스트를 만들고 파싱한다.
+// 재귀 열거형, match, Result와 ?, 문자열 slice·비교, 값 타입 복사를 함께 쓴다.
+// 파서는 examples/14_json.qy와 같다.
+import std.io
+
+enum Json {
+    Null
+    Bool(bool)
+    Num(int)
+    Str(str)
+    Arr([Json])
+    Obj([Member])
+}
+
+struct Member {
+    key: str,
+    value: Json,
+}
+
+// 텍스트에서 위치를 옮겨 가며 값을 읽는다
+struct Parser {
+    text: str,
+    pos: int,
+} impl {
+    fn new(text: str) => Parser {
+        Parser { text, pos: 0 }
+    }
+
+    fn peek(self) => int {
+        if self.pos < self.text.len() { self.text.byte_at(self.pos) } else { -1 }
+    }
+
+    fn skip_spaces(mut self) {
+        while self.peek() == 32 || self.peek() == 10 || self.peek() == 9 || self.peek() == 13 {
+            self.pos += 1
+        }
+    }
+
+    fn error(self, what: str) => Result<Json, str> {
+        Err(what + " (위치 " + self.pos.to_str() + ")")
+    }
+
+    fn expect(mut self, byte: int, what: str) => Result<(), str> {
+        self.skip_spaces()
+        if self.peek() != byte {
+            return Err(what + " 필요 (위치 " + self.pos.to_str() + ")")
+        }
+        self.pos += 1
+        Ok(())
+    }
+
+    fn keyword(mut self, word: str, value: Json) => Result<Json, str> {
+        let end = self.pos + word.len()
+        if end <= self.text.len() && self.text.slice(self.pos, end) == word {
+            self.pos = end
+            return Ok(value)
+        }
+        self.error("알 수 없는 값")
+    }
+
+    fn parse_value(mut self) => Result<Json, str> {
+        self.skip_spaces()
+        match self.peek() {
+            -1 => self.error("값이 없습니다")
+            110 => self.keyword("null", Json.Null)
+            116 => self.keyword("true", Json.Bool(true))
+            102 => self.keyword("false", Json.Bool(false))
+            34 => Ok(Json.Str(self.parse_string()?))
+            91 => self.parse_array()
+            123 => self.parse_object()
+            c if c == 45 || (c >= 48 && c <= 57) => self.parse_number()
+            _ => self.error("알 수 없는 문자")
+        }
+    }
+
+    fn parse_number(mut self) => Result<Json, str> {
+        let start = self.pos
+        if self.peek() == 45 {
+            self.pos += 1
+        }
+        while self.peek() >= 48 && self.peek() <= 57 {
+            self.pos += 1
+        }
+        match self.text.slice(start, self.pos).to_int() {
+            Some(n) => Ok(Json.Num(n))
+            None => self.error("잘못된 숫자")
+        }
+    }
+
+    fn parse_string(mut self) => Result<str, str> {
+        self.expect(34, "'\"'")?
+        let start = self.pos
+        while self.peek() != 34 {
+            if self.peek() == -1 {
+                return Err("문자열이 끝나지 않았습니다")
+            }
+            self.pos += 1
+        }
+        let s = self.text.slice(start, self.pos)
+        self.pos += 1
+        Ok(s)
+    }
+
+    fn parse_array(mut self) => Result<Json, str> {
+        self.expect(91, "'['")?
+        let mut items: [Json] = []
+        self.skip_spaces()
+        if self.peek() == 93 {
+            self.pos += 1
+            return Ok(Json.Arr(items))
+        }
+        while true {
+            items.push(self.parse_value()?)
+            self.skip_spaces()
+            if self.peek() == 44 {
+                self.pos += 1
+            } else {
+                self.expect(93, "',' 또는 ']'")?
+                return Ok(Json.Arr(items))
+            }
+        }
+        self.error("오지 않는다")
+    }
+
+    fn parse_object(mut self) => Result<Json, str> {
+        self.expect(123, "'{'")?
+        let mut members: [Member] = []
+        self.skip_spaces()
+        if self.peek() == 125 {
+            self.pos += 1
+            return Ok(Json.Obj(members))
+        }
+        while true {
+            self.skip_spaces()
+            let key = self.parse_string()?
+            self.expect(58, "':'")?
+            let value = self.parse_value()?
+            members.push(Member { key, value })
+            self.skip_spaces()
+            if self.peek() == 44 {
+                self.pos += 1
+            } else {
+                self.expect(125, "',' 또는 '}'")?
+                return Ok(Json.Obj(members))
+            }
+        }
+        self.error("오지 않는다")
+    }
+}
+
+fn parse(text: str) => Result<Json, str> {
+    let mut p = Parser.new(text)
+    let value = p.parse_value()?
+    p.skip_spaces()
+    if p.peek() != -1 {
+        return p.error("값 뒤에 남은 글자가 있습니다")
+    }
+    Ok(value)
+}
+
+fn sum(j: Json) => int {
+    match j {
+        Json.Num(n) => n
+        Json.Arr(items) => {
+            let mut total = 0
+            for x in items {
+                total += sum(x)
+            }
+            total
+        }
+        Json.Obj(members) => {
+            let mut total = 0
+            for m in members {
+                total += sum(m.value)
+            }
+            total
+        }
+        _ => 0
+    }
+}
+
+// 조각들을 이어 붙인다. 반씩 나눠 붙여서 O(n log n)이 되게 한다
+fn join(parts: [str], lo: int, hi: int) => str {
+    if hi - lo == 1 {
+        return parts[lo]
+    }
+    let mid = lo + (hi - lo) / 2
+    join(parts, lo, mid) + join(parts, mid, hi)
+}
+
+fn make_text(n: int) => str {
+    let mut parts: [str] = ["["]
+    for i in 0..n {
+        let sep = if i > 0 { ",\n" } else { "" }
+        let s = i.to_str()
+        parts.push(sep + "{\"id\": " + s + ", \"name\": \"item" + s + "\", \"active\": true, "
+            + "\"tags\": [\"a\", \"b\", null], \"values\": [" + s + ", -" + s + ", 7], "
+            + "\"nested\": {\"x\": 1, \"y\": {\"z\": [" + s + "]}}}")
+    }
+    parts.push("]")
+    join(parts, 0, parts.len())
+}
+
+fn main() {
+    let text = make_text(100000)
+    io.print(text.len())
+    match parse(text) {
+        Ok(j) => {
+            match j {
+                Json.Arr(items) => io.print(items.len())
+                _ => io.print("배열이 아님")
+            }
+            io.print(sum(j))
+        }
+        Err(e) => io.print("에러: " + e)
+    }
+}

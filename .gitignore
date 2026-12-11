@@ -1,6 +1,7 @@
 # 빌드 산출물
 /build/
 /tests/.out/
+/bench/.out/
 compile_commands.json
 .cache/
 
@@ -8,3 +9,4 @@ compile_commands.json
 .DS_Store
 
 .vscode/
+.claude/

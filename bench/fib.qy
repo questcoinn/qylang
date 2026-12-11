@@ -1,0 +1,10 @@
+// 벤치마크: 재귀 함수 호출과 정수 연산
+import std.io
+
+fn fib(n: int) => int {
+    if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
+}
+
+fn main() {
+    io.print(fib(40))
+}

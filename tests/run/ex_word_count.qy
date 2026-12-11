@@ -1,4 +1,4 @@
-// 파일을 읽어 단어별 개수를 출력한다 (D21)
+// 파일을 읽어 단어별 개수를 출력한다
 import std.env
 import std.fs
 import std.map

@@ -1,4 +1,4 @@
-// 배열: 리터럴, 채우기, 인덱스, push/pop, len, 중첩 (D17)
+// 배열: 리터럴, 채우기, 인덱스, push/pop, len, 중첩
 import std.io
 
 fn sum(v: [int]) => int {
