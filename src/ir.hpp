@@ -117,7 +117,7 @@ struct ArrayFill {
     Value count;
     SrcLoc loc;  // 개수가 음수일 때 패닉 위치
 };
-// 열거형 값 만들기. 값은 GC 힙에 두고 바꾸지 않으므로 여러 곳에서 공유해도 된다
+// 열거형 값 만들기. 변형 값은 바꾸지 않으므로 여러 곳에서 공유해도 된다
 struct EnumLit {
     Type type;
     int variant;

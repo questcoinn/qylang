@@ -307,7 +307,7 @@ private:
         return out;
     }
 
-    // 구조체가 자기 자신을 값으로 담으면 크기가 무한하다. 배열과 열거형은 내용을 힙에 두므로 괜찮다.
+    // 구조체가 자기 자신을 값으로 담으면 크기가 무한하다. 배열은 내용을 힙에 두고, 자신을 담는 열거형도 코드 생성기가 힙에 두므로 괜찮다.
     void check_recursive_structs() {
         std::vector<int> state(tt_.structs.size(), 0);  // 0: 아직, 1: 방문 중, 2: 끝
         std::vector<int> path;                          // 지금 방문 중인 구조체들

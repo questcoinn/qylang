@@ -4,6 +4,7 @@
 
 #include <cstdio>
 #include <functional>
+#include <map>
 #include <set>
 
 namespace qy {
@@ -140,41 +141,101 @@ private:
 
     // ---- 타입 정의 ----
 
-    // 열거형 핸들은 크기가 일정하므로 먼저 정의한다. 구조체는 값으로 담는 구조체를 먼저 정의하고,
-    // 변형 값 블록은 모든 타입이 정의된 뒤에 정의한다.
+    // 자기 자신을 값으로 담는 열거형(재귀 열거형)은 변형 값을 GC 힙에 두고 {tag, p}로 나타낸다.
+    // 나머지 열거형은 변형 값을 {tag, u} 안에 바로 담는다 (docs/internals/runtime.md#열거형).
+    bool boxed(Type e) {
+        auto it = boxed_.find(e);
+        if (it != boxed_.end()) return it->second;
+        std::set<Type> visited;
+        std::function<bool(Type)> reaches = [&](Type t) {
+            if (t == e) return true;
+            if (!t.is_adt() || !visited.insert(t).second) return false;
+            if (t.is_struct()) {
+                for (size_t i = 0; i < tt_.sdef(t).fields.size(); ++i) {
+                    if (reaches(tt_.field_type(t, static_cast<int>(i)))) return true;
+                }
+                return false;
+            }
+            for (size_t v = 0; v < tt_.edef(t).variants.size(); ++v) {
+                for (Type p : tt_.payload_types(t, static_cast<int>(v))) {
+                    if (reaches(p)) return true;
+                }
+            }
+            return false;
+        };
+        bool r = false;
+        for (size_t v = 0; v < tt_.edef(e).variants.size() && !r; ++v) {
+            for (Type p : tt_.payload_types(e, static_cast<int>(v))) r = r || reaches(p);
+        }
+        boxed_[e] = r;
+        return r;
+    }
+
+    void emit_payload_struct(Type e, int v) {
+        std::vector<Type> payload = tt_.payload_types(e, v);
+        if (payload.empty()) return;
+        out_ += "typedef struct {";
+        for (size_t i = 0; i < payload.size(); ++i) out_ += " " + c_type(payload[i]) + " f" + std::to_string(i) + ";";
+        out_ += " } " + payload_type(e, v) + ";\n";
+    }
+
+    // 힙에 두는 열거형은 크기가 일정하므로 먼저 정의한다. 구조체와 값을 바로 담는 열거형은
+    // 값으로 담는 타입을 먼저 정의한다. 힙에 두는 열거형의 변형 값은 모든 타입이 정의된 뒤에 정의한다.
     void emit_types() {
         if (structs_.empty() && enums_.empty()) return;
         out_ += "\n";
-        for (Type e : enums_) out_ += "typedef struct { int32_t tag; void *p; } " + c_type(e) + ";\n";
+        for (Type e : enums_) {
+            if (boxed(e)) out_ += "typedef struct { int32_t tag; void *p; } " + c_type(e) + ";\n";
+        }
         for (Type s : structs_) out_ += "typedef struct " + c_type(s) + " " + c_type(s) + ";\n";
         std::set<Type> done;
-        std::function<void(Type)> emit_struct = [&](Type s) {
-            if (!done.insert(s).second) return;
-            const StructDef& def = tt_.sdef(s);
-            for (size_t i = 0; i < def.fields.size(); ++i) {
-                Type f = tt_.field_type(s, static_cast<int>(i));
-                if (f.is_struct()) emit_struct(f);
+        std::function<void(Type)> emit_def = [&](Type t) {
+            if (!done.insert(t).second) return;
+            if (t.is_struct()) {
+                const StructDef& def = tt_.sdef(t);
+                for (size_t i = 0; i < def.fields.size(); ++i) {
+                    Type f = tt_.field_type(t, static_cast<int>(i));
+                    if (f.is_struct() || (f.is_adt() && !boxed(f))) emit_def(f);
+                }
+                out_ += "struct " + c_type(t) + " {\n";
+                for (size_t i = 0; i < def.fields.size(); ++i) {
+                    out_ += "    " + c_type(tt_.field_type(t, static_cast<int>(i))) + " f_" + def.fields[i].name + ";\n";
+                }
+                if (def.fields.empty()) out_ += "    char unused_;  // C는 빈 구조체를 허용하지 않는다\n";
+                out_ += "};\n";
+                return;
             }
-            out_ += "struct " + c_type(s) + " {\n";
-            for (size_t i = 0; i < def.fields.size(); ++i) {
-                out_ += "    " + c_type(tt_.field_type(s, static_cast<int>(i))) + " f_" + def.fields[i].name + ";\n";
+            size_t n = tt_.edef(t).variants.size();
+            bool any = false;
+            for (size_t v = 0; v < n; ++v) {
+                for (Type p : tt_.payload_types(t, static_cast<int>(v))) {
+                    if (p.is_struct() || (p.is_adt() && !boxed(p))) emit_def(p);
+                    any = true;
+                }
             }
-            if (def.fields.empty()) out_ += "    char unused_;  // C는 빈 구조체를 허용하지 않는다\n";
-            out_ += "};\n";
+            for (size_t v = 0; v < n; ++v) emit_payload_struct(t, static_cast<int>(v));
+            out_ += "typedef struct { int32_t tag;";
+            if (any) {
+                out_ += " union {";
+                for (size_t v = 0; v < n; ++v) {
+                    if (tt_.payload_types(t, static_cast<int>(v)).empty()) continue;
+                    out_ += " " + payload_type(t, static_cast<int>(v)) + " v" + std::to_string(v) + ";";
+                }
+                out_ += " } u;";
+            }
+            out_ += " } " + c_type(t) + ";\n";
         };
-        for (Type s : structs_) emit_struct(s);
+        for (Type s : structs_) emit_def(s);
         for (Type e : enums_) {
-            for (size_t v = 0; v < tt_.edef(e).variants.size(); ++v) {
-                std::vector<Type> payload = tt_.payload_types(e, static_cast<int>(v));
-                if (payload.empty()) continue;
-                out_ += "typedef struct {";
-                for (size_t i = 0; i < payload.size(); ++i) out_ += " " + c_type(payload[i]) + " f" + std::to_string(i) + ";";
-                out_ += " } " + payload_type(e, static_cast<int>(v)) + ";\n";
-            }
+            if (!boxed(e)) emit_def(e);
+        }
+        for (Type e : enums_) {
+            if (!boxed(e)) continue;
+            for (size_t v = 0; v < tt_.edef(e).variants.size(); ++v) emit_payload_struct(e, static_cast<int>(v));
         }
     }
 
-    // 값이 있는 변형마다 만드는 함수: 값을 GC 힙에 복사하고 핸들을 돌려준다
+    // 값이 있는 변형마다 만드는 함수. 힙에 두는 열거형은 값을 GC 힙에 복사하고 핸들을 돌려준다
     void emit_constructors() {
         for (Type e : enums_) {
             for (size_t v = 0; v < tt_.edef(e).variants.size(); ++v) {
@@ -187,6 +248,11 @@ private:
                 }
                 out_ += "static inline QY_UNUSED " + c_type(e) + " " + ctor_name(e, static_cast<int>(v)) + "(" + params +
                         ") {\n";
+                if (!boxed(e)) {
+                    out_ += "    return (" + c_type(e) + "){.tag = " + std::to_string(v) + ", .u.v" + std::to_string(v) +
+                            " = {" + args_list(payload.size()) + "}};\n}\n";
+                    continue;
+                }
                 out_ += "    " + pt + " *p = qy_alloc(sizeof *p);\n";
                 for (size_t i = 0; i < payload.size(); ++i) {
                     out_ += "    p->f" + std::to_string(i) + " = a" + std::to_string(i) + ";\n";
@@ -194,6 +260,12 @@ private:
                 out_ += "    return (" + c_type(e) + "){" + std::to_string(v) + ", p};\n}\n";
             }
         }
+    }
+
+    static std::string args_list(size_t n) {
+        std::string r;
+        for (size_t i = 0; i < n; ++i) r += (i ? ", a" : "a") + std::to_string(i);
+        return r;
     }
 
     static std::string ctor_name(Type e, int variant) {
@@ -279,7 +351,12 @@ private:
                     if (payload.empty()) continue;
                     std::string pt = payload_type(t, static_cast<int>(v));
                     d += "        case " + std::to_string(v) + ": {\n";
-                    d += "            const " + pt + " *x = a.p, *y = b.p;\n";
+                    if (boxed(t)) {
+                        d += "            const " + pt + " *x = a.p, *y = b.p;\n";
+                    } else {
+                        std::string m = ".u.v" + std::to_string(v);
+                        d += "            const " + pt + " *x = &a" + m + ", *y = &b" + m + ";\n";
+                    }
                     d += "            return true";
                     for (size_t i = 0; i < payload.size(); ++i) {
                         std::string f = "f" + std::to_string(i);
@@ -372,7 +449,7 @@ private:
     }
 
     // 저장 위치를 C lvalue로 쓴다. 원소는 qy_arr_at()이 범위를 검사하고 주소를 돌려준다.
-    std::string place(const ir::Place& p) const {
+    std::string place(const ir::Place& p) {
         std::string s = local(*fn_, p.base);
         Type t = fn_->locals[p.base].type;
         for (const ir::Proj& proj : p.projs) {
@@ -380,7 +457,11 @@ private:
                 s = "(" + s + ").f_" + tt_.sdef(t).fields[f->index].name;
                 t = tt_.field_type(t, f->index);
             } else if (auto* v = std::get_if<ir::ProjVariant>(&proj)) {
-                s = "((" + payload_type(t, v->variant) + " *)(" + s + ").p)->f" + std::to_string(v->index);
+                if (boxed(t)) {
+                    s = "((" + payload_type(t, v->variant) + " *)(" + s + ").p)->f" + std::to_string(v->index);
+                } else {
+                    s = "(" + s + ").u.v" + std::to_string(v->variant) + ".f" + std::to_string(v->index);
+                }
                 t = tt_.payload_types(t, v->variant)[v->index];
             } else {
                 const auto& ix = std::get<ir::ProjIndex>(proj);
@@ -420,7 +501,10 @@ private:
                    args(lit->elems) + "})";
         }
         if (auto* lit = std::get_if<ir::EnumLit>(&rv)) {
-            if (lit->args.empty()) return "(" + c_type(lit->type) + "){" + std::to_string(lit->variant) + ", NULL}";
+            if (lit->args.empty()) {
+                if (!boxed(lit->type)) return "(" + c_type(lit->type) + "){.tag = " + std::to_string(lit->variant) + "}";
+                return "(" + c_type(lit->type) + "){" + std::to_string(lit->variant) + ", NULL}";
+            }
             return ctor_name(lit->type, lit->variant) + "(" + args(lit->args) + ")";
         }
         if (auto* tag = std::get_if<ir::Tag>(&rv)) return "(int64_t)(" + place(tag->place) + ").tag";
@@ -462,7 +546,7 @@ private:
         return "0";
     }
 
-    std::string intrinsic(const ir::Intrinsic& in) const {
+    std::string intrinsic(const ir::Intrinsic& in) {
         auto arg = [&](size_t i) { return value(in.args[i]); };
         std::string l = loc(in.loc);
         std::string et = in.elem == Type::Error ? "" : c_type(in.elem);
@@ -580,6 +664,7 @@ private:
     std::vector<Type> arrays_, structs_, enums_;
     std::set<Type> eq_seen_;
     std::vector<Type> eq_types_;
+    std::map<Type, bool> boxed_;
 };
 
 }  // namespace
