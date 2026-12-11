@@ -1,0 +1,4 @@
+tests/errors/self_outside_impl.qy:1:9: 에러: self는 impl 블록 안의 메서드에서만 쓸 수 있습니다
+ 1 | fn free(self) {}
+   |         ^^^^
+에러 1개로 컴파일을 중단했습니다.

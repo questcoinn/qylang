@@ -18,7 +18,7 @@ tests/errors/suggestions.qy:15:5: 에러: 알 수 없는 이름 'sun'
  15 |     sun = 1
     |     ^^^
     = 도움말: 비슷한 이름이 있습니다: 'sum'
-tests/errors/suggestions.qy:16:12: 에러: 알 수 없는 타입 'bol' (사용 가능: int, bool, str)
+tests/errors/suggestions.qy:16:12: 에러: 알 수 없는 타입 'bol' (사용 가능: int, bool, str, [타입], 구조체 이름)
  16 |     let x: bol = true
     |            ^^^
     = 도움말: 비슷한 이름이 있습니다: 'bool'

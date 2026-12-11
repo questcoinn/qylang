@@ -1,0 +1,37 @@
+// 4단계: 구조체, 필드 접근, 메서드 (D16)
+struct Point {
+    x: int
+    y: int
+} impl {
+    fn new(x: int, y: int) => Point {
+        Point { x, y }
+    }
+
+    fn dist2(self, other: Point) => int {
+        let dx = self.x - other.x
+        let dy = self.y - other.y
+        dx * dx + dy * dy
+    }
+
+    fn shift(mut self, dx: int, dy: int) {
+        self.x += dx
+        self.y += dy
+    }
+}
+
+fn main() {
+    let a = Point.new(1, 2)
+    let mut b = Point { x: 3, y: 5 }
+    b.shift(1, 1)
+    print(a.dist2(b))
+
+    let c = b       // 값 타입이라 복사된다
+    b.shift(10, 0)
+    print(c.x)
+    print(b.x)
+}
+
+// 출력:
+// 25
+// 4
+// 14

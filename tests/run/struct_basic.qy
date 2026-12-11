@@ -1,0 +1,75 @@
+// 구조체: 리터럴, 단축 문법, 중첩, 필드 대입, 메서드, 정적 메서드, mut self (D16)
+struct Point {
+    x: int,
+    y: int,
+} impl {
+    fn new(x: int, y: int) => Point {
+        Point { x, y }
+    }
+
+    fn sum(self) => int {
+        self.x + self.y
+    }
+
+    fn scale(mut self, k: int) {
+        self.x *= k
+        self.y *= k
+    }
+
+    fn moved(self, dx: int) => Point {
+        Point { x: self.x + dx, y: self.y }
+    }
+}
+
+struct Line { from: Point, to: Point }
+impl {
+    fn len2(self) => int {
+        let dx = self.to.x - self.from.x
+        let dy = self.to.y - self.from.y
+        dx * dx + dy * dy
+    }
+
+    fn shift(mut self, d: int) {
+        self.from.scale(1)
+        self.from.x += d
+        self.to.x += d
+    }
+}
+
+struct Empty {}
+
+fn make() => Point {
+    Point.new(7, 8)
+}
+
+fn main() {
+    let p = Point { y: 2, x: 1 }   // 필드 순서는 자유
+    print(p.x)
+    print(p.y)
+    print(p.sum())
+
+    let mut q = p                  // 값 복사
+    q.x = 10
+    print(p.x)
+    print(q.x)
+
+    q.scale(3)
+    print(q.x)
+    print(q.y)
+
+    print(p.moved(5).x)
+    print(make().sum())
+    print(Point.new(2, 3).moved(1).sum())
+
+    let mut l = Line { from: Point.new(0, 0), to: Point.new(3, 4) }
+    print(l.len2())
+    l.shift(10)
+    print(l.from.x)
+    print(l.to.x)
+    l.to.y = 0
+    print(l.len2())
+
+    let e = Empty {}
+    let e2 = e
+    print(true)
+}

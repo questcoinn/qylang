@@ -24,10 +24,20 @@ std::string describe(TokenKind kind) {
         case TokenKind::KwReturn: return "'return'";
         case TokenKind::KwTrue: return "'true'";
         case TokenKind::KwFalse: return "'false'";
+        case TokenKind::KwStruct: return "'struct'";
+        case TokenKind::KwImpl: return "'impl'";
+        case TokenKind::KwSelf: return "'self'";
+        case TokenKind::KwFor: return "'for'";
+        case TokenKind::KwIn: return "'in'";
         case TokenKind::LParen: return "'('";
         case TokenKind::RParen: return "')'";
         case TokenKind::LBrace: return "'{'";
         case TokenKind::RBrace: return "'}'";
+        case TokenKind::LBracket: return "'['";
+        case TokenKind::RBracket: return "']'";
+        case TokenKind::Dot: return "'.'";
+        case TokenKind::DotDot: return "'..'";
+        case TokenKind::Semicolon: return "';'";
         case TokenKind::Comma: return "','";
         case TokenKind::Colon: return "':'";
         case TokenKind::FatArrow: return "'=>'";
@@ -96,7 +106,8 @@ bool is_known_start(std::string_view s, size_t i) {
     if (c == ' ' || c == '\t' || c == '\r' || c == '\n') return true;
     if (is_digit(c) || is_ident_start(c)) return true;
     switch (c) {
-        case '(': case ')': case '{': case '}': case ',': case ':': case '"':
+        case '(': case ')': case '{': case '}': case '[': case ']': case ',': case ':': case ';': case '.':
+        case '"':
         case '+': case '-': case '*': case '/': case '%': case '!': case '=':
         case '<': case '>':
             return true;
@@ -115,11 +126,13 @@ bool ends_statement(TokenKind k) {
         case TokenKind::Ident:
         case TokenKind::KwTrue:
         case TokenKind::KwFalse:
+        case TokenKind::KwSelf:
         case TokenKind::KwReturn:
         case TokenKind::KwBreak:
         case TokenKind::KwContinue:
         case TokenKind::RParen:
         case TokenKind::RBrace:
+        case TokenKind::RBracket:
             return true;
         default:
             return false;
@@ -133,7 +146,9 @@ TokenKind keyword_or_ident(std::string_view word) {
         {"else", TokenKind::KwElse},   {"while", TokenKind::KwWhile},
         {"break", TokenKind::KwBreak}, {"continue", TokenKind::KwContinue},
         {"return", TokenKind::KwReturn}, {"true", TokenKind::KwTrue},
-        {"false", TokenKind::KwFalse},
+        {"false", TokenKind::KwFalse},   {"struct", TokenKind::KwStruct},
+        {"impl", TokenKind::KwImpl},     {"self", TokenKind::KwSelf},
+        {"for", TokenKind::KwFor},       {"in", TokenKind::KwIn},
     };
     for (const auto& [kw, kind] : kKeywords) {
         if (word == kw) return kind;
@@ -166,6 +181,7 @@ private:
         char c = s_[i_];
 
         if (c == '\n') {
+            // ( ) 와 [ ] 안의 줄바꿈은 문장을 끝내지 않는다
             bool in_parens = !nesting_.empty() && nesting_.back() == '(';
             if (!in_parens && !out_.empty() && ends_statement(out_.back().kind)) {
                 push(TokenKind::Newline, i_, i_ + 1);
@@ -217,6 +233,7 @@ private:
             case '>': if (two('=', TokenKind::GtEq)) return; break;
             case '&': if (two('&', TokenKind::AndAnd)) return; break;
             case '|': if (two('|', TokenKind::OrOr)) return; break;
+            case '.': if (two('.', TokenKind::DotDot)) return; break;
             default: break;
         }
 
@@ -238,6 +255,16 @@ private:
                 kind = TokenKind::RBrace;
                 if (!nesting_.empty() && nesting_.back() == '{') nesting_.pop_back();
                 break;
+            case '[':
+                kind = TokenKind::LBracket;
+                nesting_.push_back('(');  // 줄바꿈 처리는 ( 와 같다
+                break;
+            case ']':
+                kind = TokenKind::RBracket;
+                if (!nesting_.empty() && nesting_.back() == '(') nesting_.pop_back();
+                break;
+            case '.': kind = TokenKind::Dot; break;
+            case ';': kind = TokenKind::Semicolon; break;
             case ',': kind = TokenKind::Comma; break;
             case ':': kind = TokenKind::Colon; break;
             case '+': kind = TokenKind::Plus; break;

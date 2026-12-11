@@ -1,8 +1,14 @@
 #include "qy_runtime.h"
 
+#include <errno.h>
 #include <gc.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+
+static int qy_argc;
+static char **qy_argv;
 
 void qy_panic(qy_loc loc, const char *msg) {
     fflush(stdout); /* 패닉 전에 출력한 내용이 먼저 보이도록 */
@@ -16,6 +22,17 @@ void qy_panic_str(qy_loc loc, qy_str msg) {
     exit(101);
 }
 
+/* printf 형식으로 메시지를 만들어 패닉한다 */
+static _Noreturn void qy_panicf(qy_loc loc, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static void qy_panicf(qy_loc loc, const char *fmt, ...) {
+    char buf[512];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    qy_panic(loc, buf);
+}
+
 void qy_print_int(int64_t value) { printf("%lld\n", (long long)value); }
 
 void qy_print_bool(bool value) { puts(value ? "true" : "false"); }
@@ -25,8 +42,252 @@ void qy_print_str(qy_str value) {
     putchar('\n');
 }
 
-int main(void) {
+/* ---- 배열 ---- */
+
+void *qy_arr_at(qy_arr *a, int64_t i, int64_t size, qy_loc loc) {
+    if (i < 0 || i >= a->len) {
+        qy_panicf(loc, "인덱스가 범위를 벗어났습니다 (인덱스 %lld, 길이 %lld)", (long long)i, (long long)a->len);
+    }
+    return (char *)a->data + i * size;
+}
+
+static void qy_arr_reserve(qy_arr *a, int64_t need, int64_t size) {
+    if (need <= a->cap) return;
+    int64_t cap = a->cap < 4 ? 4 : a->cap * 2;
+    if (cap < need) cap = need;
+    void *data = GC_MALLOC((size_t)(cap * size));
+    if (a->len > 0) memcpy(data, a->data, (size_t)(a->len * size));
+    a->data = data;
+    a->cap = cap;
+}
+
+void *qy_arr_push(qy_arr *a, int64_t size) {
+    qy_arr_reserve(a, a->len + 1, size);
+    return (char *)a->data + (a->len++) * size;
+}
+
+void *qy_arr_pop(qy_arr *a, int64_t size, qy_loc loc) {
+    if (a->len == 0) qy_panic(loc, "빈 배열에서 pop했습니다");
+    return (char *)a->data + (--a->len) * size;
+}
+
+qy_arr qy_arr_from(int64_t n, int64_t size, const void *elems) {
+    qy_arr a = {0};
+    qy_arr_reserve(&a, n, size);
+    memcpy(a.data, elems, (size_t)(n * size));
+    a.len = n;
+    return a;
+}
+
+qy_arr qy_arr_fill(int64_t n, int64_t size, const void *elem, qy_loc loc) {
+    if (n < 0) qy_panicf(loc, "배열 크기가 음수입니다 (%lld)", (long long)n);
+    qy_arr a = {0};
+    if (n == 0) return a;
+    qy_arr_reserve(&a, n, size);
+    for (int64_t i = 0; i < n; i++) memcpy((char *)a.data + i * size, elem, (size_t)size);
+    a.len = n;
+    return a;
+}
+
+qy_arr qy_arr_copy(qy_arr a, int64_t size) {
+    qy_arr r = {0};
+    if (a.len == 0) return r;
+    qy_arr_reserve(&r, a.len, size);
+    memcpy(r.data, a.data, (size_t)(a.len * size));
+    r.len = a.len;
+    return r;
+}
+
+/* ---- 문자열 ---- */
+
+/* 문자열 바이트는 포인터를 담지 않으므로 GC가 내용을 훑지 않게 ATOMIC으로 할당한다 */
+static char *qy_alloc_bytes(int64_t n) { return GC_MALLOC_ATOMIC((size_t)(n > 0 ? n : 1)); }
+
+qy_str qy_str_concat(qy_str a, qy_str b) {
+    if (a.len == 0) return b;
+    if (b.len == 0) return a;
+    char *buf = qy_alloc_bytes(a.len + b.len);
+    memcpy(buf, a.ptr, (size_t)a.len);
+    memcpy(buf + a.len, b.ptr, (size_t)b.len);
+    return (qy_str){buf, a.len + b.len};
+}
+
+bool qy_str_eq(qy_str a, qy_str b) { return a.len == b.len && (a.len == 0 || memcmp(a.ptr, b.ptr, (size_t)a.len) == 0); }
+
+int qy_str_cmp(qy_str a, qy_str b) {
+    int64_t n = a.len < b.len ? a.len : b.len;
+    int c = n > 0 ? memcmp(a.ptr, b.ptr, (size_t)n) : 0;
+    if (c != 0) return c;
+    return a.len < b.len ? -1 : (a.len > b.len ? 1 : 0);
+}
+
+int64_t qy_str_byte_at(qy_str s, int64_t i, qy_loc loc) {
+    if (i < 0 || i >= s.len) {
+        qy_panicf(loc, "인덱스가 범위를 벗어났습니다 (인덱스 %lld, 길이 %lld)", (long long)i, (long long)s.len);
+    }
+    return (unsigned char)s.ptr[i];
+}
+
+/* UTF-8에서 10xxxxxx는 글자의 이어지는 바이트다. 그 앞은 글자 경계가 아니다 */
+static bool qy_is_boundary(qy_str s, int64_t i) {
+    return i == 0 || i == s.len || ((unsigned char)s.ptr[i] & 0xC0) != 0x80;
+}
+
+qy_str qy_str_slice(qy_str s, int64_t a, int64_t b, qy_loc loc) {
+    if (a < 0 || b < a || b > s.len) {
+        qy_panicf(loc, "slice 범위가 잘못되었습니다 (%lld..%lld, 길이 %lld)", (long long)a, (long long)b,
+                  (long long)s.len);
+    }
+    if (!qy_is_boundary(s, a) || !qy_is_boundary(s, b)) {
+        qy_panicf(loc, "slice가 UTF-8 글자 중간을 자릅니다 (%lld..%lld)", (long long)a, (long long)b);
+    }
+    return (qy_str){s.ptr + a, b - a};
+}
+
+static void qy_push_str(qy_arr *a, qy_str s) { *(qy_str *)qy_arr_push(a, sizeof(qy_str)) = s; }
+
+qy_arr qy_str_split(qy_str s, qy_str sep, qy_loc loc) {
+    if (sep.len == 0) qy_panic(loc, "split의 구분자가 빈 문자열입니다");
+    qy_arr out = {0};
+    int64_t start = 0;
+    for (int64_t i = 0; i + sep.len <= s.len;) {
+        if (memcmp(s.ptr + i, sep.ptr, (size_t)sep.len) == 0) {
+            qy_push_str(&out, (qy_str){s.ptr + start, i - start});
+            i += sep.len;
+            start = i;
+        } else {
+            i++;
+        }
+    }
+    qy_push_str(&out, (qy_str){s.ptr + start, s.len - start});
+    return out;
+}
+
+static bool qy_is_space(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'; }
+
+qy_arr qy_str_split_ws(qy_str s) {
+    qy_arr out = {0};
+    int64_t i = 0;
+    while (i < s.len) {
+        while (i < s.len && qy_is_space(s.ptr[i])) i++;
+        int64_t start = i;
+        while (i < s.len && !qy_is_space(s.ptr[i])) i++;
+        if (i > start) qy_push_str(&out, (qy_str){s.ptr + start, i - start});
+    }
+    return out;
+}
+
+/* 줄로 나눈다. 줄 끝의 \r\n도 처리하고, 마지막 줄바꿈 뒤의 빈 줄은 넣지 않는다 */
+qy_arr qy_str_lines(qy_str s) {
+    qy_arr out = {0};
+    int64_t start = 0;
+    for (int64_t i = 0; i <= s.len; i++) {
+        if (i == s.len && start == s.len) break;
+        if (i == s.len || s.ptr[i] == '\n') {
+            int64_t end = i;
+            if (end > start && s.ptr[end - 1] == '\r') end--;
+            qy_push_str(&out, (qy_str){s.ptr + start, end - start});
+            start = i + 1;
+        }
+    }
+    return out;
+}
+
+qy_str qy_str_trim(qy_str s) {
+    int64_t a = 0, b = s.len;
+    while (a < b && qy_is_space(s.ptr[a])) a++;
+    while (b > a && qy_is_space(s.ptr[b - 1])) b--;
+    return (qy_str){s.ptr + a, b - a};
+}
+
+bool qy_str_contains(qy_str s, qy_str part) {
+    if (part.len == 0) return true;
+    for (int64_t i = 0; i + part.len <= s.len; i++) {
+        if (memcmp(s.ptr + i, part.ptr, (size_t)part.len) == 0) return true;
+    }
+    return false;
+}
+
+bool qy_str_starts_with(qy_str s, qy_str prefix) {
+    return prefix.len <= s.len && (prefix.len == 0 || memcmp(s.ptr, prefix.ptr, (size_t)prefix.len) == 0);
+}
+
+qy_str qy_int_to_str(int64_t v) {
+    char tmp[32];
+    int n = snprintf(tmp, sizeof tmp, "%lld", (long long)v);
+    char *buf = qy_alloc_bytes(n);
+    memcpy(buf, tmp, (size_t)n);
+    return (qy_str){buf, n};
+}
+
+qy_str qy_bool_to_str(bool v) { return v ? (qy_str){"true", 4} : (qy_str){"false", 5}; }
+
+/* ---- 입출력 ---- */
+
+qy_arr qy_args(void) {
+    qy_arr out = {0};
+    for (int i = 0; i < qy_argc; i++) qy_push_str(&out, (qy_str){qy_argv[i], (int64_t)strlen(qy_argv[i])});
+    return out;
+}
+
+/* fopen에 넘길 수 있게 널 문자로 끝나는 복사본을 만든다 */
+static char *qy_cstr(qy_str s) {
+    char *buf = qy_alloc_bytes(s.len + 1);
+    memcpy(buf, s.ptr, (size_t)s.len);
+    buf[s.len] = '\0';
+    return buf;
+}
+
+/* 파일 끝까지 읽는다. 실패하면 false */
+static bool qy_read_all(FILE *f, qy_str *out) {
+    int64_t cap = 4096, len = 0;
+    char *buf = qy_alloc_bytes(cap);
+    for (;;) {
+        size_t n = fread(buf + len, 1, (size_t)(cap - len), f);
+        len += (int64_t)n;
+        if (len < cap) break;
+        char *bigger = qy_alloc_bytes(cap * 2);
+        memcpy(bigger, buf, (size_t)len);
+        buf = bigger;
+        cap *= 2;
+    }
+    if (ferror(f)) return false;
+    *out = (qy_str){buf, len};
+    return true;
+}
+
+qy_str qy_read_file(qy_str path, qy_loc loc) {
+    char *cpath = qy_cstr(path);
+    FILE *f = fopen(cpath, "rb");
+    if (!f) qy_panicf(loc, "파일을 읽을 수 없습니다: %s (%s)", cpath, strerror(errno));
+    qy_str text;
+    bool ok = qy_read_all(f, &text);
+    int err = errno;
+    fclose(f);
+    if (!ok) qy_panicf(loc, "파일을 읽는 중 에러가 났습니다: %s (%s)", cpath, strerror(err));
+    return text;
+}
+
+void qy_write_file(qy_str path, qy_str text, qy_loc loc) {
+    char *cpath = qy_cstr(path);
+    FILE *f = fopen(cpath, "wb");
+    if (!f) qy_panicf(loc, "파일을 쓸 수 없습니다: %s (%s)", cpath, strerror(errno));
+    size_t n = text.len > 0 ? fwrite(text.ptr, 1, (size_t)text.len, f) : 0;
+    bool ok = n == (size_t)text.len;
+    if (fclose(f) != 0) ok = false;
+    if (!ok) qy_panicf(loc, "파일을 쓰는 중 에러가 났습니다: %s (%s)", cpath, strerror(errno));
+}
+
+qy_str qy_read_stdin(void) {
+    qy_str text = {"", 0};
+    qy_read_all(stdin, &text);
+    return text;
+}
+
+int main(int argc, char **argv) {
     GC_INIT();
+    qy_argc = argc;
+    qy_argv = argv;
     qy_main();
     return 0;
 }

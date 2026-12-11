@@ -1,0 +1,17 @@
+fn main() {
+    for x in 5 {
+        print(x)
+    }
+    for c in "abc" {
+        print(c)
+    }
+    for i, j in 0..3 {
+        print(i)
+    }
+    for i in 0..true {
+        print(i)
+    }
+    for x in [1, 2] {
+        x = 3
+    }
+}

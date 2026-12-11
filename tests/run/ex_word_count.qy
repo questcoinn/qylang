@@ -1,0 +1,40 @@
+// 4단계 목표 프로그램: 파일을 읽어 단어별 개수를 출력 (D17)
+// Map과 Option이 없으므로 배열 두 개와 -1로 구현한다.
+// 5단계에서 std.fs, Result, Option을 쓰는 형태로 바꾼다.
+
+fn index_of(words: [str], w: str) => int {
+    for i, x in words {
+        if x == w {
+            return i
+        }
+    }
+    -1
+}
+
+fn main() {
+    let argv = args()
+    if argv.len() < 2 {
+        panic("사용법: word_count <파일>")
+    }
+    let text = read_file(argv[1])
+
+    let mut words: [str] = []
+    let mut counts: [int] = []
+    for w in text.split_whitespace() {
+        let i = index_of(words, w)
+        if i < 0 {
+            words.push(w)
+            counts.push(1)
+        } else {
+            counts[i] += 1
+        }
+    }
+    for i, w in words {
+        print(w + ": " + counts[i].to_str())
+    }
+}
+
+// 입력 파일 내용이 "a b a c b a"일 때 출력:
+// a: 3
+// b: 2
+// c: 1

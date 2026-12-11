@@ -1,20 +1,30 @@
 // 재귀 하향 파서. 식은 Pratt 파싱으로 처리한다.
 //
-// 문법 (2단계):
-//   program    = { fn_decl }
-//   fn_decl    = "fn" IDENT "(" [ param { "," param } ] ")" [ "->" type ] block
+// 문법 (4단계):
+//   program    = { fn_decl | struct_decl }
+//   fn_decl    = "fn" IDENT "(" [ params ] ")" [ "=>" type ] block
+//   params     = param { "," param }        메서드는 첫 매개변수로 "self" 또는 "mut self"를 쓸 수 있다
 //   param      = IDENT ":" type
-//   type       = IDENT                                   (int, bool, str)
+//   struct_decl= "struct" IDENT "{" [ field { (","|NEWLINE) field } ] "}" [ "impl" "{" { fn_decl } "}" ]
+//   field      = IDENT ":" type
+//   type       = IDENT | "[" type "]"
 //   block      = "{" { stmt } "}"                        마지막 문장이 식이면 블록의 값
-//   stmt       = ( let | assign | return | "break" | "continue" | while | expr ) 문장끝
+//   stmt       = ( let | assign | return | "break" | "continue" | while | for | expr ) 문장끝
 //   문장끝      = NEWLINE | 다음이 "}" | 파일 끝
 //   let        = "let" [ "mut" ] IDENT [ ":" type ] "=" expr
-//   assign     = expr ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ) expr
+//   assign     = place ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ) expr     place: 이름, 필드, 원소
 //   return     = "return" [ expr ]
-//   while      = "while" expr block
-//   expr       = 정수 | 문자열 | "true" | "false" | 이름 | "(" expr ")" | block | if
-//              | ("-" | "!") expr | expr 이항연산자 expr | expr "(" [ expr { "," expr } ] ")"
-//   if         = "if" expr block [ "else" ( if | block ) ]
+//   while      = "while" expr⁰ block
+//   for        = "for" IDENT [ "," IDENT ] "in" expr⁰ [ ".." expr⁰ ] block
+//   expr       = 정수 | 문자열 | "true" | "false" | 이름 | "self" | "(" expr ")" | block | if
+//              | 구조체리터럴 | "[" [ expr { "," expr } ] "]" | "[" expr ";" expr "]"
+//              | ("-" | "!") expr | expr 이항연산자 expr
+//              | expr "(" [ expr { "," expr } ] ")" | expr "." IDENT | expr "[" expr "]"
+//   구조체리터럴 = IDENT "{" [ 필드값 { (","|NEWLINE) 필드값 } ] "}"     필드값 = IDENT [ ":" expr ]
+//   if         = "if" expr⁰ block [ "else" ( if | block ) ]
+//
+//   expr⁰: 구조체 리터럴을 괄호 없이 쓸 수 없는 식. `if p == Point { ... } {`에서 어느 '{'가
+//          블록인지 정할 수 없기 때문이다 (D16).
 //
 // 이항 연산자 우선순위 (낮은 것부터): ||, &&, 비교(== != < <= > >=), + -, * / %
 // 비교 연산자는 이어 쓸 수 없다 (a < b < c는 에러).
@@ -36,7 +46,7 @@ constexpr int kComparisonBp = 30;
 constexpr int kAdditiveBp = 40;
 constexpr int kMultiplicativeBp = 50;
 constexpr int kPrefixBp = 60;
-constexpr int kCallBp = 70;
+constexpr int kCallBp = 70;  // 호출, 필드 접근, 인덱스
 
 struct InfixInfo {
     BinaryOp op;
@@ -92,9 +102,15 @@ public:
         skip_newlines();
         while (!check(TokenKind::Eof)) {
             try {
-                program.fns.push_back(parse_fn());
+                if (check(TokenKind::KwStruct)) {
+                    parse_struct(program);
+                } else if (check(TokenKind::KwFn)) {
+                    program.fns.push_back(parse_fn(""));
+                } else {
+                    fail(peek(), "최상위에는 함수나 구조체 선언만 올 수 있습니다 (현재: " + describe(peek()) + ")");
+                }
             } catch (const Bail&) {
-                sync_to_next_fn();
+                sync_to_next_decl();
             }
             skip_newlines();
         }
@@ -134,6 +150,12 @@ private:
     // 예: "')' 필요 (현재: 줄바꿈)"
     const Token& expect(TokenKind kind, const std::string& what) {
         if (check(kind)) return advance();
+        fail_unexpected(what);
+    }
+
+    // 기대한 토큰 대신 다른 토큰이 왔다. 흔한 실수는 따로 알려 준다.
+    [[noreturn]] void fail_unexpected(const std::string& what) {
+        if (check(TokenKind::DotDot)) fail(peek(), "'..' 범위는 for 문에서만 쓸 수 있습니다 (예: for i in 0..10)");
         fail(peek(), missing_token_span(), what + " 필요 (현재: " + describe(peek()) + ")");
     }
 
@@ -177,29 +199,44 @@ private:
         }
     }
 
-    // 선언 에러 복구: 다음 'fn'까지 건너뛴다.
-    void sync_to_next_fn() {
-        while (!check(TokenKind::Eof) && !check(TokenKind::KwFn)) advance();
+    // 선언 에러 복구: 다음 'fn'이나 'struct'까지 건너뛴다.
+    // fn과 struct는 파싱을 시작할 때 바로 소비하므로 같은 자리에서 다시 멈추지 않는다.
+    void sync_to_next_decl() {
+        while (!check(TokenKind::Eof) && !check(TokenKind::KwFn) && !check(TokenKind::KwStruct)) advance();
+    }
+
+    // 구조체 리터럴을 쓸 수 없는 식(if·while 조건, for 반복 대상)을 파싱하는 동안 켠다.
+    // 괄호나 블록 안에 들어가면 다시 쓸 수 있다.
+    class NoStructLit {
+    public:
+        NoStructLit(Parser& p, bool value) : p_(p), saved_(p.no_struct_lit_) { p.no_struct_lit_ = value; }
+        ~NoStructLit() { p_.no_struct_lit_ = saved_; }
+
+    private:
+        Parser& p_;
+        bool saved_;
+    };
+
+    ExprPtr parse_cond_expr() {
+        NoStructLit guard(*this, true);
+        return parse_expr(0);
     }
 
     // ---- 선언 ----
 
-    FnDecl parse_fn() {
-        if (!check(TokenKind::KwFn)) {
-            fail(peek(), "최상위에는 함수 선언만 올 수 있습니다 (현재: " + describe(peek()) + ")");
-        }
-        advance();
+    // owner: 메서드면 구조체 이름
+    FnDecl parse_fn(const std::string& owner) {
+        expect(TokenKind::KwFn, "'fn'");
         const Token& name = expect(TokenKind::Ident, "함수 이름");
         FnDecl fn;
         fn.name = std::string(name.text);
         fn.name_span = name.span;
+        fn.owner = owner;
 
         expect(TokenKind::LParen, "'('");
         if (!check(TokenKind::RParen)) {
             do {
-                const Token& pname = expect(TokenKind::Ident, "매개변수 이름");
-                expect(TokenKind::Colon, "':'");
-                fn.params.push_back(Param{std::string(pname.text), pname.span, parse_type()});
+                parse_param(fn);
             } while (match(TokenKind::Comma));
         }
         expect(TokenKind::RParen, "')'");
@@ -215,14 +252,80 @@ private:
         return fn;
     }
 
+    void parse_param(FnDecl& fn) {
+        // self, mut self
+        bool is_mut_self = check(TokenKind::KwMut) && peek_at(1).kind == TokenKind::KwSelf;
+        if (check(TokenKind::KwSelf) || is_mut_self) {
+            const Token& first = advance();
+            const Token& self_tok = is_mut_self ? advance() : first;
+            if (fn.owner.empty()) {
+                fail(self_tok, "self는 impl 블록 안의 메서드에서만 쓸 수 있습니다");
+            }
+            if (!fn.params.empty()) {
+                fail(self_tok, "self는 첫 번째 매개변수여야 합니다");
+            }
+            fn.self_kind = is_mut_self ? SelfKind::Mut : SelfKind::Value;
+            fn.params.push_back(Param{"self", self_tok.span, TypeExpr{fn.owner, self_tok.span, nullptr}});
+            return;
+        }
+        const Token& pname = expect(TokenKind::Ident, "매개변수 이름");
+        expect(TokenKind::Colon, "':'");
+        fn.params.push_back(Param{std::string(pname.text), pname.span, parse_type()});
+    }
+
     TypeExpr parse_type() {
+        if (check(TokenKind::LBracket)) {
+            const Token& lb = advance();
+            auto elem = std::make_shared<TypeExpr>(parse_type());
+            const Token& rb = expect(TokenKind::RBracket, "']'");
+            return TypeExpr{"", Span{lb.span.start, rb.span.end}, std::move(elem)};
+        }
         const Token& tok = expect(TokenKind::Ident, "타입 이름");
-        return TypeExpr{std::string(tok.text), tok.span};
+        return TypeExpr{std::string(tok.text), tok.span, nullptr};
+    }
+
+    // struct Point { x: int, y: int } impl { fn ... }
+    void parse_struct(Program& program) {
+        advance();  // struct
+        const Token& name = expect(TokenKind::Ident, "구조체 이름");
+        StructDecl decl{std::string(name.text), name.span, {}};
+        expect(TokenKind::LBrace, "'{'");
+        skip_newlines();
+        while (!check(TokenKind::RBrace)) {
+            const Token& fname = expect(TokenKind::Ident, "필드 이름");
+            expect(TokenKind::Colon, "':'");
+            decl.fields.push_back(FieldDecl{std::string(fname.text), fname.span, parse_type()});
+            // 필드는 쉼표나 줄바꿈으로 구분한다
+            bool separated = match(TokenKind::Comma);
+            if (check(TokenKind::Newline)) separated = true;
+            skip_newlines();
+            if (!separated && !check(TokenKind::RBrace)) {
+                fail(peek(), "필드 사이에 ',' 또는 줄바꿈 필요 (현재: " + describe(peek()) + ")");
+            }
+        }
+        advance();  // }
+        program.structs.push_back(std::move(decl));
+
+        // '}' 다음 줄에서 시작하는 impl도 받아 준다 (else와 같음)
+        if (check(TokenKind::Newline) && peek_at(1).kind == TokenKind::KwImpl) advance();
+        if (!match(TokenKind::KwImpl)) return;
+
+        expect(TokenKind::LBrace, "'{'");
+        skip_newlines();
+        while (!check(TokenKind::RBrace) && !check(TokenKind::Eof)) {
+            if (!check(TokenKind::KwFn)) {
+                fail(peek(), "impl 블록에는 메서드(fn)만 올 수 있습니다 (현재: " + describe(peek()) + ")");
+            }
+            program.fns.push_back(parse_fn(std::string(name.text)));
+            skip_newlines();
+        }
+        expect(TokenKind::RBrace, "'}'");
     }
 
     // ---- 블록과 문장 ----
 
     Block parse_block() {
+        NoStructLit guard(*this, false);
         const Token& lbrace = expect(TokenKind::LBrace, "'{'");
         Block block;
         skip_newlines();
@@ -251,7 +354,7 @@ private:
     Stmt parse_stmt() {
         Stmt stmt = parse_stmt_body();
         if (!match(TokenKind::Newline) && !check(TokenKind::RBrace) && !check(TokenKind::Eof)) {
-            fail(peek(), "문장 뒤에 줄바꿈 필요 (현재: " + describe(peek()) + ")");
+            fail_unexpected("문장 뒤에 줄바꿈");
         }
         return stmt;
     }
@@ -261,6 +364,7 @@ private:
         switch (start.kind) {
             case TokenKind::KwLet: return parse_let();
             case TokenKind::KwWhile: return parse_while();
+            case TokenKind::KwFor: return parse_for();
             case TokenKind::KwReturn: {
                 advance();
                 ExprPtr value;
@@ -290,10 +394,29 @@ private:
 
     Stmt parse_while() {
         const Token& kw = advance();
-        ExprPtr cond = parse_expr(0);
+        ExprPtr cond = parse_cond_expr();
         Block body = parse_block();
         Span span{kw.span.start, body.span.end};
         return Stmt{span, WhileStmt{std::move(cond), std::move(body)}};
+    }
+
+    Stmt parse_for() {
+        const Token& kw = advance();
+        ForStmt f;
+        const Token& first = expect(TokenKind::Ident, "반복 변수 이름");
+        f.first = std::string(first.text);
+        f.first_span = first.span;
+        if (match(TokenKind::Comma)) {
+            const Token& second = expect(TokenKind::Ident, "반복 변수 이름");
+            f.second = std::string(second.text);
+            f.second_span = second.span;
+        }
+        expect(TokenKind::KwIn, "'in'");
+        f.iter = parse_cond_expr();
+        if (match(TokenKind::DotDot)) f.range_end = parse_cond_expr();
+        f.body = parse_block();
+        Span span{kw.span.start, f.body.span.end};
+        return Stmt{span, std::move(f)};
     }
 
     Stmt parse_expr_or_assign() {
@@ -302,8 +425,10 @@ private:
         if (!op) return Stmt{expr->span, ExprStmt{std::move(expr)}};
 
         const Token& op_tok = advance();
-        if (!std::holds_alternative<NameExpr>(expr->kind)) {
-            diag_.error(expr->span, "대입할 수 없는 대상입니다 (변수 이름만 대입할 수 있습니다)");
+        bool is_place = std::holds_alternative<NameExpr>(expr->kind) || std::holds_alternative<FieldExpr>(expr->kind) ||
+                        std::holds_alternative<IndexExpr>(expr->kind);
+        if (!is_place) {
+            diag_.error(expr->span, "대입할 수 없는 대상입니다 (변수, 필드, 배열 원소만 대입할 수 있습니다)");
             throw Bail{};
         }
         ExprPtr value = parse_expr(0);
@@ -321,16 +446,46 @@ private:
 
             if (tok.kind == TokenKind::LParen) {
                 if (kCallBp < min_bp) break;
-                advance();
+                Span lparen = advance().span;
                 std::vector<ExprPtr> args;
-                if (!check(TokenKind::RParen)) {
-                    do {
-                        args.push_back(parse_expr(0));
-                    } while (match(TokenKind::Comma));
+                {
+                    NoStructLit guard(*this, false);
+                    if (!check(TokenKind::RParen)) {
+                        do {
+                            args.push_back(parse_expr(0));
+                        } while (match(TokenKind::Comma));
+                    }
                 }
                 const Token& rparen = expect(TokenKind::RParen, "')'");
                 Span span{lhs->span.start, rparen.span.end};
-                lhs = make_expr(span, CallExpr{std::move(lhs), std::move(args)});
+                CallExpr call;
+                call.callee = std::move(lhs);
+                call.args = std::move(args);
+                call.lparen = lparen;
+                lhs = make_expr(span, std::move(call));
+                lhs_is_comparison = false;
+                continue;
+            }
+            if (tok.kind == TokenKind::Dot) {
+                if (kCallBp < min_bp) break;
+                advance();
+                const Token& name = expect(TokenKind::Ident, "필드나 메서드 이름");
+                Span span{lhs->span.start, name.span.end};
+                lhs = make_expr(span, FieldExpr{std::move(lhs), std::string(name.text), name.span});
+                lhs_is_comparison = false;
+                continue;
+            }
+            if (tok.kind == TokenKind::LBracket) {
+                if (kCallBp < min_bp) break;
+                advance();
+                ExprPtr index;
+                {
+                    NoStructLit guard(*this, false);
+                    index = parse_expr(0);
+                }
+                const Token& rb = expect(TokenKind::RBracket, "']'");
+                Span span{lhs->span.start, rb.span.end};
+                lhs = make_expr(span, IndexExpr{std::move(lhs), std::move(index)});
                 lhs_is_comparison = false;
                 continue;
             }
@@ -373,9 +528,25 @@ private:
                 return make_expr(tok.span, BoolLit{false});
             case TokenKind::Ident:
                 advance();
+                if (check(TokenKind::LBrace) && !no_struct_lit_) return parse_struct_lit(tok);
+                // if/while/for 머리에서 '{'는 본문의 시작으로 읽는다. 다만 `P { x: 1 }`처럼
+                // '{' 뒤에 '이름:'이 오면 본문일 수 없으니, 구조체 리터럴로 읽고 괄호를 쓰라고 알려 준다.
+                if (check(TokenKind::LBrace) && peek_at(1).kind == TokenKind::Ident &&
+                    peek_at(2).kind == TokenKind::Colon) {
+                    ExprPtr lit = parse_struct_lit(tok);
+                    diag_.error(lit->span, "조건식 안에서는 구조체 리터럴을 괄호로 감싸야 합니다",
+                                "예: (" + std::string(tok.text) + " { ... })");
+                    return lit;
+                }
                 return make_expr(tok.span, NameExpr{std::string(tok.text)});
+            case TokenKind::KwSelf:
+                advance();
+                return make_expr(tok.span, NameExpr{"self"});
+            case TokenKind::LBracket:
+                return parse_array_lit();
             case TokenKind::LParen: {
                 advance();
+                NoStructLit guard(*this, false);
                 ExprPtr inner = parse_expr(0);
                 const Token& rparen = expect(TokenKind::RParen, "')'");
                 inner->span = Span{tok.span.start, rparen.span.end};
@@ -401,9 +572,57 @@ private:
         }
     }
 
+    // 이름 토큰(name)은 이미 읽었다. 다음 토큰이 '{'
+    ExprPtr parse_struct_lit(const Token& name) {
+        NoStructLit guard(*this, false);
+        advance();  // {
+        StructLit lit{std::string(name.text), name.span, {}, {}};
+        skip_newlines();
+        while (!check(TokenKind::RBrace)) {
+            const Token& fname = expect(TokenKind::Ident, "필드 이름");
+            ExprPtr value;
+            if (match(TokenKind::Colon)) {
+                value = parse_expr(0);
+            } else {
+                // 단축 표기: Point { x } 는 Point { x: x }
+                value = make_expr(fname.span, NameExpr{std::string(fname.text)});
+            }
+            lit.fields.push_back(StructLitField{std::string(fname.text), fname.span, std::move(value)});
+            bool separated = match(TokenKind::Comma);
+            if (check(TokenKind::Newline)) separated = true;
+            skip_newlines();
+            if (!separated && !check(TokenKind::RBrace)) {
+                fail(peek(), "필드 사이에 ',' 또는 줄바꿈 필요 (현재: " + describe(peek()) + ")");
+            }
+        }
+        const Token& rbrace = advance();
+        return make_expr(Span{name.span.start, rbrace.span.end}, std::move(lit));
+    }
+
+    // [a, b, c] 또는 [값; 개수]
+    ExprPtr parse_array_lit() {
+        NoStructLit guard(*this, false);
+        const Token& lb = advance();
+        std::vector<ExprPtr> elems;
+        if (!check(TokenKind::RBracket)) {
+            elems.push_back(parse_expr(0));
+            if (match(TokenKind::Semicolon)) {
+                ExprPtr count = parse_expr(0);
+                const Token& rb = expect(TokenKind::RBracket, "']'");
+                return make_expr(Span{lb.span.start, rb.span.end}, ArrayFill{std::move(elems[0]), std::move(count)});
+            }
+            while (match(TokenKind::Comma)) {
+                if (check(TokenKind::RBracket)) break;  // 끝의 쉼표
+                elems.push_back(parse_expr(0));
+            }
+        }
+        const Token& rb = expect(TokenKind::RBracket, "']'");
+        return make_expr(Span{lb.span.start, rb.span.end}, ArrayLit{std::move(elems)});
+    }
+
     ExprPtr parse_if() {
         const Token& kw = advance();
-        ExprPtr cond = parse_expr(0);
+        ExprPtr cond = parse_cond_expr();
         Block then_block = parse_block();
         uint32_t end = then_block.span.end;
 
@@ -429,6 +648,7 @@ private:
     const SourceFile& src_;
     Diagnostics& diag_;
     size_t pos_ = 0;
+    bool no_struct_lit_ = false;
 };
 
 }  // namespace

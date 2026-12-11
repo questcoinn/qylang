@@ -1,0 +1,5 @@
+fn main() {
+    let n = -1
+    let v = [0; n]
+    print(v.len())
+}

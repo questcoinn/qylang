@@ -1,0 +1,4 @@
+fn main() {
+    let text = read_file("tests/run/data/없는파일.txt")
+    print(text)
+}

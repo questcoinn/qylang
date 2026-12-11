@@ -1,0 +1,6 @@
+fn main() {
+    let x = read_file(1)
+    write_file("a")
+    let y: int = args()
+    let z = read_stdin(1)
+}

@@ -1,0 +1,5 @@
+struct P { x: int } impl {
+    fn f(a: int, self) => int { a }
+}
+
+fn main() {}

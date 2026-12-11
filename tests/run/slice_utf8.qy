@@ -1,0 +1,5 @@
+fn main() {
+    let s = "안녕"
+    print(s.slice(0, 3))
+    print(s.slice(0, 4))
+}

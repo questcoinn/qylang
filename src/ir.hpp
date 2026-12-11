@@ -5,9 +5,13 @@
 //   - 식이 없다. 연산의 피연산자는 항상 상수나 지역 변수이고, 중간 결과는 임시 변수에 담는다.
 //     그래서 계산 순서가 문장 순서로 고정된다 (왼쪽에서 오른쪽).
 //   - if 식, 블록 식, &&, ||는 임시 변수와 If 문으로 풀려 있다.
-//   - while은 무한 반복(Loop)과 조건 검사 + Break로 풀려 있다.
+//   - while, for는 무한 반복(Loop)과 조건 검사 + Break로 풀려 있다.
+//   - 값 타입 의미론(D16, D17)에 필요한 배열 복사가 Copy로 드러나 있다.
+//
+// 저장 위치(Place)는 지역 변수에서 시작해 필드·원소를 따라간 곳이다. 예: a[i].x
 //
 // C 백엔드(codegen_c)와 나중의 LLVM 백엔드가 이 IR을 입력으로 받는다.
+// 구조체와 배열 타입 정보는 type_table()에 있다.
 #pragma once
 
 #include <cstdint>
@@ -16,6 +20,7 @@
 #include <variant>
 #include <vector>
 
+#include "ast.hpp"
 #include "types.hpp"
 
 namespace qy::ir {
@@ -40,19 +45,44 @@ struct Local {
 
 using Value = std::variant<ConstInt, ConstBool, ConstStr, Local>;
 
-// ---- 계산 (대입문의 오른쪽) ----
-
-enum class BinOp { Add, Sub, Mul, Div, Mod, Lt, Le, Gt, Ge, Eq, Ne };
-enum class UnOp { Neg, Not };
-
 // 패닉 메시지에 쓸 qylang 소스 위치
 struct SrcLoc {
     uint32_t line;
     uint32_t col;
 };
 
+// ---- 저장 위치 ----
+
+struct ProjField {
+    int index;
+};
+struct ProjIndex {
+    Value index;  // int
+    SrcLoc loc;   // 범위를 벗어났을 때 패닉 위치
+};
+using Proj = std::variant<ProjField, ProjIndex>;
+
+struct Place {
+    LocalId base;
+    std::vector<Proj> projs;
+};
+
+// ---- 계산 (대입문의 오른쪽) ----
+
+enum class BinOp { Add, Sub, Mul, Div, Mod, Lt, Le, Gt, Ge, Eq, Ne };
+enum class UnOp { Neg, Not };
+
 struct Use {
     Value value;
+};
+// 저장 위치의 값을 읽는다
+struct Read {
+    Place place;
+};
+// 배열이 든 값을 깊은 복사한다 (값 타입 의미론)
+struct Copy {
+    Value value;
+    Type type;
 };
 struct Unary {
     UnOp op;
@@ -62,14 +92,39 @@ struct Binary {
     BinOp op;
     Value lhs;
     Value rhs;
-    SrcLoc loc;  // Div, Mod에서 0으로 나누기 패닉 위치
+    Type operand_type;  // int 또는 str (str이면 Add는 연결, 비교는 바이트 사전순)
+    SrcLoc loc;         // Div, Mod에서 0으로 나누기 패닉 위치
 };
+// 사용자 함수·메서드 호출. self_ref가 있으면 mut self 메서드라 그 위치의 주소를 첫 인자로 넘긴다.
 struct Call {
     FnId fn;
     std::vector<Value> args;
+    std::optional<Place> self_ref;
+};
+// 내장 함수와 내장 메서드. 받는 값을 바꾸는 것(push, pop)은 target 위치를 바꾼다.
+struct Intrinsic {
+    Builtin op;
+    std::vector<Value> args;  // 받는 값(receiver)이 있으면 args[0]
+    std::optional<Place> target;
+    Type elem;  // 배열 메서드의 원소 타입
+    SrcLoc loc;
+};
+struct StructLit {
+    Type type;
+    std::vector<Value> fields;  // 필드 선언 순서
+};
+struct ArrayLit {
+    Type type;
+    std::vector<Value> elems;
+};
+struct ArrayFill {
+    Type type;
+    Value elem;
+    Value count;
+    SrcLoc loc;  // 개수가 음수일 때 패닉 위치
 };
 
-using Rvalue = std::variant<Use, Unary, Binary, Call>;
+using Rvalue = std::variant<Use, Read, Copy, Unary, Binary, Call, Intrinsic, StructLit, ArrayLit, ArrayFill>;
 
 // ---- 문장 ----
 
@@ -77,13 +132,12 @@ struct Stmt;
 using Block = std::vector<Stmt>;
 
 struct Assign {
-    LocalId dst;
+    Place dst;
     Rvalue rvalue;
 };
-// 반환값이 없는 함수 호출
-struct CallStmt {
-    FnId fn;
-    std::vector<Value> args;
+// 결과를 쓰지 않는 계산 (반환값 없는 함수 호출, push 등)
+struct Eval {
+    Rvalue rvalue;
 };
 struct Print {
     Value value;
@@ -112,7 +166,7 @@ struct Panic {
 };
 
 struct Stmt {
-    std::variant<Assign, CallStmt, Print, If, Loop, Break, Continue, Return, Unreachable, Panic> kind;
+    std::variant<Assign, Eval, Print, If, Loop, Break, Continue, Return, Unreachable, Panic> kind;
 };
 
 // ---- 함수와 프로그램 ----
@@ -121,10 +175,11 @@ struct LocalInfo {
     std::string name;  // 비어 있으면 임시 변수
     Type type;
     bool is_param;
+    bool is_ref = false;  // mut self: 호출한 쪽 값의 주소로 받는다
 };
 
 struct Function {
-    std::string name;
+    std::string name;  // 메서드면 "Point.dist2"
     std::vector<LocalInfo> locals;  // 앞쪽 num_params개가 매개변수
     int num_params = 0;
     Type ret = Type::Unit;
@@ -133,8 +188,10 @@ struct Function {
 
 struct Program {
     std::string source_path;
-    std::vector<Function> fns;
+    std::vector<Function> fns;  // 번호는 AST의 FnId와 같다
 };
+
+inline Place place_of(LocalId id) { return Place{id, {}}; }
 
 // 사람이 읽을 수 있는 형태로 출력한다 (qylang build --emit-ir)
 std::string to_string(const Program& program);

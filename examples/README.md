@@ -13,7 +13,7 @@
 | `07_struct.qy` | 4 | 구조체, 메서드 |
 | `08_array_sort.qy` | 4 | 동적 배열, `for`, 범위 |
 | `09_strings.qy` | 4 | 문자열 연결, 비교, 길이 |
-| `13_word_count.qy` | 4~5 | 파일 읽기, 단어 세기 (4단계 완료 기준 프로그램) |
+| `13_word_count.qy` | 4 | 파일 읽기, 단어 세기 (4단계 완료 기준 프로그램) |
 | `10_enum_match.qy` | 5 | 열거형, `match` |
 | `11_option_result.qy` | 5 | `Option`, `Result`, `?`, `panic` |
 | `12_generics_traits.qy` | 5 | 제네릭, 트레잇 |
@@ -33,6 +33,8 @@
 - 주석은 `//`, 진입점은 `fn main()`, 출력은 내장 함수 `print(x)`, 나머지 연산은 `%` (D13)
 - `print`는 int, bool, str을 받는다. 반복문은 `while`만 있고 무한 반복은 `while true`, 복합 대입 `+=` 등이 있다 (D14)
 - `panic("메시지")`로 프로그램을 끝낸다. 이름이 `_`로 시작하는 변수는 쓰지 않아도 경고하지 않는다 (D15)
+- 구조체는 값 타입. 메서드는 `struct Point { ... } impl { ... }`, 수정은 `mut self`, 정적 메서드는 `Point.new()` (D16)
+- 배열 `[int]`은 값 타입이고 늘어난다. `for x in arr`, `for i in 0..n`, `for i, x in arr`. 문자열은 바이트 단위(`len`, `slice`), 변환은 `n.to_str()`, 입출력은 `read_file`, `write_file`, `read_stdin`, `args` 내장 함수 (D17)
 
 ## 임시 문법 (아직 정하지 않음)
 
@@ -40,14 +42,7 @@
 
 | 항목 | 예제에서 쓴 형태 | 정할 단계 |
 |---|---|---|
-| `for` 반복문 | `for x in arr { }`, `for i in 0..n { }` | 4 |
-| 문자열 타입 이름 | `str` | 4 |
-| 배열 | 타입 `[int]`, 리터럴 `[1, 2]`, `arr.len()`, `arr.push(x)` | 4 |
-| 배열 의미론 | 참조 타입(함수에 넘기면 같은 배열을 수정). 불변 `let` 배열에 `push`를 허용할지 미정 | 4 |
-| 구조체 의미론 | 값 타입인지 참조 타입인지 미정 | 4 |
-| 메서드 | `impl Point { fn f(self) ... }` | 4 |
-| 숫자 → 문자열 | `n.to_str()` | 4 |
 | 열거형 변형 접근 | `Shape.Circle(r)` (모듈 경로와 같은 `.` 사용) | 5 |
 | `match` 팔 | `패턴 => 표현식,`, 와일드카드 `_` | 5 |
 | 트레잇 구현 | `impl Show for Point { }` | 5 |
-| 표준 라이브러리 | `std.fs`, `std.env` 모듈 | 4~5 |
+| 표준 라이브러리 | `std.fs`, `std.env` 모듈 (4단계는 내장 함수 `read_file`, `args` 등으로 대신함) | 5 |

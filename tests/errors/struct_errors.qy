@@ -1,0 +1,17 @@
+struct Point { x: int, y: int }
+
+struct Point { z: int }
+
+struct Dup { a: int, a: bool }
+
+struct int { v: int }
+
+fn main() {
+    let p = Point { x: 1 }
+    let q = Point { x: 1, y: 2, z: 3 }
+    let r = Point { x: 1, x: 2, y: 3 }
+    let s = Point { x: true, y: 2 }
+    let t = Pointt { x: 1, y: 2 }
+    print(q.z)
+    print(q.xx)
+}

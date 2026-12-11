@@ -1,0 +1,4 @@
+tests/errors/self_not_first.qy:2:18: 에러: self는 첫 번째 매개변수여야 합니다
+ 2 |     fn f(a: int, self) => int { a }
+   |                  ^^^^
+에러 1개로 컴파일을 중단했습니다.

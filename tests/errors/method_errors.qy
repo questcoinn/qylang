@@ -1,0 +1,21 @@
+struct Point { x: int, y: int }
+impl {
+    fn x(self) => int { self.x }
+    fn sum(self) => int { self.x + self.y }
+    fn sum(self) => int { 0 }
+    fn bump(mut self) { self.x += 1 }
+    fn bad(self) { self.x = 1 }
+    fn origin() => Point { Point { x: 0, y: 0 } }
+}
+
+fn main() {
+    let p = Point.origin()
+    p.bump()
+    p.x = 3
+    print(p.summ())
+    print(p.sum(1))
+    print(Point.sum())
+    print(p.origin().x)
+    print(Point.nothing())
+    Point.origin().bump()
+}

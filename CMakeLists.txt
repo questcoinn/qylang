@@ -23,6 +23,7 @@ add_executable(qylang
   src/main.cpp
   src/driver.cpp
   src/source.cpp
+  src/types.cpp
   src/diagnostic.cpp
   src/lexer.cpp
   src/ast.cpp

@@ -1,0 +1,20 @@
+// 입출력 내장 함수: args, read_file, write_file, read_stdin (D17)
+fn main() {
+    let argv = args()
+    print(argv.len())
+    print(argv[1])
+    print(argv[2])
+
+    let text = read_file("tests/run/data/words.txt")
+    print(text.split_whitespace().len())
+
+    write_file("tests/.out/io_builtins.txt", "첫 줄\n둘째 줄\n")
+    let back = read_file("tests/.out/io_builtins.txt")
+    print(back.lines().len())
+    print(back.lines()[1])
+
+    let input = read_stdin()
+    for line in input.lines() {
+        print("입력: " + line)
+    }
+}

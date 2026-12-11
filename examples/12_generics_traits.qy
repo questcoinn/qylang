@@ -4,8 +4,8 @@ trait Show {
 }
 
 struct Point {
-    x: int,
-    y: int,
+    x: int
+    y: int
 }
 
 impl Show for Point {

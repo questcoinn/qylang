@@ -1,24 +1,29 @@
-// 4단계: 동적 배열, for, 인덱스 대입
-fn bubble_sort(arr: [int]) {
-    let n = arr.len()
+// 4단계: 동적 배열, for, 인덱스 대입 (D17)
+// 배열은 값 타입이라 함수가 받은 배열을 바꿔도 호출한 쪽은 그대로다.
+// 그래서 정렬한 복사본을 돌려준다.
+fn bubble_sort(arr: [int]) => [int] {
+    let mut a = arr          // 복사
+    let n = a.len()
     for i in 0..n {
         for j in 0..n - 1 - i {
-            if arr[j] > arr[j + 1] {
-                let t = arr[j]
-                arr[j] = arr[j + 1]
-                arr[j + 1] = t
+            if a[j] > a[j + 1] {
+                let t = a[j]
+                a[j] = a[j + 1]
+                a[j + 1] = t
             }
         }
     }
+    a
 }
 
 fn main() {
-    let nums = [5, 3, 8, 1, 9, 2]
+    let mut nums = [5, 3, 8, 1, 9, 2]
     nums.push(4)
-    bubble_sort(nums)
-    for x in nums {
+    let sorted = bubble_sort(nums)
+    for x in sorted {
         print(x)
     }
+    print(nums[0])           // 원본은 그대로
 }
 
 // 출력:
@@ -29,3 +34,4 @@ fn main() {
 // 5
 // 8
 // 9
+// 5

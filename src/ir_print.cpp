@@ -1,6 +1,6 @@
 // IR을 사람이 읽을 수 있는 텍스트로 출력한다 (qylang build --emit-ir).
 //
-//   fn fib(n#0: int) -> int {
+//   fn fib(n#0: int) => int {
 //     t1: bool = n#0 < 2
 //     if t1 { ... } else { ... }
 //     return t5
@@ -63,10 +63,10 @@ private:
         out_ += "fn " + fn.name + "(";
         for (int i = 0; i < fn.num_params; ++i) {
             if (i > 0) out_ += ", ";
-            out_ += local(i) + ": " + type_name(fn.locals[i].type);
+            out_ += local(i) + ": " + (fn.locals[i].is_ref ? "&mut " : "") + type_name(fn.locals[i].type);
         }
         out_ += ")";
-        if (fn.ret != Type::Unit) out_ += " -> " + type_name(fn.ret);
+        if (fn.ret != Type::Unit) out_ += " => " + type_name(fn.ret);
         out_ += " {\n";
         print_block(fn.body, 1);
         out_ += "}\n\n";
@@ -91,12 +91,71 @@ private:
         return s;
     }
 
+    // a.x[i] 형태. 필드는 이름으로 보여 준다
+    std::string place(const Place& p) const {
+        std::string s = local(p.base);
+        Type t = fn_->locals[p.base].type;
+        TypeTable& tt = type_table();
+        for (const Proj& proj : p.projs) {
+            if (auto* f = std::get_if<ProjField>(&proj)) {
+                const FieldDef& fd = tt.def(t).fields[f->index];
+                s += "." + fd.name;
+                t = fd.type;
+            } else {
+                s += "[" + value(std::get<ProjIndex>(proj).index) + "]";
+                t = tt.elem(t);
+            }
+        }
+        return s;
+    }
+
     std::string rvalue(const Rvalue& rv) const {
         if (auto* u = std::get_if<Use>(&rv)) return value(u->value);
+        if (auto* r = std::get_if<Read>(&rv)) return place(r->place);
+        if (auto* c = std::get_if<Copy>(&rv)) return "copy " + value(c->value);
         if (auto* u = std::get_if<Unary>(&rv)) return (u->op == UnOp::Neg ? "-" : "!") + value(u->operand);
         if (auto* b = std::get_if<Binary>(&rv)) return value(b->lhs) + " " + bin_op_text(b->op) + " " + value(b->rhs);
-        const Call& c = std::get<Call>(rv);
-        return prog_.fns[c.fn].name + "(" + args(c.args) + ")";
+        if (auto* c = std::get_if<Call>(&rv)) {
+            std::string a = args(c->args);
+            if (c->self_ref) a = "&mut " + place(*c->self_ref) + (a.empty() ? "" : ", " + a);
+            return prog_.fns[c->fn].name + "(" + a + ")";
+        }
+        if (auto* in = std::get_if<Intrinsic>(&rv)) {
+            std::string a = args(in->args);
+            if (in->target) a = "&mut " + place(*in->target) + (a.empty() ? "" : ", " + a);
+            return std::string("@") + builtin_name(in->op) + "(" + a + ")";
+        }
+        if (auto* lit = std::get_if<StructLit>(&rv)) return type_name(lit->type) + " { " + args(lit->fields) + " }";
+        if (auto* lit = std::get_if<ArrayLit>(&rv)) return "[" + args(lit->elems) + "]";
+        const ArrayFill& fill = std::get<ArrayFill>(rv);
+        return "[" + value(fill.elem) + "; " + value(fill.count) + "]";
+    }
+
+    static const char* builtin_name(Builtin b) {
+        switch (b) {
+            case Builtin::None: return "none";
+            case Builtin::Print: return "print";
+            case Builtin::Panic: return "panic";
+            case Builtin::Args: return "args";
+            case Builtin::ReadFile: return "read_file";
+            case Builtin::WriteFile: return "write_file";
+            case Builtin::ReadStdin: return "read_stdin";
+            case Builtin::ArrLen: return "arr_len";
+            case Builtin::ArrPush: return "arr_push";
+            case Builtin::ArrPop: return "arr_pop";
+            case Builtin::StrLen: return "str_len";
+            case Builtin::StrByteAt: return "str_byte_at";
+            case Builtin::StrSlice: return "str_slice";
+            case Builtin::StrSplit: return "str_split";
+            case Builtin::StrSplitWs: return "str_split_whitespace";
+            case Builtin::StrLines: return "str_lines";
+            case Builtin::StrTrim: return "str_trim";
+            case Builtin::StrContains: return "str_contains";
+            case Builtin::StrStartsWith: return "str_starts_with";
+            case Builtin::IntToStr: return "int_to_str";
+            case Builtin::BoolToStr: return "bool_to_str";
+        }
+        return "?";
     }
 
     void line(int depth, const std::string& text) { out_ += std::string(depth * 2, ' ') + text + "\n"; }
@@ -109,14 +168,15 @@ private:
         const auto& k = stmt.kind;
         if (auto* s = std::get_if<Assign>(&k)) {
             // 임시 변수는 처음 대입할 때 타입을 보여 준다
-            std::string dst = local(s->dst);
-            if (fn_->locals[s->dst].name.empty() && !shown_.count(fn_->name + dst)) {
+            std::string dst = place(s->dst);
+            const LocalInfo& base = fn_->locals[s->dst.base];
+            if (s->dst.projs.empty() && base.name.empty() && !shown_.count(fn_->name + dst)) {
                 shown_.insert(fn_->name + dst);
-                dst += ": " + type_name(fn_->locals[s->dst].type);
+                dst += ": " + type_name(base.type);
             }
             line(depth, dst + " = " + rvalue(s->rvalue));
-        } else if (auto* s = std::get_if<CallStmt>(&k)) {
-            line(depth, prog_.fns[s->fn].name + "(" + args(s->args) + ")");
+        } else if (auto* s = std::get_if<Eval>(&k)) {
+            line(depth, rvalue(s->rvalue));
         } else if (auto* s = std::get_if<Print>(&k)) {
             line(depth, "print_" + type_name(s->type) + " " + value(s->value));
         } else if (auto* s = std::get_if<If>(&k)) {

@@ -1,0 +1,54 @@
+// 배열: 리터럴, 채우기, 인덱스, push/pop, len, 중첩 (D17)
+fn sum(v: [int]) => int {
+    let mut total = 0
+    for x in v {
+        total += x
+    }
+    total
+}
+
+fn main() {
+    let mut v = [1, 2, 3]
+    print(v.len())
+    print(v[0] + v[2])
+    v[1] = 20
+    print(v[1])
+    v.push(4)
+    print(v.len())
+    print(v.pop())
+    print(v.len())
+    print(sum(v))
+
+    let zeros = [0; 5]
+    print(zeros.len())
+    print(sum(zeros))
+
+    let mut empty: [str] = []
+    print(empty.len())
+    empty.push("하나")
+    print(empty[0])
+
+    // 2차원 배열
+    let mut grid = [[0; 3]; 2]
+    grid[1][2] = 5
+    grid[0][0] = 1
+    print(grid[0][0] + grid[1][2])
+    print(grid[0][2])
+    print(grid[1][0])
+
+    // 여러 줄에 걸친 리터럴과 끝 쉼표
+    let names = [
+        "a",
+        "b",
+    ]
+    print(names.len())
+
+    // 많은 push로 용량을 늘린다
+    let mut big: [int] = []
+    let mut i = 0
+    while i < 1000 {
+        big.push(i)
+        i += 1
+    }
+    print(sum(big))
+}

@@ -2,6 +2,7 @@
 # qylang 테스트 하네스
 #
 # tests/run/*.qy     컴파일 후 실행한 표준 출력을 같은 이름의 .expected 와 비교한다
+#                     (.stdin 은 표준 입력, .args 는 명령행 인자. 둘 다 있을 때만 쓴다)
 # tests/errors/*.qy  컴파일이 실패해야 하고, 컴파일러의 표준 에러를 .expected 와 비교한다
 # tests/warnings/*.qy 컴파일이 성공해야 하고, 컴파일러의 표준 에러(경고)를 .expected 와 비교한다
 #
@@ -64,7 +65,15 @@ for src in "$ROOT"/tests/run/*.qy; do
         sed 's/^/     /' "$OUT/$name.build.err"
         continue
     fi
-    "$exe" > "$OUT/$name.actual" 2>&1
+    # 같은 이름의 .stdin 이 있으면 표준 입력으로, .args 가 있으면 한 줄에 하나씩 명령행 인자로 넘긴다.
+    # 테스트가 상대 경로로 파일을 읽고 쓸 수 있도록 저장소 루트에서 실행한다.
+    stdin_file="${src%.qy}.stdin"
+    [ -e "$stdin_file" ] || stdin_file=/dev/null
+    run_args=()
+    if [ -e "${src%.qy}.args" ]; then
+        while IFS= read -r arg; do run_args+=("$arg"); done < "${src%.qy}.args"
+    fi
+    (cd "$ROOT" && "$exe" ${run_args[@]+"${run_args[@]}"}) < "$stdin_file" > "$OUT/$name.actual" 2>&1
     check_output "$name" "${src%.qy}.expected" "$OUT/$name.actual"
 done
 

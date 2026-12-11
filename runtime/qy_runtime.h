@@ -5,11 +5,28 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/*
+ * 생성된 코드가 쓰지 않을 수도 있는 선언에 붙인다. 쓰지 않는 변수는 qylang이 이미 경고하므로
+ * C 컴파일러가 다시 경고하지 않게 한다.
+ */
+#define QY_UNUSED __attribute__((unused))
+
 /* qylang str: 불변 UTF-8 바이트열. 널 문자로 끝나지 않을 수 있으므로 길이를 함께 가진다. */
 typedef struct {
     const char *ptr;
     int64_t len;
 } qy_str;
+
+/*
+ * qylang 배열 [T]. 원소 타입과 상관없이 같은 모양이고, 원소 크기는 함수에 따로 넘긴다.
+ * 내용은 GC 힙에 있다. 값 타입 의미론(D17)은 컴파일러가 복사(qy_arr_copy)를 넣어 지킨다.
+ * {0}은 빈 배열이다.
+ */
+typedef struct {
+    void *data;
+    int64_t len;
+    int64_t cap;
+} qy_arr;
 
 /* 패닉 메시지에 쓸 qylang 소스 위치 */
 typedef struct {
@@ -31,6 +48,46 @@ void qy_print_str(qy_str value);
 
 /* 생성된 코드의 진입점. 런타임의 main()이 GC를 초기화한 뒤 부른다 */
 void qy_main(void);
+
+/* ---- 배열 ---- */
+
+/* i번째 원소의 주소. 범위를 벗어나면 패닉한다 */
+void *qy_arr_at(qy_arr *a, int64_t i, int64_t size, qy_loc loc);
+/* 끝에 자리를 하나 늘리고 그 주소를 돌려준다. 호출한 쪽이 값을 쓴다 */
+void *qy_arr_push(qy_arr *a, int64_t size);
+/* 마지막 원소를 빼고 그 주소를 돌려준다(다음 push 전까지 유효). 비어 있으면 패닉한다 */
+void *qy_arr_pop(qy_arr *a, int64_t size, qy_loc loc);
+/* 원소 n개를 elems에서 복사해 새 배열을 만든다 */
+qy_arr qy_arr_from(int64_t n, int64_t size, const void *elems);
+/* elem을 n개 채운 새 배열. n이 음수면 패닉한다 */
+qy_arr qy_arr_fill(int64_t n, int64_t size, const void *elem, qy_loc loc);
+/* 내용을 새 버퍼로 복사한다(원소 안의 배열은 그대로 공유. 깊은 복사는 생성된 코드가 한다) */
+qy_arr qy_arr_copy(qy_arr a, int64_t size);
+
+/* ---- 문자열 ---- */
+
+qy_str qy_str_concat(qy_str a, qy_str b);
+bool qy_str_eq(qy_str a, qy_str b);
+/* 바이트 사전순 비교. a < b면 음수, 같으면 0, 크면 양수 */
+int qy_str_cmp(qy_str a, qy_str b);
+int64_t qy_str_byte_at(qy_str s, int64_t i, qy_loc loc);
+/* 바이트 [a, b) 부분 문자열. 범위를 벗어나거나 UTF-8 글자 중간을 자르면 패닉한다 */
+qy_str qy_str_slice(qy_str s, int64_t a, int64_t b, qy_loc loc);
+qy_arr qy_str_split(qy_str s, qy_str sep, qy_loc loc);
+qy_arr qy_str_split_ws(qy_str s);
+qy_arr qy_str_lines(qy_str s);
+qy_str qy_str_trim(qy_str s);
+bool qy_str_contains(qy_str s, qy_str part);
+bool qy_str_starts_with(qy_str s, qy_str prefix);
+qy_str qy_int_to_str(int64_t v);
+qy_str qy_bool_to_str(bool v);
+
+/* ---- 입출력 (4단계 임시. 5단계에서 std.fs, std.env로 옮긴다) ---- */
+
+qy_arr qy_args(void);
+qy_str qy_read_file(qy_str path, qy_loc loc);
+void qy_write_file(qy_str path, qy_str text, qy_loc loc);
+qy_str qy_read_stdin(void);
 
 /*
  * 정수 연산.

@@ -29,12 +29,22 @@ enum class TokenKind {
     KwReturn,
     KwTrue,
     KwFalse,
+    KwStruct,
+    KwImpl,
+    KwSelf,
+    KwFor,
+    KwIn,
 
     // 구두점
     LParen,
     RParen,
     LBrace,
     RBrace,
+    LBracket,  // [
+    RBracket,  // ]
+    Dot,       // .
+    DotDot,    // .. (for 범위)
+    Semicolon, // ; ([값; 개수] 배열 리터럴에서만 쓴다)
     Comma,
     Colon,
     FatArrow,  // => (반환 타입, 5단계에서 match 팔)

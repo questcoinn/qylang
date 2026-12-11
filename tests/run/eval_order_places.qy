@@ -1,0 +1,44 @@
+// 저장 위치가 있는 식의 계산 순서
+struct Counter { n: int }
+
+fn main() {
+    // 인덱스는 오른쪽을 계산하기 전에 정해진다
+    let mut a = [0, 0, 0]
+    let mut i = 0
+    a[i] = {
+        i += 1
+        5
+    }
+    print(a[0])
+    print(a[1])
+    print(i)
+
+    // 복합 대입: 오른쪽을 먼저 계산한 뒤 현재 값을 읽는다
+    let mut c = Counter { n: 1 }
+    c.n += {
+        c.n = 10
+        1
+    }
+    print(c.n)
+
+    // 인자는 왼쪽부터
+    let mut k = 1
+    let v = [k, {
+        k = 2
+        k
+    }, k]
+    print(v[0])
+    print(v[1])
+    print(v[2])
+
+    // 구조체 리터럴은 적은 순서대로 계산한다
+    let mut order = ""
+    let p = Counter {
+        n: {
+            order += "n"
+            1
+        },
+    }
+    print(order)
+    print(p.n)
+}
