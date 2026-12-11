@@ -1,7 +1,9 @@
 #include "sema.hpp"
 
+#include <algorithm>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace qy {
 
@@ -16,6 +18,45 @@ bool compatible(Type actual, Type expected) {
 // "int 필요 (현재: bool)"
 std::string need(Type expected, Type actual) {
     return type_name(expected) + " 필요 (현재: " + type_name(actual) + ")";
+}
+
+// 편집 거리: a를 b로 바꾸는 데 필요한 글자 삽입·삭제·교체 횟수 (레벤슈타인 거리)
+size_t edit_distance(const std::string& a, const std::string& b) {
+    std::vector<size_t> prev(b.size() + 1), cur(b.size() + 1);
+    for (size_t j = 0; j <= b.size(); ++j) prev[j] = j;
+    for (size_t i = 1; i <= a.size(); ++i) {
+        cur[0] = i;
+        for (size_t j = 1; j <= b.size(); ++j) {
+            size_t replace = prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1);
+            cur[j] = std::min({prev[j] + 1, cur[j - 1] + 1, replace});
+        }
+        std::swap(prev, cur);
+    }
+    return prev[b.size()];
+}
+
+// 오타로 보이는 이름에 대해 후보 중 가장 비슷한 이름을 찾는다. 없으면 빈 문자열.
+// 5글자 이하는 1글자, 6글자 이상은 2글자까지 다른 것만 비슷하다고 본다.
+// 한 글자 이름은 다른 한 글자 이름과 모두 1글자 차이라 제안하지 않는다.
+std::string closest_name(const std::string& name, const std::vector<std::string>& candidates) {
+    if (name.size() <= 1) return "";
+    size_t limit = name.size() <= 5 ? 1 : 2;
+    std::string best;
+    size_t best_dist = limit + 1;
+    for (const std::string& c : candidates) {
+        if (c == name) continue;
+        size_t d = edit_distance(name, c);
+        if (d < best_dist || (d == best_dist && !best.empty() && c < best)) {
+            best = c;
+            best_dist = d;
+        }
+    }
+    return best_dist <= limit ? best : "";
+}
+
+std::string suggestion(const std::string& name, const std::vector<std::string>& candidates) {
+    std::string best = closest_name(name, candidates);
+    return best.empty() ? "" : "비슷한 이름이 있습니다: '" + best + "'";
 }
 
 class Sema {
@@ -34,8 +75,8 @@ private:
     void collect_signatures() {
         for (size_t i = 0; i < prog_.fns.size(); ++i) {
             FnDecl& fn = prog_.fns[i];
-            if (fn.name == "print") {
-                diag_.error(fn.name_span, "print는 내장 함수라 같은 이름으로 함수를 선언할 수 없습니다");
+            if (is_builtin(fn.name)) {
+                diag_.error(fn.name_span, "내장 함수와 같은 이름으로 함수를 선언할 수 없습니다: '" + fn.name + "'");
             } else if (fn_ids_.count(fn.name)) {
                 diag_.error(fn.name_span, "이미 선언된 함수 '" + fn.name + "'");
             } else {
@@ -51,7 +92,8 @@ private:
         if (t.name == "int") return Type::Int;
         if (t.name == "bool") return Type::Bool;
         if (t.name == "str") return Type::Str;
-        diag_.error(t.span, "알 수 없는 타입 '" + t.name + "' (사용 가능: int, bool, str)");
+        diag_.error(t.span, "알 수 없는 타입 '" + t.name + "' (사용 가능: int, bool, str)",
+                    suggestion(t.name, {"int", "bool", "str"}));
         return Type::Error;
     }
 
@@ -82,6 +124,7 @@ private:
 
         // 함수 본문은 매개변수와 같은 범위다. 매개변수와 같은 이름으로 다시 선언하면 에러다.
         Type body = check_block(fn.body, /*new_scope=*/false);
+        warn_unused_locals(fn);
         Span end = fn.body.tail ? fn.body.tail->span : fn.body.rbrace;
 
         if (body == Type::Never || body == Type::Error || fn.ret_type == Type::Error) return;
@@ -95,6 +138,21 @@ private:
                                             " 값을 돌려줘야 하는데, 마지막에 값이 없습니다");
         } else if (body != fn.ret_type) {
             diag_.error(end, "반환값: " + need(fn.ret_type, body));
+        }
+    }
+
+    // 쓰지 않는 변수·매개변수, 바꾸지 않는 mut 변수. 이름이 _로 시작하면 경고하지 않는다.
+    void warn_unused_locals(const FnDecl& fn) {
+        for (const LocalInfo& local : fn.locals) {
+            if (local.name.empty() || local.name[0] == '_') continue;
+            if (!local.used) {
+                diag_.warning(local.span,
+                              std::string(local.is_param ? "쓰지 않는 매개변수" : "쓰지 않는 변수") + " '" +
+                                  local.name + "'",
+                              "일부러 쓰지 않는다면 이름 앞에 _를 붙이세요 (예: '_" + local.name + "')");
+            } else if (local.is_mut && !local.assigned) {
+                diag_.warning(local.span, "변수 '" + local.name + "'의 값을 바꾸지 않으므로 mut가 필요 없습니다");
+            }
         }
     }
 
@@ -119,7 +177,24 @@ private:
         return kNoLocal;
     }
 
-    bool is_fn_name(const std::string& name) const { return name == "print" || fn_ids_.count(name); }
+    // 지금 보이는 변수 이름들 (이름 제안용)
+    std::vector<std::string> visible_locals() const {
+        std::vector<std::string> names;
+        for (const auto& scope : scopes_) {
+            for (const auto& [name, id] : scope) names.push_back(name);
+        }
+        return names;
+    }
+
+    // 부를 수 있는 함수 이름들 (이름 제안용)
+    std::vector<std::string> callable_names() const {
+        std::vector<std::string> names = {"print", "panic"};
+        for (const auto& [name, id] : fn_ids_) names.push_back(name);
+        return names;
+    }
+
+    static bool is_builtin(const std::string& name) { return name == "print" || name == "panic"; }
+    bool is_fn_name(const std::string& name) const { return is_builtin(name) || fn_ids_.count(name); }
 
     // 값이 expected 타입인지 검사한다. 틀리면 "<문맥>: int 필요 (현재: bool)" 에러.
     void expect_type(const Expr& e, Type expected, const std::string& context) {
@@ -131,12 +206,25 @@ private:
     Type check_block(Block& block, bool new_scope = true) {
         if (new_scope) scopes_.emplace_back();
         bool diverged = false;
+        bool warned_unreachable = false;
+        // 앞 문장이 빠져나간 뒤의 코드는 실행되지 않는다. 블록마다 첫 위치에만 경고한다.
+        auto warn_if_unreachable = [&](Span span) {
+            if (diverged && !warned_unreachable) {
+                diag_.warning(span, "도달할 수 없는 코드입니다",
+                              "앞에서 return, break, continue, panic 등으로 이미 빠져나갑니다");
+                warned_unreachable = true;
+            }
+        };
         for (Stmt& stmt : block.stmts) {
+            warn_if_unreachable(stmt.span);
             check_stmt(stmt);
             if (stmt.diverges) diverged = true;
         }
         Type type = Type::Unit;
-        if (block.tail) type = check_expr(*block.tail);
+        if (block.tail) {
+            warn_if_unreachable(block.tail->span);
+            type = check_expr(*block.tail);
+        }
         if (diverged) type = Type::Never;
         if (new_scope) scopes_.pop_back();
         block.type = type;
@@ -174,10 +262,15 @@ private:
         Type target_type = Type::Error;
         LocalId id = lookup(target.name);
         if (id == kNoLocal) {
-            diag_.error(s.target->span, is_fn_name(target.name) ? "함수 이름에는 대입할 수 없습니다: '" + target.name + "'"
-                                                                 : "알 수 없는 이름 '" + target.name + "'");
+            if (is_fn_name(target.name)) {
+                diag_.error(s.target->span, "함수 이름에는 대입할 수 없습니다: '" + target.name + "'");
+            } else {
+                diag_.error(s.target->span, "알 수 없는 이름 '" + target.name + "'",
+                            suggestion(target.name, visible_locals()));
+            }
         } else {
-            const LocalInfo& info = fn_->locals[id];
+            LocalInfo& info = fn_->locals[id];
+            info.assigned = true;  // 대입은 읽기가 아니므로 used는 바꾸지 않는다
             target.local = id;
             target_type = info.type;
             if (info.is_param) {
@@ -251,12 +344,13 @@ private:
         LocalId id = lookup(name.name);
         if (id != kNoLocal) {
             name.local = id;
+            fn_->locals[id].used = true;
             return fn_->locals[id].type;
         }
         if (is_fn_name(name.name)) {
             diag_.error(e.span, "함수 이름은 값으로 쓸 수 없습니다: '" + name.name + "'");
         } else {
-            diag_.error(e.span, "알 수 없는 이름 '" + name.name + "'");
+            diag_.error(e.span, "알 수 없는 이름 '" + name.name + "'", suggestion(name.name, visible_locals()));
         }
         return Type::Error;
     }
@@ -349,9 +443,21 @@ private:
             return diverges ? Type::Never : Type::Unit;
         }
 
+        // panic("메시지"): 위치와 메시지를 출력하고 프로그램을 끝낸다. 돌아오지 않으므로 타입은 !
+        if (name == "panic") {
+            call.fn = kPanicFn;
+            check_args(call);
+            if (call.args.size() != 1) {
+                diag_.error(e.span, "panic은 인자를 1개 받습니다 (현재 " + std::to_string(call.args.size()) + "개)");
+            } else {
+                expect_type(*call.args[0], Type::Str, "panic 메시지");
+            }
+            return Type::Never;
+        }
+
         auto it = fn_ids_.find(name);
         if (it == fn_ids_.end()) {
-            diag_.error(call.callee->span, "알 수 없는 함수 '" + name + "'");
+            diag_.error(call.callee->span, "알 수 없는 함수 '" + name + "'", suggestion(name, callable_names()));
             check_args(call);
             return Type::Error;
         }

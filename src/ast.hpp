@@ -28,6 +28,7 @@ constexpr LocalId kNoLocal = -1;
 using FnId = int;
 constexpr FnId kNoFn = -1;
 constexpr FnId kPrintFn = -2;  // 내장 함수 print
+constexpr FnId kPanicFn = -3;  // 내장 함수 panic
 
 struct TypeExpr {
     std::string name;
@@ -159,6 +160,8 @@ struct LocalInfo {
     bool is_mut;
     bool is_param;
     Span span;
+    bool used = false;      // 값을 한 번이라도 읽었는가 (경고용)
+    bool assigned = false;  // 선언 뒤에 대입한 적이 있는가 (불필요한 mut 경고용)
 };
 
 struct FnDecl {

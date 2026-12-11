@@ -218,6 +218,10 @@ private:
             emit(ir::Print{(*args)[0], call.args[0]->type});
             return std::nullopt;
         }
+        if (call.fn == kPanicFn) {
+            emit(ir::Panic{(*args)[0], loc(e.span)});
+            return std::nullopt;  // 타입이 !이므로 이후 코드는 만들지 않는다
+        }
         if (prog_.fns[call.fn].ret_type == Type::Unit) {
             emit(ir::CallStmt{call.fn, std::move(*args)});
             return std::nullopt;

@@ -155,6 +155,7 @@ int run_build(const BuildOptions& opts) {
         std::fprintf(stderr, "에러 %zu개로 컴파일을 중단했습니다.\n", diag.error_count());
         return 1;
     }
+    if (diag.warning_count() > 0) std::fprintf(stderr, "경고 %zu개\n", diag.warning_count());
 
     ir::Program ir_program = lower(program, src);
     if (opts.emit_ir) return emit_text(ir::to_string(ir_program), opts);

@@ -21,6 +21,9 @@ typedef struct {
 /* 메시지와 위치를 표준 에러에 출력하고 종료 코드 101로 끝낸다 */
 _Noreturn void qy_panic(qy_loc loc, const char *msg);
 
+/* qylang의 panic("...") */
+_Noreturn void qy_panic_str(qy_loc loc, qy_str msg);
+
 /* print: 값을 출력하고 줄을 바꾼다 */
 void qy_print_int(int64_t value);
 void qy_print_bool(bool value);

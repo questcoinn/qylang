@@ -1,0 +1,4 @@
+tests/errors/panic_redeclared.qy:1:4: 에러: 내장 함수와 같은 이름으로 함수를 선언할 수 없습니다: 'panic'
+ 1 | fn panic() {
+   |    ^^^^^
+에러 1개로 컴파일을 중단했습니다.

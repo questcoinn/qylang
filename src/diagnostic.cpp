@@ -55,14 +55,19 @@ std::string expand_tabs(std::string_view s) {
 
 }  // namespace
 
-void Diagnostics::error(Span span, std::string_view message) {
+void Diagnostics::error(Span span, std::string_view message, std::string_view help) {
     ++errors_;
-    pending_.push_back({true, span.start, render(span, message)});
+    pending_.push_back({false, true, span.start, render("에러", span, message, help)});
 }
 
 void Diagnostics::error(std::string_view message) {
     ++errors_;
-    pending_.push_back({false, 0, src_.path() + ": 에러: " + std::string(message) + "\n"});
+    pending_.push_back({false, false, 0, src_.path() + ": 에러: " + std::string(message) + "\n"});
+}
+
+void Diagnostics::warning(Span span, std::string_view message, std::string_view help) {
+    ++warnings_;
+    pending_.push_back({true, true, span.start, render("경고", span, message, help)});
 }
 
 void Diagnostics::flush() {
@@ -71,14 +76,20 @@ void Diagnostics::flush() {
         if (a.has_loc != b.has_loc) return a.has_loc;
         return a.offset < b.offset;
     });
-    for (const Entry& e : pending_) std::fputs(e.text.c_str(), stderr);
+    for (const Entry& e : pending_) {
+        // 에러가 있으면 경고는 보여 주지 않는다. 에러를 고치는 동안 출력이 길어지지 않게 하고,
+        // 에러 때문에 생긴 엉뚱한 경고가 섞이지 않게 하기 위해서다.
+        if (e.is_warning && has_errors()) continue;
+        std::fputs(e.text.c_str(), stderr);
+    }
     pending_.clear();
 }
 
-std::string Diagnostics::render(Span span, std::string_view message) const {
+std::string Diagnostics::render(std::string_view kind, Span span, std::string_view message,
+                                 std::string_view help) const {
     auto [line, col] = src_.line_col(span.start);
-    std::string out = src_.path() + ":" + std::to_string(line) + ":" + std::to_string(col) +
-                      ": 에러: " + std::string(message) + "\n";
+    std::string out = src_.path() + ":" + std::to_string(line) + ":" + std::to_string(col) + ": " +
+                      std::string(kind) + ": " + std::string(message) + "\n";
 
     std::string_view text = src_.line_text(line);
     uint32_t base = src_.line_start(line);
@@ -93,6 +104,7 @@ std::string Diagnostics::render(Span span, std::string_view message) const {
 
     out += " " + gutter + " | " + shown + "\n";
     out += " " + blank + " | " + std::string(pad, ' ') + std::string(marks, '^') + "\n";
+    if (!help.empty()) out += " " + blank + " = 도움말: " + std::string(help) + "\n";
     return out;
 }
 

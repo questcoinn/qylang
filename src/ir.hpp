@@ -105,9 +105,14 @@ struct Return {
 };
 // 여기에 도달하지 않는다 (모든 경로가 return하는 함수의 끝)
 struct Unreachable {};
+// 메시지와 위치를 출력하고 프로그램을 끝낸다
+struct Panic {
+    Value message;  // str
+    SrcLoc loc;
+};
 
 struct Stmt {
-    std::variant<Assign, CallStmt, Print, If, Loop, Break, Continue, Return, Unreachable> kind;
+    std::variant<Assign, CallStmt, Print, If, Loop, Break, Continue, Return, Unreachable, Panic> kind;
 };
 
 // ---- 함수와 프로그램 ----

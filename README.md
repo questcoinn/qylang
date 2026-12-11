@@ -32,7 +32,7 @@ cmake --build build
 
 `--emit-ir`를 붙이면 컴파일러 내부의 중간 표현(IR)을 출력한다.
 
-현재 2단계까지 구현되어 있다. 변수, `if`/`while`, 함수와 재귀를 쓸 수 있고 타입은 `int`, `bool`, `str`(리터럴과 출력만)이 있다.
+현재 3단계까지 구현되어 있다. 변수, `if`/`while`, 함수와 재귀, `panic`을 쓸 수 있고 타입은 `int`, `bool`, `str`(리터럴과 출력만)이 있다. 쓰지 않는 변수 같은 문제는 경고로 알려 주고, 오타 난 이름에는 비슷한 이름을 제안한다.
 
 ## 테스트
 
@@ -42,6 +42,7 @@ tests/run.sh
 
 - `tests/run/*.qy`: 컴파일·실행한 출력을 같은 이름의 `.expected`와 비교한다.
 - `tests/errors/*.qy`: 컴파일이 실패해야 하며, 에러 메시지를 `.expected`와 비교한다.
+- `tests/warnings/*.qy`: 컴파일이 성공해야 하며, 경고 메시지를 `.expected`와 비교한다.
 - `tests/run.sh fib`처럼 이름 일부를 주면 해당 테스트만 실행한다.
 - `UPDATE=1 tests/run.sh`는 실제 출력으로 `.expected`를 덮어쓴다. 결과를 눈으로 확인한 뒤에만 쓴다.
 

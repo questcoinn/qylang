@@ -137,6 +137,8 @@ private:
             line(depth, "continue");
         } else if (auto* s = std::get_if<Return>(&k)) {
             line(depth, s->value ? "return " + value(*s->value) : "return");
+        } else if (auto* s = std::get_if<Panic>(&k)) {
+            line(depth, "panic " + value(s->message));
         } else {
             line(depth, "unreachable");
         }

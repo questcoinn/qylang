@@ -1,0 +1,28 @@
+tests/warnings/basic.qy:1:6: 경고: 쓰지 않는 매개변수 'n'
+ 1 | fn f(n: int, _unused: int) -> int {
+   |      ^
+   = 도움말: 일부러 쓰지 않는다면 이름 앞에 _를 붙이세요 (예: '_n')
+tests/warnings/basic.qy:2:9: 경고: 쓰지 않는 변수 'x'
+ 2 |     let x = 1
+   |         ^
+   = 도움말: 일부러 쓰지 않는다면 이름 앞에 _를 붙이세요 (예: '_x')
+tests/warnings/basic.qy:3:13: 경고: 변수 'y'의 값을 바꾸지 않으므로 mut가 필요 없습니다
+ 3 |     let mut y = 2
+   |             ^
+tests/warnings/basic.qy:13:9: 경고: 도달할 수 없는 코드입니다
+ 13 |         print(1)
+    |         ^^^^^^^^
+    = 도움말: 앞에서 return, break, continue, panic 등으로 이미 빠져나갑니다
+tests/warnings/basic.qy:16:5: 경고: 도달할 수 없는 코드입니다
+ 16 |     print(2)
+    |     ^^^^^^^^
+    = 도움말: 앞에서 return, break, continue, panic 등으로 이미 빠져나갑니다
+tests/warnings/basic.qy:23:9: 경고: 쓰지 않는 변수 'assigned_only'
+ 23 |     let assigned_only = 0
+    |         ^^^^^^^^^^^^^
+    = 도움말: 일부러 쓰지 않는다면 이름 앞에 _를 붙이세요 (예: '_assigned_only')
+tests/warnings/basic.qy:24:13: 경고: 쓰지 않는 변수 'written'
+ 24 |     let mut written = 0
+    |             ^^^^^^^
+    = 도움말: 일부러 쓰지 않는다면 이름 앞에 _를 붙이세요 (예: '_written')
+경고 7개

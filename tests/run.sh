@@ -3,6 +3,7 @@
 #
 # tests/run/*.qy     컴파일 후 실행한 표준 출력을 같은 이름의 .expected 와 비교한다
 # tests/errors/*.qy  컴파일이 실패해야 하고, 컴파일러의 표준 에러를 .expected 와 비교한다
+# tests/warnings/*.qy 컴파일이 성공해야 하고, 컴파일러의 표준 에러(경고)를 .expected 와 비교한다
 #
 # 사용법:
 #   tests/run.sh            전체 실행
@@ -75,6 +76,19 @@ for src in "$ROOT"/tests/errors/*.qy; do
     # 에러 메시지의 경로가 실행 위치에 따라 달라지지 않도록 저장소 루트 기준 상대 경로로 넘긴다
     if (cd "$ROOT" && "$QYLANG" build "${src#$ROOT/}" -o "$OUT/$name") 2> "$OUT/$name.actual"; then
         report_fail "$name (컴파일이 성공했지만 실패해야 함)"
+        continue
+    fi
+    check_output "$name" "${src%.qy}.expected" "$OUT/$name.actual"
+done
+
+# 경고 테스트
+for src in "$ROOT"/tests/warnings/*.qy; do
+    [ -e "$src" ] || continue
+    name="warn_$(basename "$src" .qy)"
+    case "$name" in *"$FILTER"*) ;; *) continue ;; esac
+    if ! (cd "$ROOT" && "$QYLANG" build "${src#$ROOT/}" -o "$OUT/$name") 2> "$OUT/$name.actual"; then
+        report_fail "$name (컴파일 실패)"
+        sed 's/^/     /' "$OUT/$name.actual"
         continue
     fi
     check_output "$name" "${src%.qy}.expected" "$OUT/$name.actual"

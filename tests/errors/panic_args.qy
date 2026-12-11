@@ -1,0 +1,4 @@
+fn main() {
+    panic(1)
+    panic()
+}

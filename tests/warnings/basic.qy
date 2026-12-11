@@ -1,0 +1,26 @@
+fn f(n: int, _unused: int) -> int {
+    let x = 1
+    let mut y = 2
+    let mut z = 0
+    z += 1
+    let _w = 5
+    return y + z
+}
+
+fn g() -> int {
+    while true {
+        break
+        print(1)
+    }
+    return 1
+    print(2)
+    3
+}
+
+fn main() {
+    print(f(1, 2))
+    print(g())
+    let assigned_only = 0
+    let mut written = 0
+    written = 1
+}

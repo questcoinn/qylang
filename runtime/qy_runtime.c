@@ -10,6 +10,12 @@ void qy_panic(qy_loc loc, const char *msg) {
     exit(101);
 }
 
+void qy_panic_str(qy_loc loc, qy_str msg) {
+    fflush(stdout);
+    fprintf(stderr, "panic: %.*s (%s:%d:%d)\n", (int)msg.len, msg.ptr, loc.file, (int)loc.line, (int)loc.col);
+    exit(101);
+}
+
 void qy_print_int(int64_t value) { printf("%lld\n", (long long)value); }
 
 void qy_print_bool(bool value) { puts(value ? "true" : "false"); }

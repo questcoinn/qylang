@@ -96,6 +96,10 @@ private:
     void emit_fn(const ir::Function& fn) {
         fn_ = &fn;
         out_ += "\n" + signature(fn) + " {\n";
+        // 쓰지 않는 매개변수는 qylang이 이미 경고했으므로 C 컴파일러 경고는 끈다
+        for (int i = 0; i < fn.num_params; ++i) {
+            out_ += "    (void)" + local(fn, static_cast<ir::LocalId>(i)) + ";\n";
+        }
         for (size_t i = fn.num_params; i < fn.locals.size(); ++i) {
             Type t = fn.locals[i].type;
             out_ += "    " + std::string(c_type(t)) + " " + local(fn, static_cast<ir::LocalId>(i)) + " = " +
@@ -179,6 +183,8 @@ private:
             line(depth, "continue;");
         } else if (auto* s = std::get_if<ir::Return>(&k)) {
             line(depth, s->value ? "return " + value(*s->value) + ";" : "return;");
+        } else if (auto* s = std::get_if<ir::Panic>(&k)) {
+            line(depth, "qy_panic_str(" + loc(s->loc) + ", " + value(s->message) + ");");
         } else {
             line(depth, "__builtin_unreachable();");
         }

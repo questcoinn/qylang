@@ -1,0 +1,7 @@
+tests/errors/panic_args.qy:2:11: 에러: panic 메시지: str 필요 (현재: int)
+ 2 |     panic(1)
+   |           ^
+tests/errors/panic_args.qy:3:5: 에러: panic은 인자를 1개 받습니다 (현재 0개)
+ 3 |     panic()
+   |     ^^^^^^^
+에러 2개로 컴파일을 중단했습니다.
