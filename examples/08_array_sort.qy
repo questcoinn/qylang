@@ -1,0 +1,31 @@
+// 4단계: 동적 배열, for, 인덱스 대입
+fn bubble_sort(arr: [int]) {
+    let n = arr.len()
+    for i in 0..n {
+        for j in 0..n - 1 - i {
+            if arr[j] > arr[j + 1] {
+                let t = arr[j]
+                arr[j] = arr[j + 1]
+                arr[j + 1] = t
+            }
+        }
+    }
+}
+
+fn main() {
+    let nums = [5, 3, 8, 1, 9, 2]
+    nums.push(4)
+    bubble_sort(nums)
+    for x in nums {
+        print(x)
+    }
+}
+
+// 출력:
+// 1
+// 2
+// 3
+// 4
+// 5
+// 8
+// 9

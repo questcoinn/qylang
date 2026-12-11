@@ -1,0 +1,19 @@
+// 2단계: 블록 표현식, if 표현식
+fn abs(x: int) -> int {
+    if x < 0 { -x } else { x }
+}
+
+fn main() {
+    let a = -7
+    let b = {
+        let t = abs(a)
+        t * 2
+    }
+    let sign = if a < 0 { "negative" } else { "non-negative" }
+    print(b)
+    print(sign)
+}
+
+// 출력:
+// 14
+// negative

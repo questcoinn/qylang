@@ -1,0 +1,39 @@
+// 4~5단계 목표 프로그램: 파일을 읽어 단어별 개수를 출력
+// (4단계 완료 기준. Map이 없을 때는 배열 두 개로 구현)
+import std.fs
+import std.env
+
+fn index_of(words: [str], w: str) -> Option<int> {
+    for i in 0..words.len() {
+        if words[i] == w {
+            return Some(i)
+        }
+    }
+    None
+}
+
+fn main() {
+    let args = env.args()
+    if args.len() < 2 {
+        panic("사용법: word_count <파일>")
+    }
+    let text = match fs.read_file(args[1]) {
+        Ok(t) => t,
+        Err(e) => panic("파일을 읽지 못했습니다: " + e.message()),
+    }
+
+    let words: [str] = []
+    let counts: [int] = []
+    for w in text.split_whitespace() {
+        match index_of(words, w) {
+            Some(i) => counts[i] = counts[i] + 1,
+            None => {
+                words.push(w)
+                counts.push(1)
+            },
+        }
+    }
+    for i in 0..words.len() {
+        print(words[i] + ": " + counts[i].to_str())
+    }
+}

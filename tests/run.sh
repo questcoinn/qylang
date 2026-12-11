@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# qylang 테스트 하네스
+#
+# tests/run/*.qy     컴파일 후 실행한 표준 출력을 같은 이름의 .expected 와 비교한다
+# tests/errors/*.qy  컴파일이 실패해야 하고, 컴파일러의 표준 에러를 .expected 와 비교한다
+#
+# 사용법:
+#   tests/run.sh            전체 실행
+#   tests/run.sh fib        파일 이름에 fib 가 들어간 테스트만 실행
+#
+# 기대 출력 갱신: UPDATE=1 tests/run.sh  (실제 출력으로 .expected 를 덮어쓴다)
+
+set -u
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QYLANG="${QYLANG:-$ROOT/build/qylang}"
+OUT="$ROOT/tests/.out"
+FILTER="${1:-}"
+
+if [ ! -x "$QYLANG" ]; then
+    echo "컴파일러가 없습니다: $QYLANG"
+    echo "먼저 빌드하세요: cmake -S . -B build && cmake --build build"
+    exit 2
+fi
+
+mkdir -p "$OUT"
+pass=0
+fail=0
+failed_names=""
+
+report_fail() {
+    fail=$((fail + 1))
+    failed_names="$failed_names\n  $1"
+    echo "FAIL $1"
+}
+
+check_output() {
+    # $1: 테스트 이름, $2: 기대 파일, $3: 실제 파일
+    if [ "${UPDATE:-0}" = "1" ]; then
+        cp "$3" "$2"
+        echo "UPDATE $1"
+        pass=$((pass + 1))
+    elif [ ! -f "$2" ]; then
+        report_fail "$1 (기대 출력 파일 없음: ${2#$ROOT/})"
+    elif diff -u "$2" "$3" > "$OUT/$1.diff"; then
+        pass=$((pass + 1))
+        echo "ok   $1"
+    else
+        report_fail "$1"
+        sed 's/^/     /' "$OUT/$1.diff"
+    fi
+}
+
+# 실행 테스트
+for src in "$ROOT"/tests/run/*.qy; do
+    [ -e "$src" ] || continue
+    name="run_$(basename "$src" .qy)"
+    case "$name" in *"$FILTER"*) ;; *) continue ;; esac
+    exe="$OUT/$name"
+    if ! "$QYLANG" build "$src" -o "$exe" 2> "$OUT/$name.build.err"; then
+        report_fail "$name (컴파일 실패)"
+        sed 's/^/     /' "$OUT/$name.build.err"
+        continue
+    fi
+    "$exe" > "$OUT/$name.actual" 2>&1
+    check_output "$name" "${src%.qy}.expected" "$OUT/$name.actual"
+done
+
+# 컴파일 에러 테스트
+for src in "$ROOT"/tests/errors/*.qy; do
+    [ -e "$src" ] || continue
+    name="err_$(basename "$src" .qy)"
+    case "$name" in *"$FILTER"*) ;; *) continue ;; esac
+    # 에러 메시지의 경로가 실행 위치에 따라 달라지지 않도록 저장소 루트 기준 상대 경로로 넘긴다
+    if (cd "$ROOT" && "$QYLANG" build "${src#$ROOT/}" -o "$OUT/$name") 2> "$OUT/$name.actual"; then
+        report_fail "$name (컴파일이 성공했지만 실패해야 함)"
+        continue
+    fi
+    check_output "$name" "${src%.qy}.expected" "$OUT/$name.actual"
+done
+
+echo
+echo "통과 $pass, 실패 $fail"
+if [ "$fail" -gt 0 ]; then
+    printf "실패한 테스트:%b\n" "$failed_names"
+    exit 1
+fi

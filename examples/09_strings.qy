@@ -1,0 +1,18 @@
+// 4단계: 불변 UTF-8 문자열
+fn greet(name: str) -> str {
+    "안녕, " + name + "!"
+}
+
+fn main() {
+    let s = greet("qylang")
+    print(s)
+    print(s.len())          // 바이트 길이
+    print(s == "안녕, qylang!")
+    print(42.to_str() + "개")
+}
+
+// 출력:
+// 안녕, qylang!
+// 15
+// true
+// 42개

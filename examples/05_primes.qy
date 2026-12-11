@@ -1,0 +1,34 @@
+// 2단계: 중첩 반복, break, bool, 단락 평가
+fn is_prime(n: int) -> bool {
+    if n < 2 {
+        return false
+    }
+    let mut d = 2
+    while d * d <= n {
+        if n % d == 0 {
+            return false
+        }
+        d = d + 1
+    }
+    true
+}
+
+fn main() {
+    let mut count = 0
+    let mut n = 2
+    while true {
+        if is_prime(n) && n > 90 {
+            print(n)
+            break
+        }
+        if is_prime(n) {
+            count = count + 1
+        }
+        n = n + 1
+    }
+    print(count)
+}
+
+// 출력:
+// 97
+// 24

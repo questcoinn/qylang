@@ -1,0 +1,8 @@
+# 빌드 산출물
+/build/
+/tests/.out/
+compile_commands.json
+.cache/
+
+# macOS
+.DS_Store

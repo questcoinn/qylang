@@ -1,0 +1,57 @@
+// 5단계: Option, Result, ? 연산자, panic
+enum ParseError {
+    Empty,
+    BadDigit(str),
+}
+
+fn parse_digit(c: str) -> Result<int, ParseError> {
+    if c == "" {
+        return Err(ParseError.Empty)
+    }
+    let code = c.byte_at(0) - 48
+    if code < 0 || code > 9 {
+        return Err(ParseError.BadDigit(c))
+    }
+    Ok(code)
+}
+
+fn sum_two(a: str, b: str) -> Result<int, ParseError> {
+    let x = parse_digit(a)?
+    let y = parse_digit(b)?
+    Ok(x + y)
+}
+
+fn find(arr: [int], target: int) -> Option<int> {
+    for i in 0..arr.len() {
+        if arr[i] == target {
+            return Some(i)
+        }
+    }
+    None
+}
+
+fn main() {
+    match sum_two("3", "4") {
+        Ok(v) => print(v),
+        Err(_) => print("error"),
+    }
+    match sum_two("3", "x") {
+        Ok(v) => print(v),
+        Err(ParseError.BadDigit(c)) => print("bad digit: " + c),
+        Err(ParseError.Empty) => print("empty"),
+    }
+    match find([10, 20, 30], 20) {
+        Some(i) => print(i),
+        None => print("not found"),
+    }
+    let arr = [1, 2]
+    if arr.len() < 3 {
+        panic("배열이 너무 짧습니다")
+    }
+}
+
+// 출력:
+// 7
+// bad digit: x
+// 1
+// panic: 배열이 너무 짧습니다 (11_option_result.qy:49)
