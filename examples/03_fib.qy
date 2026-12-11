@@ -1,5 +1,5 @@
 // 2단계: 재귀 함수, 표현식 if
-fn fib(n: int) -> int {
+fn fib(n: int) => int {
     if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
 }
 

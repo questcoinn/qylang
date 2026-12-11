@@ -203,7 +203,14 @@ private:
             } while (match(TokenKind::Comma));
         }
         expect(TokenKind::RParen, "')'");
-        if (match(TokenKind::Arrow)) fn.ret = parse_type();
+        if (match(TokenKind::FatArrow)) {
+            fn.ret = parse_type();
+        } else if (check(TokenKind::Arrow)) {
+            // 다른 언어 습관으로 ->를 쓴 경우. 안내만 하고 반환 타입은 그대로 읽어 에러가 이어지지 않게 한다
+            diag_.error(peek().span, "반환 타입은 '=>'로 씁니다 (예: fn f() => int)");
+            advance();
+            fn.ret = parse_type();
+        }
         fn.body = parse_block();
         return fn;
     }

@@ -25,7 +25,7 @@
 
 - 중괄호 블록, 줄바꿈으로 문장 구분
 - `let` 불변, `let mut` 가변, 타입은 이름 뒤 (`let x: int = 1`)
-- `fn name(a: int) -> int { ... }`
+- `fn name(a: int) => int { ... }`
 - 표현식 중심: `if`, 블록, `match`가 값을 반환하고, 블록의 마지막 표현식이 블록의 값
 - null 없음, `Option<T>` / `Result<T, E>`
 - 모듈은 파일 단위, `import a.b`, 공개는 `export`

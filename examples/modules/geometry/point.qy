@@ -4,15 +4,15 @@ export struct Point {
     y: int,
 }
 
-export fn origin() -> Point {
+export fn origin() => Point {
     Point { x: 0, y: 0 }
 }
 
-export fn manhattan(a: Point, b: Point) -> int {
+export fn manhattan(a: Point, b: Point) => int {
     abs(a.x - b.x) + abs(a.y - b.y)
 }
 
 // export가 없으므로 다른 모듈에서 쓸 수 없다
-fn abs(x: int) -> int {
+fn abs(x: int) => int {
     if x < 0 { -x } else { x }
 }

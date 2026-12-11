@@ -1,10 +1,10 @@
 // 식은 왼쪽에서 오른쪽으로 계산한다
-fn t(label: str, v: int) -> int {
+fn t(label: str, v: int) => int {
     print(label)
     v
 }
 
-fn add3(a: int, b: int, c: int) -> int {
+fn add3(a: int, b: int, c: int) => int {
     a + b + c
 }
 

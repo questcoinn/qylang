@@ -1,6 +1,6 @@
 // 5단계: 제네릭(단형화)과 트레잇 제약
 trait Show {
-    fn show(self) -> str
+    fn show(self) => str
 }
 
 struct Point {
@@ -9,13 +9,13 @@ struct Point {
 }
 
 impl Show for Point {
-    fn show(self) -> str {
+    fn show(self) => str {
         "(" + self.x.to_str() + ", " + self.y.to_str() + ")"
     }
 }
 
 impl Show for int {
-    fn show(self) -> str {
+    fn show(self) => str {
         self.to_str()
     }
 }

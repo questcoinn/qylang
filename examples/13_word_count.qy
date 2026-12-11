@@ -3,7 +3,7 @@
 import std.fs
 import std.env
 
-fn index_of(words: [str], w: str) -> Option<int> {
+fn index_of(words: [str], w: str) => Option<int> {
     for i in 0..words.len() {
         if words[i] == w {
             return Some(i)

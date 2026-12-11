@@ -1,5 +1,5 @@
 // 2단계: 중첩 반복, break, bool, 단락 평가
-fn is_prime(n: int) -> bool {
+fn is_prime(n: int) => bool {
     if n < 2 {
         return false
     }

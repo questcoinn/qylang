@@ -5,7 +5,7 @@ struct Point {
 }
 
 impl Point {
-    fn dist2(self, other: Point) -> int {
+    fn dist2(self, other: Point) => int {
         let dx = self.x - other.x
         let dy = self.y - other.y
         dx * dx + dy * dy

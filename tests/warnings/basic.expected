@@ -1,5 +1,5 @@
 tests/warnings/basic.qy:1:6: 경고: 쓰지 않는 매개변수 'n'
- 1 | fn f(n: int, _unused: int) -> int {
+ 1 | fn f(n: int, _unused: int) => int {
    |      ^
    = 도움말: 일부러 쓰지 않는다면 이름 앞에 _를 붙이세요 (예: '_n')
 tests/warnings/basic.qy:2:9: 경고: 쓰지 않는 변수 'x'

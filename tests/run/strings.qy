@@ -1,4 +1,4 @@
-fn pick(b: bool) -> str {
+fn pick(b: bool) => str {
     if b { "예" } else { "아니오" }
 }
 

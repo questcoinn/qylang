@@ -4,7 +4,7 @@ fn main() {
     print(cout + totl)
 }
 
-fn add_one(n: int) -> int {
+fn add_one(n: int) => int {
     n + 1
 }
 

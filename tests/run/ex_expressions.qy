@@ -1,5 +1,5 @@
 // 2단계: 블록 표현식, if 표현식
-fn abs(x: int) -> int {
+fn abs(x: int) => int {
     if x < 0 { -x } else { x }
 }
 

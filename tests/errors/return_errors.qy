@@ -1,4 +1,4 @@
-fn a() -> int {
+fn a() => int {
     return true
 }
 
@@ -6,7 +6,7 @@ fn b() {
     return 1
 }
 
-fn c() -> bool {
+fn c() => bool {
     return
 }
 

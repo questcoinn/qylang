@@ -1,5 +1,5 @@
 // 4단계: 불변 UTF-8 문자열
-fn greet(name: str) -> str {
+fn greet(name: str) => str {
     "안녕, " + name + "!"
 }
 

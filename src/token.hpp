@@ -37,7 +37,8 @@ enum class TokenKind {
     RBrace,
     Comma,
     Colon,
-    Arrow,  // ->
+    FatArrow,  // => (반환 타입, 5단계에서 match 팔)
+    Arrow,     // -> (쓰지 않는다. 반환 타입에 잘못 쓰면 '=>'로 안내하려고 토큰으로 남겨 둔다)
 
     // 연산자
     Plus,

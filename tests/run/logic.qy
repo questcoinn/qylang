@@ -1,4 +1,4 @@
-fn say(label: str, v: bool) -> bool {
+fn say(label: str, v: bool) => bool {
     print(label)
     v
 }

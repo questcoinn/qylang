@@ -1,4 +1,4 @@
-fn f(n: int, _unused: int) -> int {
+fn f(n: int, _unused: int) => int {
     let x = 1
     let mut y = 2
     let mut z = 0
@@ -7,7 +7,7 @@ fn f(n: int, _unused: int) -> int {
     return y + z
 }
 
-fn g() -> int {
+fn g() => int {
     while true {
         break
         print(1)

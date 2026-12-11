@@ -30,6 +30,7 @@ std::string describe(TokenKind kind) {
         case TokenKind::RBrace: return "'}'";
         case TokenKind::Comma: return "','";
         case TokenKind::Colon: return "':'";
+        case TokenKind::FatArrow: return "'=>'";
         case TokenKind::Arrow: return "'->'";
         case TokenKind::Plus: return "'+'";
         case TokenKind::Minus: return "'-'";
@@ -210,7 +211,7 @@ private:
             case '*': if (two('=', TokenKind::StarEq)) return; break;
             case '/': if (two('=', TokenKind::SlashEq)) return; break;
             case '%': if (two('=', TokenKind::PercentEq)) return; break;
-            case '=': if (two('=', TokenKind::EqEq)) return; break;
+            case '=': if (two('=', TokenKind::EqEq) || two('>', TokenKind::FatArrow)) return; break;
             case '!': if (two('=', TokenKind::BangEq)) return; break;
             case '<': if (two('=', TokenKind::LtEq)) return; break;
             case '>': if (two('=', TokenKind::GtEq)) return; break;

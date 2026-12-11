@@ -82,7 +82,7 @@ fn main() {
 **목표:** 변수, 조건문, 반복문, 함수가 동작한다.
 
 ```
-fn fib(n: int) -> int {
+fn fib(n: int) => int {
     if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
 }
 

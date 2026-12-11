@@ -4,7 +4,7 @@ enum ParseError {
     BadDigit(str),
 }
 
-fn parse_digit(c: str) -> Result<int, ParseError> {
+fn parse_digit(c: str) => Result<int, ParseError> {
     if c == "" {
         return Err(ParseError.Empty)
     }
@@ -15,13 +15,13 @@ fn parse_digit(c: str) -> Result<int, ParseError> {
     Ok(code)
 }
 
-fn sum_two(a: str, b: str) -> Result<int, ParseError> {
+fn sum_two(a: str, b: str) => Result<int, ParseError> {
     let x = parse_digit(a)?
     let y = parse_digit(b)?
     Ok(x + y)
 }
 
-fn find(arr: [int], target: int) -> Option<int> {
+fn find(arr: [int], target: int) => Option<int> {
     for i in 0..arr.len() {
         if arr[i] == target {
             return Some(i)
