@@ -54,4 +54,4 @@ fn main() {
 // 7
 // bad digit: x
 // 1
-// panic: 배열이 너무 짧습니다 (11_option_result.qy:49)
+// panic: 배열이 너무 짧습니다 (examples/11_option_result.qy:49:9)

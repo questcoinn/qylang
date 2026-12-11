@@ -1,0 +1,7 @@
+tests/errors/unknown_char.qy:2:13: 에러: 알 수 없는 문자 '$'
+ 2 |     print(3 $ 4)
+   |             ^
+tests/errors/unknown_char.qy:3:13: 에러: 알 수 없는 문자 '#'
+ 3 |     print(5 # 6)
+   |             ^
+에러 2개로 컴파일을 중단했습니다.

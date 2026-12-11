@@ -1,0 +1,4 @@
+tests/errors/print_in_expr.qy:2:11: 에러: print는 값을 돌려주지 않으므로 식 안에서 쓸 수 없습니다
+ 2 |     print(print(1))
+   |           ^^^^^^^^
+에러 1개로 컴파일을 중단했습니다.

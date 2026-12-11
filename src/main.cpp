@@ -1,10 +1,11 @@
-// qylang 컴파일러 드라이버.
-// 0단계: 명령줄 인자만 해석한다. 실제 컴파일은 1단계에서 구현한다.
+// qylang 명령줄 진입점. 인자를 해석해 driver에 넘긴다.
 
 #include <cstdio>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "driver.hpp"
 
 #ifndef QY_VERSION
 #define QY_VERSION  "x.x.x"
@@ -16,19 +17,10 @@ void print_usage() {
     std::fprintf(stderr,
                  "사용법:\n"
                  "  qylang build <파일.qy> [-o <출력 파일>] [--emit-c]\n"
-                 "  qylang --version\n");
-}
-
-struct BuildOptions {
-    std::string input;
-    std::string output = "a.out";
-    bool emit_c = false;  // 실행 파일 대신 생성한 C 코드를 출력한다
-};
-
-int run_build(const BuildOptions& opts) {
-    std::fprintf(stderr, "qylang: '%s' 컴파일은 아직 구현되지 않았습니다 (1단계 작업).\n",
-                 opts.input.c_str());
-    return 1;
+                 "  qylang --version\n"
+                 "\n"
+                 "  --emit-c  실행 파일 대신 생성한 C 코드를 출력한다 (-o가 없으면 표준 출력)\n"
+                 "  QY_CC     사용할 C 컴파일러 (기본값: cc)\n");
 }
 
 }  // namespace
@@ -53,7 +45,7 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    BuildOptions opts;
+    qy::BuildOptions opts;
     for (size_t i = 1; i < args.size(); ++i) {
         if (args[i] == "-o") {
             if (i + 1 >= args.size()) {
@@ -61,6 +53,7 @@ int main(int argc, char** argv) {
                 return 2;
             }
             opts.output = args[++i];
+            opts.output_given = true;
         } else if (args[i] == "--emit-c") {
             opts.emit_c = true;
         } else if (opts.input.empty()) {
@@ -76,5 +69,5 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    return run_build(opts);
+    return qy::run_build(opts);
 }

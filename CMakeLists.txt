@@ -21,6 +21,12 @@ get_filename_component(QY_GC_LIB_DIR ${QY_GC_LIBRARY} DIRECTORY)
 
 add_executable(qylang
   src/main.cpp
+  src/driver.cpp
+  src/source.cpp
+  src/diagnostic.cpp
+  src/lexer.cpp
+  src/parser.cpp
+  src/codegen_c.cpp
 )
 
 target_compile_options(qylang PRIVATE -Wall -Wextra -Wpedantic)

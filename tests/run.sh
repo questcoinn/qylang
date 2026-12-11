@@ -57,7 +57,8 @@ for src in "$ROOT"/tests/run/*.qy; do
     name="run_$(basename "$src" .qy)"
     case "$name" in *"$FILTER"*) ;; *) continue ;; esac
     exe="$OUT/$name"
-    if ! "$QYLANG" build "$src" -o "$exe" 2> "$OUT/$name.build.err"; then
+    # 패닉 메시지의 경로가 실행 위치에 따라 달라지지 않도록 저장소 루트 기준 상대 경로로 넘긴다
+    if ! (cd "$ROOT" && "$QYLANG" build "${src#$ROOT/}" -o "$exe") 2> "$OUT/$name.build.err"; then
         report_fail "$name (컴파일 실패)"
         sed 's/^/     /' "$OUT/$name.build.err"
         continue

@@ -1,0 +1,7 @@
+tests/errors/error_order.qy:2:14: 에러: 식 필요 (현재: ')')
+ 2 |     print(1 +)
+   |              ^
+tests/errors/error_order.qy:3:13: 에러: 알 수 없는 문자 '@'
+ 3 |     print(2 @ 3)
+   |             ^
+에러 2개로 컴파일을 중단했습니다.
