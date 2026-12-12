@@ -49,6 +49,6 @@ fn show_all<T: Show>(items: [T]) => str {
 
 | 트레잇 | 구현된 타입 | 설명 |
 |---|---|---|
-| `Display` | `int`, `bool`, `str`, 직접 구현한 타입 | `to_str(self) => str`. `io.print`가 받는다. prelude에 qylang으로 정의되어 있다. |
+| `Display` | 정수 타입, `bool`, `str`, 직접 구현한 타입 | `to_str(self) => str`. `io.print`가 받는다. prelude에 qylang으로 정의되어 있다. |
 | `Eq` | `==`를 쓸 수 있는 모든 타입 | 자동으로 구현된다. 직접 구현할 수 없다. 제네릭 함수 안에서 `T`끼리 비교하려면 `T: Eq`가 필요하다. |
-| `Hash` | `int`, `str`, `bool` | `hash(self) => int`. `map.Map`의 키에 쓴다. |
+| `Hash` | 정수 타입, `str`, `bool` | `hash(self) => int`. `map.Map`의 키에 쓴다. |

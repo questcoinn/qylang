@@ -18,7 +18,8 @@ using FnId = int;
 // ---- 값 (피연산자) ----
 
 struct ConstInt {
-    int64_t value;
+    int64_t value;           // 2의 보수 비트. u64의 큰 값은 음수로 보인다
+    Type type = Type::Int;   // 정수 타입
 };
 struct ConstBool {
     bool value;
@@ -80,6 +81,7 @@ struct Copy {
 struct Unary {
     UnOp op;
     Value operand;
+    Type type = Type::Int;  // 피연산자 타입 (Neg는 정수, Not은 bool)
 };
 struct Binary {
     BinOp op;
@@ -100,8 +102,9 @@ struct Intrinsic {
     Builtin op;
     std::vector<Value> args;  // 받는 값(receiver)이 있으면 args[0]
     std::optional<Place> target;
-    Type elem;  // 배열 메서드의 원소 타입
+    Type elem;  // 배열 메서드의 원소 타입. 그 밖의 메서드는 받는 값의 타입 (정수 변환·해시에 쓴다)
     SrcLoc loc;
+    Type ret = Type::Error;  // 결과 타입 (정수 변환, 문자열에서 읽은 정수)
 };
 struct StructLit {
     Type type;

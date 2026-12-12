@@ -19,6 +19,7 @@ void TypeTable::clear() {
     adts_.clear();
     adt_ids_.clear();
     boxed_.clear();
+    int_vars_.clear();
     vars_.clear();
     param_names = nullptr;
 }
@@ -192,6 +193,13 @@ std::string type_name(Type t) {
     };
     switch (t.kind) {
         case Type::Kind::Int: return "int";
+        case Type::Kind::I8: return "i8";
+        case Type::Kind::I16: return "i16";
+        case Type::Kind::I32: return "i32";
+        case Type::Kind::U8: return "u8";
+        case Type::Kind::U16: return "u16";
+        case Type::Kind::U32: return "u32";
+        case Type::Kind::U64: return "u64";
         case Type::Kind::Bool: return "bool";
         case Type::Kind::Str: return "str";
         case Type::Kind::Unit: return "()";
@@ -203,9 +211,19 @@ std::string type_name(Type t) {
         case Type::Kind::Param:
             if (tt.param_names && t.id < static_cast<int>(tt.param_names->size())) return (*tt.param_names)[t.id].name;
             return "T" + std::to_string(t.id);
-        case Type::Kind::Var: return "_";
+        case Type::Kind::Var: return tt.is_int_var(t) ? "int" : "_";
     }
     return "?";
+}
+
+bool int_fits(Type t, uint64_t magnitude, bool negative) {
+    int bits = t.bits();
+    if (t.is_signed()) {
+        uint64_t max = (uint64_t{1} << (bits - 1)) - 1;
+        return negative ? magnitude <= max + 1 : magnitude <= max;
+    }
+    if (negative) return magnitude == 0;
+    return bits == 64 || magnitude <= (uint64_t{1} << bits) - 1;
 }
 
 }  // namespace qy

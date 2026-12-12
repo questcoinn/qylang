@@ -1,0 +1,103 @@
+// 크기별 정수 타입: 리터럴 추론, 감싸는 연산, 변환, 문자열 읽기, 비교, 해시
+import std.io
+import std.map
+
+struct Pixel {
+    r: u8,
+    g: u8,
+    b: u8,
+}
+
+fn brighten(p: Pixel, d: u8) => Pixel {
+    Pixel { r: p.r + d, g: p.g + d, b: p.b + d }
+}
+
+fn biggest<T: Display>(xs: [T]) => str {
+    xs[xs.len() - 1].to_str()
+}
+
+fn main() {
+    // 리터럴은 들어갈 자리의 타입을 따른다
+    let x: u8 = 250
+    io.print(x + 10)           // 4 (감싼다)
+    let p = brighten(Pixel { r: 1, g: 128, b: 250 }, 10)
+    io.print(p.r.to_str() + " " + p.g.to_str() + " " + p.b.to_str())
+
+    // 부호 있는 좁은 정수
+    let m: i8 = -128
+    io.print(m - 1)            // 127
+    io.print(-m)               // -128
+    io.print(m / -1)           // -128
+    io.print(m % -1)           // 0
+    let k: i32 = -7
+    io.print(k / 2)            // -3
+    io.print(k % 3)            // -1
+    let s: i16 = 32767
+    io.print(s + 1)            // -32768
+
+    // 부호 없는 64비트
+    let big: u64 = 18446744073709551615
+    io.print(big)
+    io.print(big + 1)          // 0
+    io.print(big / 3)
+    io.print(big % 10)
+    io.print(big > 9223372036854775807)
+    let zero: u32 = 0
+    io.print(zero - 1)         // 4294967295
+
+    // int의 최솟값도 리터럴로 쓸 수 있다
+    io.print(-9223372036854775808)
+
+    // 변환 메서드: 범위를 넘으면 감싼다
+    let n = 300
+    io.print(n.to_u8())        // 44
+    io.print(m.to_u8())        // 128
+    io.print(big.to_i64())     // -1
+    io.print(x.to_i8())        // -6
+    io.print(m.to_i64() * 1000)
+    io.print(k.to_u64())       // 18446744073709551609
+
+    // 문자열에서 읽기: 범위를 넘으면 None
+    io.print("255".to_u8().unwrap_or(0))
+    io.print("256".to_u8().is_some())
+    io.print("-1".to_u64().is_some())
+    io.print("18446744073709551615".to_u64().unwrap_or(0))
+    io.print("-128".to_i8().unwrap_or(0))
+    io.print("-129".to_i8().is_some())
+    io.print("123".to_i64().unwrap_or(0) + 1)
+
+    // 범위 반복과 복합 대입
+    let mut sum: u16 = 0
+    for i in 0..10 {
+        let j: u16 = i.to_u16()
+        sum += j * 1000
+    }
+    io.print(sum)              // 45000
+    let lo: u8 = 250
+    let hi: u8 = 253
+    for b in lo..hi {
+        io.print(b)
+    }
+
+    // 배열, 제네릭, Display
+    let v: [u16] = [1, 2, 65535]
+    io.print(v[2] + v[0])      // 0
+    io.print(biggest(v))
+    let w = [10, 20]           // [int]
+    io.print(w[0] * 3)
+
+    // match와 비교
+    match x {
+        0 => io.print("영")
+        250 => io.print("이백오십")
+        _ => io.print("다른 값")
+    }
+    io.print(x == 250 && k < 0 && big != 0)
+
+    // 맵 키
+    let mut counts: map.Map<u8, int> = map.new()
+    counts.set(7, 1)
+    counts.set(7, 2)
+    io.print(counts.get(7).unwrap_or(0))
+    io.print(x.hash() == 250.to_u8().hash())
+}

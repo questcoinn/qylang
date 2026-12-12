@@ -1,0 +1,6 @@
+import std.io
+
+fn main() {
+    let d: u64 = 18446744073709551616
+    io.print(d)
+}

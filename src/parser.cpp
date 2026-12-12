@@ -730,10 +730,10 @@ private:
         switch (tok.kind) {
             case TokenKind::Int: {
                 advance();
-                int64_t value = 0;
+                uint64_t value = 0;
                 auto [ptr, ec] = std::from_chars(tok.text.data(), tok.text.data() + tok.text.size(), value);
                 if (ec != std::errc{}) {
-                    fail(tok, "정수가 너무 큽니다 (최대 9223372036854775807)");
+                    fail(tok, "정수가 너무 큽니다 (최대 18446744073709551615)");
                 }
                 return make_expr(tok.span, IntLit{value});
             }
@@ -881,10 +881,9 @@ private:
                 const Token& num = expect(TokenKind::Int, "정수");
                 uint64_t value = 0;
                 auto [ptr, ec] = std::from_chars(num.text.data(), num.text.data() + num.text.size(), value);
-                uint64_t limit = neg ? 9223372036854775808ULL : 9223372036854775807ULL;
-                if (ec != std::errc{} || value > limit) fail(num, "정수가 너무 큽니다 (최대 9223372036854775807)");
-                int64_t v = neg ? static_cast<int64_t>(0 - value) : static_cast<int64_t>(value);
-                return Pattern{Span{tok.span.start, num.span.end}, LitPat{v}};
+                if (ec != std::errc{}) fail(num, "정수가 너무 큽니다 (최대 18446744073709551615)");
+                int64_t v = static_cast<int64_t>(neg ? 0 - value : value);
+                return Pattern{Span{tok.span.start, num.span.end}, LitPat{v, neg}};
             }
             case TokenKind::Str:
                 advance();

@@ -127,6 +127,15 @@ private:
         llvm::DIType* i64 = di_basic("int", 64, dw::DW_ATE_signed);
         switch (t.kind) {
             case Type::Kind::Int: return i64;
+            case Type::Kind::I8:
+            case Type::Kind::I16:
+            case Type::Kind::I32:
+            case Type::Kind::U8:
+            case Type::Kind::U16:
+            case Type::Kind::U32:
+            case Type::Kind::U64:
+                return di_basic(type_name(t).c_str(), static_cast<uint64_t>(t.bits()),
+                                t.is_signed() ? dw::DW_ATE_signed : dw::DW_ATE_unsigned);
             case Type::Kind::Bool: return di_basic("bool", 8, dw::DW_ATE_boolean);
             case Type::Kind::Str: {
                 llvm::DIType* bytes = di_->createPointerType(di_basic("char", 8, dw::DW_ATE_unsigned_char), 64);
@@ -214,6 +223,13 @@ private:
     llvm::Type* ty(Type t) {
         switch (t.kind) {
             case Type::Kind::Int: return i64_;
+            case Type::Kind::I8:
+            case Type::Kind::I16:
+            case Type::Kind::I32:
+            case Type::Kind::U8:
+            case Type::Kind::U16:
+            case Type::Kind::U32:
+            case Type::Kind::U64: return b_.getIntNTy(static_cast<unsigned>(t.bits()));
             case Type::Kind::Bool: return i1_;
             case Type::Kind::Str: return str_ty_;
             case Type::Kind::Array: return arr_ty_;
@@ -399,7 +415,11 @@ private:
     // ---- 값과 저장 위치 ----
 
     llvm::Value* val(const ir::Value& v) {
-        if (auto* c = std::get_if<ir::ConstInt>(&v)) return llvm::ConstantInt::get(i64_, c->value, true);
+        if (auto* c = std::get_if<ir::ConstInt>(&v)) {
+            auto bits = static_cast<uint64_t>(c->value);
+            if (c->type.bits() < 64) bits &= (uint64_t{1} << c->type.bits()) - 1;  // 2의 보수 비트를 타입 크기로 자른다
+            return llvm::ConstantInt::get(ty(c->type), bits, false);
+        }
         if (auto* c = std::get_if<ir::ConstBool>(&v)) return llvm::ConstantInt::get(i1_, c->value);
         if (auto* c = std::get_if<ir::ConstStr>(&v)) return str_const(c->bytes);
         ir::LocalId id = std::get<ir::Local>(v).id;
@@ -509,7 +529,7 @@ private:
     }
 
     llvm::Value* eq(Type t, llvm::Value* a, llvm::Value* b) {
-        if (t == Type::Int || t == Type::Bool) return b_.CreateICmpEQ(a, b);
+        if (t.is_integer() || t == Type::Bool) return b_.CreateICmpEQ(a, b);
         if (t == Type::Unit) return b_.getTrue();
         if (t == Type::Str) return str_eq(a, b);
         return b_.CreateCall(eq_fn(t), {a, b});
@@ -619,7 +639,7 @@ private:
         if (auto* c = std::get_if<ir::Copy>(&rv)) return copy(c->type, coerce(val(c->value), ty(c->type)));
         if (auto* u = std::get_if<ir::Unary>(&rv)) {
             llvm::Value* x = val(u->operand);
-            return u->op == ir::UnOp::Neg ? b_.CreateSub(llvm::ConstantInt::get(i64_, 0), x) : b_.CreateNot(x);
+            return u->op == ir::UnOp::Neg ? b_.CreateSub(llvm::ConstantInt::get(x->getType(), 0), x) : b_.CreateNot(x);
         }
         if (auto* bin = std::get_if<ir::Binary>(&rv)) return binary(*bin);
         if (auto* c = std::get_if<ir::Call>(&rv)) return call(*c);
@@ -720,36 +740,39 @@ private:
             l = b_.CreateCall(rt("qyl_str_cmp", i64_, {ptr_, ptr_}), {spill(l), spill(r)});
             r = llvm::ConstantInt::get(i64_, 0);
         }
+        bool signed_ = bin.operand_type == Type::Str || bin.operand_type.is_signed();
         switch (bin.op) {
             // 정수 오버플로는 2의 보수로 감싼다. nsw를 붙이지 않으므로 LLVM에서도 정의된 동작이다
             case ir::BinOp::Add: return b_.CreateAdd(l, r);
             case ir::BinOp::Sub: return b_.CreateSub(l, r);
             case ir::BinOp::Mul: return b_.CreateMul(l, r);
-            case ir::BinOp::Div: return div_mod(true, l, r, bin.loc);
-            case ir::BinOp::Mod: return div_mod(false, l, r, bin.loc);
-            case ir::BinOp::Lt: return b_.CreateICmpSLT(l, r);
-            case ir::BinOp::Le: return b_.CreateICmpSLE(l, r);
-            case ir::BinOp::Gt: return b_.CreateICmpSGT(l, r);
-            case ir::BinOp::Ge: return b_.CreateICmpSGE(l, r);
+            case ir::BinOp::Div: return div_mod(true, signed_, l, r, bin.loc);
+            case ir::BinOp::Mod: return div_mod(false, signed_, l, r, bin.loc);
+            case ir::BinOp::Lt: return signed_ ? b_.CreateICmpSLT(l, r) : b_.CreateICmpULT(l, r);
+            case ir::BinOp::Le: return signed_ ? b_.CreateICmpSLE(l, r) : b_.CreateICmpULE(l, r);
+            case ir::BinOp::Gt: return signed_ ? b_.CreateICmpSGT(l, r) : b_.CreateICmpUGT(l, r);
+            case ir::BinOp::Ge: return signed_ ? b_.CreateICmpSGE(l, r) : b_.CreateICmpUGE(l, r);
             default: return l;
         }
     }
 
-    // 0으로 나누면 패닉한다. INT64_MIN / -1은 오버플로이므로 -1로 나눌 때는 sdiv 대신 부호만 바꾼다
-    llvm::Value* div_mod(bool is_div, llvm::Value* l, llvm::Value* r, ir::SrcLoc at) {
+    // 0으로 나누면 패닉한다. 최솟값 / -1은 오버플로이므로 -1로 나눌 때는 sdiv 대신 부호만 바꾼다
+    llvm::Value* div_mod(bool is_div, bool is_signed, llvm::Value* l, llvm::Value* r, ir::SrcLoc at) {
+        llvm::Type* t = l->getType();
         llvm::Function* f = b_.GetInsertBlock()->getParent();
         auto* zero = llvm::BasicBlock::Create(ctx_, "div.zero", f);
         auto* ok = llvm::BasicBlock::Create(ctx_, "div.ok", f);
-        b_.CreateCondBr(b_.CreateICmpEQ(r, llvm::ConstantInt::get(i64_, 0)), zero, ok);
+        b_.CreateCondBr(b_.CreateICmpEQ(r, llvm::ConstantInt::get(t, 0)), zero, ok);
         b_.SetInsertPoint(zero);
         b_.CreateCall(rt("qyl_panic", b_.getVoidTy(), {ptr_, ptr_}, true),
                       {loc(at), cstr(is_div ? "0으로 나누었습니다" : "0으로 나머지 연산을 했습니다")});
         b_.CreateUnreachable();
         b_.SetInsertPoint(ok);
-        llvm::Value* minus_one = b_.CreateICmpEQ(r, llvm::ConstantInt::get(i64_, -1, true));
-        llvm::Value* safe = b_.CreateSelect(minus_one, llvm::ConstantInt::get(i64_, 1), r);
-        if (is_div) return b_.CreateSelect(minus_one, b_.CreateSub(llvm::ConstantInt::get(i64_, 0), l), b_.CreateSDiv(l, safe));
-        return b_.CreateSelect(minus_one, llvm::ConstantInt::get(i64_, 0), b_.CreateSRem(l, safe));
+        if (!is_signed) return is_div ? b_.CreateUDiv(l, r) : b_.CreateURem(l, r);
+        llvm::Value* minus_one = b_.CreateICmpEQ(r, llvm::Constant::getAllOnesValue(t));
+        llvm::Value* safe = b_.CreateSelect(minus_one, llvm::ConstantInt::get(t, 1), r);
+        if (is_div) return b_.CreateSelect(minus_one, b_.CreateSub(llvm::ConstantInt::get(t, 0), l), b_.CreateSDiv(l, safe));
+        return b_.CreateSelect(minus_one, llvm::ConstantInt::get(t, 0), b_.CreateSRem(l, safe));
     }
 
     llvm::Value* intrinsic(const ir::Intrinsic& in) {
@@ -794,11 +817,17 @@ private:
             case Builtin::StrStartsWith:
                 return truthy(b_.CreateCall(rt("qyl_str_starts_with", i64_, {ptr_, ptr_}), {sarg(0), sarg(1)}));
             case Builtin::StrParseOk:
-                return truthy(b_.CreateCall(rt("qyl_str_parse_ok", i64_, {ptr_}), {sarg(0)}));
-            case Builtin::StrParseValue: return b_.CreateCall(rt("qyl_str_parse_value", i64_, {ptr_}), {sarg(0)});
+                return truthy(b_.CreateCall(rt("qyl_str_parse_ok", i64_, {ptr_, i64_, i64_}),
+                                            {sarg(0), llvm::ConstantInt::get(i64_, static_cast<uint64_t>(in.ret.bits())),
+                                             llvm::ConstantInt::get(i64_, in.ret.is_signed() ? 1 : 0)}));
+            case Builtin::StrParseValue:
+                return b_.CreateTrunc(b_.CreateCall(rt("qyl_str_parse_value", i64_, {ptr_}), {sarg(0)}), ty(in.ret));
+            case Builtin::IntConv: return b_.CreateIntCast(arg(0), ty(in.ret), in.elem.is_signed());
             case Builtin::IntToStr: return out_call("qyl_int_to_str", str_ty_, {i64_}, {coerce(arg(0), i64_)});
+            case Builtin::U64ToStr: return out_call("qyl_u64_to_str", str_ty_, {i64_}, {arg(0)});
             case Builtin::BoolToStr: return out_call("qyl_bool_to_str", str_ty_, {i64_}, {coerce(arg(0), i64_)});
-            case Builtin::HashInt: return b_.CreateCall(rt("qy_hash_int", i64_, {i64_}), {coerce(arg(0), i64_)});
+            case Builtin::HashInt:
+                return b_.CreateCall(rt("qy_hash_int", i64_, {i64_}), {b_.CreateIntCast(arg(0), i64_, in.elem.is_signed())});
             case Builtin::HashBool: return b_.CreateCall(rt("qy_hash_int", i64_, {i64_}), {coerce(arg(0), i64_)});
             case Builtin::HashStr: return b_.CreateCall(rt("qyl_hash_str", i64_, {ptr_}), {sarg(0)});
             case Builtin::Args: return out_call("qyl_args", arr_ty_, {}, {});

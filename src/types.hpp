@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -14,7 +15,14 @@ namespace qy {
 
 struct Type {
     enum class Kind : uint8_t {
-        Int,     // 64비트 부호 있는 정수
+        Int,     // 64비트 부호 있는 정수 (i64)
+        I8,
+        I16,
+        I32,
+        U8,
+        U16,
+        U32,
+        U64,
         Bool,
         Str,     // 불변 UTF-8 문자열
         Unit,    // 값 없음. 반환 타입이 없는 함수, else 없는 if, while 등
@@ -33,7 +41,19 @@ struct Type {
     constexpr Type() = default;
     constexpr Type(Kind k, int32_t i = -1) : kind(k), id(i) {}
 
-    static const Type Int, Bool, Str, Unit, Never, Error;
+    static const Type Int, I8, I16, I32, U8, U16, U32, U64, Bool, Str, Unit, Never, Error;
+
+    // 정수 타입 (int, i8 ~ u64)
+    bool is_integer() const { return kind >= Kind::Int && kind <= Kind::U64; }
+    bool is_signed() const { return kind >= Kind::Int && kind <= Kind::I32; }
+    int bits() const {
+        switch (kind) {
+            case Kind::I8: case Kind::U8: return 8;
+            case Kind::I16: case Kind::U16: return 16;
+            case Kind::I32: case Kind::U32: return 32;
+            default: return 64;
+        }
+    }
 
     bool is_struct() const { return kind == Kind::Struct; }
     bool is_enum() const { return kind == Kind::Enum; }
@@ -47,6 +67,13 @@ struct Type {
 };
 
 inline constexpr Type Type::Int{Type::Kind::Int};
+inline constexpr Type Type::I8{Type::Kind::I8};
+inline constexpr Type Type::I16{Type::Kind::I16};
+inline constexpr Type Type::I32{Type::Kind::I32};
+inline constexpr Type Type::U8{Type::Kind::U8};
+inline constexpr Type Type::U16{Type::Kind::U16};
+inline constexpr Type Type::U32{Type::Kind::U32};
+inline constexpr Type Type::U64{Type::Kind::U64};
 inline constexpr Type Type::Bool{Type::Kind::Bool};
 inline constexpr Type Type::Str{Type::Kind::Str};
 inline constexpr Type Type::Unit{Type::Kind::Unit};
@@ -154,6 +181,15 @@ public:
     // 안쪽까지 모두 따라간 타입. 아직 정해지지 않은 변수는 그대로 남는다
     Type zonk(Type t);
     void bind(Type var, Type t) { vars_[var.id] = t; }
+    // 정수여야 하는 변수 (정수 리터럴의 타입). 정해지지 않은 채 보여 줄 때는 int로 보인다
+    bool is_int_var(Type var) const { return var.is_var() && int_vars_.count(var.id); }
+    bool mark_int(Type var) { return int_vars_.insert(var.id).second; }
+    void unmark_int(Type var) { int_vars_.erase(var.id); }
+    std::vector<Type> int_vars() const {
+        std::vector<Type> out;
+        for (int id : int_vars_) out.emplace_back(Type::Kind::Var, id);
+        return out;
+    }
     void unbind(Type var) { vars_[var.id].reset(); }
     bool has_var(Type t);                 // 아직 정해지지 않은 변수가 들어 있는가 (zonk 뒤에 쓴다)
     bool occurs(Type var, Type t);        // t 안에 var가 들어 있는가
@@ -182,9 +218,21 @@ private:
     std::vector<AdtInst> adts_;
     std::map<std::string, int> adt_ids_;
     std::vector<std::optional<Type>> vars_;
+    std::set<int> int_vars_;
 };
 
 TypeTable& type_table();
+
+// 정수 타입 이름과 타입. int는 i64의 다른 이름이다
+struct IntTypeName {
+    const char* name;
+    Type type;
+};
+inline constexpr IntTypeName kIntTypes[] = {{"i8", Type::I8},   {"i16", Type::I16}, {"i32", Type::I32},
+                                            {"i64", Type::Int}, {"u8", Type::U8},   {"u16", Type::U16},
+                                            {"u32", Type::U32}, {"u64", Type::U64}};
+// 정수 타입 t의 값 범위에 값이 들어가는가. magnitude는 절댓값, negative면 음수
+bool int_fits(Type t, uint64_t magnitude, bool negative);
 
 // 사용자에게 보여 줄 타입 이름. 예: int, [str], Point, Pair<int, str>, ()
 std::string type_name(Type t);

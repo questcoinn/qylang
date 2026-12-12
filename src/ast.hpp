@@ -58,7 +58,9 @@ enum class Builtin {
     StrParseOk,     // 정수로 읽을 수 있는가
     StrParseValue,  // 읽은 정수
     // 변환
+    IntConv,   // 정수 타입끼리: x.to_u8(). 범위를 넘으면 감싼다
     IntToStr,
+    U64ToStr,
     BoolToStr,
     // Hash 트레잇
     HashInt,
@@ -103,7 +105,8 @@ bool is_arithmetic(BinaryOp op);
 bool is_comparison(BinaryOp op);  // == != < <= > >=
 
 struct IntLit {
-    int64_t value;
+    uint64_t value;         // 적은 수 그대로. 타입 범위 검사는 sema가 한다
+    bool negated = false;   // sema가 채움. 바로 앞에 단항 -가 붙었는가 (-128은 i8 범위 안이다)
 };
 
 struct BoolLit {
@@ -222,7 +225,8 @@ struct IdentPat {
 };
 
 struct LitPat {
-    std::variant<int64_t, bool, std::string> value;
+    std::variant<int64_t, bool, std::string> value;  // 정수는 2의 보수 비트 (u64의 큰 값은 음수로 보인다)
+    bool negative = false;                            // 정수 패턴 앞에 -를 썼는가
 };
 
 // Shape.Circle(r), Some(x), shapes.Shape.Empty

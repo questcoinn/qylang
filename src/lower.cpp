@@ -434,13 +434,15 @@ private:
     // for를 loop로 푼다 (docs/internals/ir.md#for-풀기)
     void lower(const ForStmt& s) {
         ir::LocalId counter;
+        Type counter_type = Type::Int;
         ir::Value end;
         std::optional<ir::LocalId> array;
         if (s.range_end) {
             auto bounds = lower_operands({s.iter.get(), s.range_end.get()});
             if (!bounds) return;
-            counter = std::get<ir::Local>(assign_temp(Type::Int, ir::Use{(*bounds)[0]})).id;
-            end = assign_temp(Type::Int, ir::Use{(*bounds)[1]});
+            counter_type = T(s.iter->type);
+            counter = std::get<ir::Local>(assign_temp(counter_type, ir::Use{(*bounds)[0]})).id;
+            end = assign_temp(counter_type, ir::Use{(*bounds)[1]});
         } else {
             std::optional<ir::Value> v = lower_expr(*s.iter);
             if (!v) return;
@@ -459,7 +461,8 @@ private:
 
         ir::Loop loop;
         with_block(loop.body, [&] {
-            ir::Value more = assign_temp(Type::Bool, ir::Binary{ir::BinOp::Lt, ir::Local{counter}, end, Type::Int, {}});
+            ir::Value more =
+                assign_temp(Type::Bool, ir::Binary{ir::BinOp::Lt, ir::Local{counter}, end, counter_type, {}});
             emit_break_unless(more);
             if (array) {
                 ir::Place elem{*array, {ir::ProjIndex{ir::Local{counter}, loc(s.iter->span)}}};
@@ -467,7 +470,7 @@ private:
             }
             if (s.index_local != kNoLocal) emit(ir::Assign{ir::place_of(s.index_local), ir::Use{ir::Local{counter}}});
             emit(ir::Assign{ir::place_of(counter),
-                            ir::Binary{ir::BinOp::Add, ir::Local{counter}, ir::ConstInt{1}, Type::Int, {}}});
+                            ir::Binary{ir::BinOp::Add, ir::Local{counter}, ir::ConstInt{1, counter_type}, counter_type, {}}});
             lower_block(s.body);
         });
         emit(std::move(loop));
@@ -479,7 +482,9 @@ private:
         return std::visit([&](const auto& node) { return lower(e, node); }, e.kind);
     }
 
-    std::optional<ir::Value> lower(const Expr&, const IntLit& lit) { return ir::ConstInt{lit.value}; }
+    std::optional<ir::Value> lower(const Expr& e, const IntLit& lit) {
+        return ir::ConstInt{static_cast<int64_t>(lit.value), T(e.type)};
+    }
     std::optional<ir::Value> lower(const Expr&, const BoolLit& lit) { return ir::ConstBool{lit.value}; }
     std::optional<ir::Value> lower(const Expr&, const StrLit& lit) { return ir::ConstStr{lit.value}; }
     std::optional<ir::Value> lower(const Expr&, const UnitLit&) { return std::nullopt; }
@@ -491,14 +496,14 @@ private:
 
         // 상수는 바로 계산한다 (-5 같은 음수 리터럴이 흔하다)
         if (auto* c = std::get_if<ir::ConstInt>(&*operand); c && u.op == UnaryOp::Neg) {
-            return ir::ConstInt{static_cast<int64_t>(0 - static_cast<uint64_t>(c->value))};
+            return ir::ConstInt{static_cast<int64_t>(0 - static_cast<uint64_t>(c->value)), c->type};
         }
         if (auto* c = std::get_if<ir::ConstBool>(&*operand); c && u.op == UnaryOp::Not) {
             return ir::ConstBool{!c->value};
         }
 
         ir::UnOp op = u.op == UnaryOp::Neg ? ir::UnOp::Neg : ir::UnOp::Not;
-        return assign_temp(T(e.type), ir::Unary{op, *operand});
+        return assign_temp(T(e.type), ir::Unary{op, *operand, T(u.operand->type)});
     }
 
     std::optional<ir::Value> lower(const Expr& e, const BinaryExpr& b) {
@@ -566,9 +571,9 @@ private:
         // 타입 매개변수 값의 트레잇 메서드: 실제 타입의 구현을 찾는다
         if (call.trait >= 0) {
             if (call.trait == kHashTrait) {
-                builtin = recv_type == Type::Int   ? Builtin::HashInt
-                          : recv_type == Type::Str ? Builtin::HashStr
-                                                   : Builtin::HashBool;
+                builtin = recv_type.is_integer() ? Builtin::HashInt
+                          : recv_type == Type::Str   ? Builtin::HashStr
+                                                     : Builtin::HashBool;
             } else {
                 int impl = tt_.find_impl(call.trait, recv_type);
                 fn = tt_.impls[impl].methods.at(call.trait_method);
@@ -590,8 +595,9 @@ private:
         ir::Rvalue rv;
         Type ret;
         if (builtin != Builtin::None) {
-            Type elem = recv_type.is_array() ? tt_.elem(recv_type) : Type::Error;
-            rv = ir::Intrinsic{builtin, std::move(*args), self_ref, elem, loc(e.span)};
+            Type elem = recv_type.is_array() ? tt_.elem(recv_type) : recv_type;
+            if (!call.has_receiver && !call.args.empty()) elem = T(call.args[0]->type);  // __qy_int_to_str(x)
+            rv = ir::Intrinsic{builtin, std::move(*args), self_ref, elem, loc(e.span), T(e.type)};
             ret = T(e.type);
         } else {
             // prelude 함수 안에서 패닉하면 부른 곳을 보여 준다. 메서드면 메서드 이름 위치
@@ -621,12 +627,13 @@ private:
         const EnumDef& def = tt_.edef(option);
         int some = def.variant_index.at("Some");
         int none = def.variant_index.at("None");
-        ir::Value ok = assign_temp(Type::Bool, ir::Intrinsic{Builtin::StrParseOk, {s}, std::nullopt, Type::Error, l});
+        Type target = tt_.inst(option).args[0];
+        ir::Value ok = assign_temp(Type::Bool, ir::Intrinsic{Builtin::StrParseOk, {s}, std::nullopt, Type::Error, l, target});
         ir::LocalId result = new_temp(option);
         ir::If branch{ok, {}, {}};
         with_block(branch.then_block, [&] {
             ir::Value v =
-                assign_temp(Type::Int, ir::Intrinsic{Builtin::StrParseValue, {s}, std::nullopt, Type::Error, l});
+                assign_temp(target, ir::Intrinsic{Builtin::StrParseValue, {s}, std::nullopt, Type::Error, l, target});
             emit(ir::Assign{ir::place_of(result), ir::EnumLit{option, some, {v}}});
         });
         with_block(branch.else_block,
@@ -816,7 +823,7 @@ private:
         } else if (auto* lit = std::get_if<LitPat>(&p.kind)) {
             ir::Value c;
             if (auto* i = std::get_if<int64_t>(&lit->value)) {
-                c = ir::ConstInt{*i};
+                c = ir::ConstInt{*i, type};
             } else if (auto* b = std::get_if<bool>(&lit->value)) {
                 c = ir::ConstBool{*b};
             } else {

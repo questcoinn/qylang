@@ -50,6 +50,13 @@ std::string c_type(Type t) {
     TypeTable& tt = type_table();
     switch (t.kind) {
         case Type::Kind::Int: return "int64_t";
+        case Type::Kind::I8: return "int8_t";
+        case Type::Kind::I16: return "int16_t";
+        case Type::Kind::I32: return "int32_t";
+        case Type::Kind::U8: return "uint8_t";
+        case Type::Kind::U16: return "uint16_t";
+        case Type::Kind::U32: return "uint32_t";
+        case Type::Kind::U64: return "uint64_t";
         case Type::Kind::Bool: return "bool";
         case Type::Kind::Str: return "qy_str";
         case Type::Kind::Unit: return "uint8_t";
@@ -61,7 +68,7 @@ std::string c_type(Type t) {
 }
 
 const char* c_zero(Type t) {
-    if (t == Type::Int || t == Type::Unit) return "0";
+    if (t.is_integer() || t == Type::Unit) return "0";
     if (t == Type::Bool) return "false";
     return "{0}";
 }
@@ -285,7 +292,7 @@ private:
 
     // == 의 C 식. 필요한 비교 함수를 eq_types_에 모은다
     std::string eq_expr(Type t, const std::string& a, const std::string& b) {
-        if (t == Type::Int || t == Type::Bool) return "(" + a + " == " + b + ")";
+        if (t.is_integer() || t == Type::Bool) return "(" + a + " == " + b + ")";
         if (t == Type::Unit) return "true";
         if (t == Type::Str) return "qy_str_eq(" + a + ", " + b + ")";
         if (!eq_seen_.count(t)) {
@@ -407,6 +414,7 @@ private:
     std::string value(const ir::Value& v) const {
         if (auto* c = std::get_if<ir::ConstInt>(&v)) {
             // INT64_C(-9223372036854775808)는 양수 리터럴의 부호 반전으로 읽혀 범위를 넘는다
+            if (!c->type.is_signed()) return "UINT64_C(" + std::to_string(static_cast<uint64_t>(c->value)) + ")";
             if (c->value == INT64_MIN) return "INT64_MIN";
             return "INT64_C(" + std::to_string(c->value) + ")";
         }
@@ -462,7 +470,9 @@ private:
         if (auto* r = std::get_if<ir::Read>(&rv)) return place(r->place);
         if (auto* c = std::get_if<ir::Copy>(&rv)) return copy_fn(c->type) + "(" + value(c->value) + ")";
         if (auto* u = std::get_if<ir::Unary>(&rv)) {
-            return u->op == ir::UnOp::Neg ? "qy_neg(" + value(u->operand) + ")" : "!" + value(u->operand);
+            if (u->op == ir::UnOp::Not) return "!" + value(u->operand);
+            if (u->type == Type::Int) return "qy_neg(" + value(u->operand) + ")";
+            return "(" + c_type(u->type) + ")qy_neg(" + value(u->operand) + ")";
         }
         if (auto* b = std::get_if<ir::Binary>(&rv)) return binary(*b);
         if (auto* c = std::get_if<ir::Call>(&rv)) {
@@ -515,6 +525,26 @@ private:
                 default: break;
             }
         }
+        Type t = b.operand_type;
+        if (t.is_integer() && t != Type::Int && b.op != ir::BinOp::Lt && b.op != ir::BinOp::Le &&
+            b.op != ir::BinOp::Gt && b.op != ir::BinOp::Ge) {
+            // 좁은 정수와 부호 없는 정수: 64비트로 계산한 뒤 잘라서 감싼다
+            std::string ct = "(" + c_type(t) + ")";
+            if (t.is_signed()) {
+                ir::Binary wide = b;
+                wide.operand_type = Type::Int;
+                return ct + "(" + binary(wide) + ")";
+            }
+            std::string ul = "(uint64_t)(" + l + ")", ur = "(uint64_t)(" + r + ")";
+            switch (b.op) {
+                case ir::BinOp::Add: return ct + "(" + ul + " + " + ur + ")";
+                case ir::BinOp::Sub: return ct + "(" + ul + " - " + ur + ")";
+                case ir::BinOp::Mul: return ct + "(" + ul + " * " + ur + ")";
+                case ir::BinOp::Div: return ct + "qy_divu(" + ul + ", " + ur + ", " + loc(b.loc) + ")";
+                case ir::BinOp::Mod: return ct + "qy_modu(" + ul + ", " + ur + ", " + loc(b.loc) + ")";
+                default: break;
+            }
+        }
         switch (b.op) {
             case ir::BinOp::Add: return "qy_add(" + l + ", " + r + ")";
             case ir::BinOp::Sub: return "qy_sub(" + l + ", " + r + ")";
@@ -549,11 +579,15 @@ private:
             case Builtin::StrTrim: return "qy_str_trim(" + arg(0) + ")";
             case Builtin::StrContains: return "qy_str_contains(" + arg(0) + ", " + arg(1) + ")";
             case Builtin::StrStartsWith: return "qy_str_starts_with(" + arg(0) + ", " + arg(1) + ")";
-            case Builtin::StrParseOk: return "qy_str_parse_ok(" + arg(0) + ")";
-            case Builtin::StrParseValue: return "qy_str_parse_value(" + arg(0) + ")";
+            case Builtin::StrParseOk:
+                return "qy_str_parse_ok(" + arg(0) + ", " + std::to_string(in.ret.bits()) + ", " +
+                       (in.ret.is_signed() ? "true" : "false") + ")";
+            case Builtin::StrParseValue: return "(" + c_type(in.ret) + ")qy_str_parse_value(" + arg(0) + ")";
+            case Builtin::IntConv: return "(" + c_type(in.ret) + ")(" + arg(0) + ")";
             case Builtin::IntToStr: return "qy_int_to_str(" + arg(0) + ")";
+            case Builtin::U64ToStr: return "qy_u64_to_str(" + arg(0) + ")";
             case Builtin::BoolToStr: return "qy_bool_to_str(" + arg(0) + ")";
-            case Builtin::HashInt: return "qy_hash_int(" + arg(0) + ")";
+            case Builtin::HashInt: return "qy_hash_int((int64_t)(" + arg(0) + "))";
             case Builtin::HashStr: return "qy_hash_str(" + arg(0) + ")";
             case Builtin::HashBool: return "qy_hash_int(" + arg(0) + " ? 1 : 0)";
             case Builtin::Args: return "qy_args()";

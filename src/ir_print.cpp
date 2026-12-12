@@ -72,7 +72,11 @@ private:
     }
 
     std::string value(const Value& v) const {
-        if (auto* c = std::get_if<ConstInt>(&v)) return std::to_string(c->value);
+        if (auto* c = std::get_if<ConstInt>(&v)) {
+            if (c->type == Type::Int) return std::to_string(c->value);
+            std::string n = c->type.is_signed() ? std::to_string(c->value) : std::to_string(static_cast<uint64_t>(c->value));
+            return n + type_name(c->type);  // 200u8
+        }
         if (auto* c = std::get_if<ConstBool>(&v)) return c->value ? "true" : "false";
         if (auto* c = std::get_if<ConstStr>(&v)) return quote(c->bytes);
         return local(std::get<Local>(v).id);
@@ -166,6 +170,8 @@ private:
             case Builtin::StrContains: return "str_contains";
             case Builtin::StrStartsWith: return "str_starts_with";
             case Builtin::IntToStr: return "int_to_str";
+            case Builtin::U64ToStr: return "u64_to_str";
+            case Builtin::IntConv: return "int_conv";
             case Builtin::BoolToStr: return "bool_to_str";
         }
         return "?";

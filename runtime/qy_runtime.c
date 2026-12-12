@@ -220,6 +220,14 @@ qy_str qy_int_to_str(int64_t v) {
     return (qy_str){buf, n};
 }
 
+qy_str qy_u64_to_str(uint64_t v) {
+    char tmp[32];
+    int n = snprintf(tmp, sizeof tmp, "%llu", (unsigned long long)v);
+    char *buf = qy_alloc_bytes(n);
+    memcpy(buf, tmp, (size_t)n);
+    return (qy_str){buf, n};
+}
+
 qy_str qy_bool_to_str(bool v) { return v ? (qy_str){"true", 4} : (qy_str){"false", 5}; }
 
 /* ---- 입출력 ---- */
@@ -339,18 +347,24 @@ bool qy_stdin_eof(void) { return qy_eof; }
 
 void *qy_alloc(int64_t size) { return GC_MALLOC((size_t)(size > 0 ? size : 1)); }
 
-bool qy_str_parse_ok(qy_str s) {
+bool qy_str_parse_ok(qy_str s, int64_t bits, bool is_signed) {
     int64_t i = 0;
     if (s.len > 0 && (s.ptr[0] == '-' || s.ptr[0] == '+')) i = 1;
     if (i == s.len) return false;
     bool neg = s.ptr[0] == '-';
     uint64_t v = 0;
-    uint64_t limit = neg ? 9223372036854775808ULL : 9223372036854775807ULL;
+    uint64_t limit;
+    if (is_signed) {
+        uint64_t max = (UINT64_C(1) << (bits - 1)) - 1;
+        limit = neg ? max + 1 : max;
+    } else {
+        limit = neg ? 0 : bits == 64 ? UINT64_MAX : (UINT64_C(1) << bits) - 1;
+    }
     for (; i < s.len; i++) {
         char c = s.ptr[i];
         if (c < '0' || c > '9') return false;
         uint64_t d = (uint64_t)(c - '0');
-        if (v > (limit - d) / 10) return false;
+        if (d > limit || v > (limit - d) / 10) return false;
         v = v * 10 + d;
     }
     return true;

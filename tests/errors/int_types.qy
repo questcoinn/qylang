@@ -1,0 +1,28 @@
+import std.io
+
+fn takes_u8(x: u8) => u8 {
+    x
+}
+
+fn main() {
+    let a: u8 = 300
+    let b: i8 = -129
+    let c: i8 = -128
+    let e: i32 = 5
+    let f: i64 = 5
+    io.print(e + f)
+    io.print(e < f)
+    let g: u32 = 3
+    io.print(-g)
+    io.print(takes_u8(e))
+    io.print(takes_u8(256))
+    match c {
+        -129 => io.print("x")
+        _ => io.print("y")
+    }
+    let mut h: u16 = 1
+    h += f
+    io.print(e.to_float())
+    let i: u8 = -1
+    io.print(a + b + c)
+}

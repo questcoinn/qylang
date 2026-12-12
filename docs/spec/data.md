@@ -73,6 +73,7 @@ struct Point {
 | `contains(s) => bool` | `contains("")`는 true |
 | `starts_with(s) => bool` | `starts_with("")`는 true |
 | `to_int() => Option<int>` | 10진 정수로 읽는다. 앞뒤 공백이나 `+` 기호는 허용하지 않고, 범위를 넘으면 `None` |
+| `to_i8()` ~ `to_u64() => Option<타입>` | `to_int()`와 같고, 그 정수 타입의 범위를 넘으면 `None`. `to_i64()`는 `to_int()`와 같다 |
 | `to_str() => str` | 자기 자신 |
 | `hash() => int` | `Hash` 트레잇 |
 

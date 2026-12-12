@@ -75,11 +75,12 @@ qy_str qy_str_trim(qy_str s);
 bool qy_str_contains(qy_str s, qy_str part);
 bool qy_str_starts_with(qy_str s, qy_str prefix);
 qy_str qy_int_to_str(int64_t v);
+qy_str qy_u64_to_str(uint64_t v);
 qy_str qy_bool_to_str(bool v);
 
-/* 정수로 읽을 수 있는가 (앞뒤 공백 없이 [+-]숫자, int 범위) */
-bool qy_str_parse_ok(qy_str s);
-/* qy_str_parse_ok가 참일 때 읽은 값 */
+/* 정수로 읽을 수 있는가 (앞뒤 공백 없이 [+-]숫자). bits 비트 정수 타입의 범위 안이어야 한다 */
+bool qy_str_parse_ok(qy_str s, int64_t bits, bool is_signed);
+/* qy_str_parse_ok가 참일 때 읽은 값 (2의 보수 비트) */
 int64_t qy_str_parse_value(qy_str s);
 
 /* Hash 트레잇 */
@@ -104,6 +105,16 @@ static inline int64_t qy_add(int64_t a, int64_t b) { return (int64_t)((uint64_t)
 static inline int64_t qy_sub(int64_t a, int64_t b) { return (int64_t)((uint64_t)a - (uint64_t)b); }
 static inline int64_t qy_mul(int64_t a, int64_t b) { return (int64_t)((uint64_t)a * (uint64_t)b); }
 static inline int64_t qy_neg(int64_t a) { return (int64_t)(0 - (uint64_t)a); }
+
+/* 부호 없는 정수 나눗셈·나머지. 0으로 나누면 패닉한다 */
+static inline uint64_t qy_divu(uint64_t a, uint64_t b, qy_loc loc) {
+    if (b == 0) qy_panic(loc, "0으로 나누었습니다");
+    return a / b;
+}
+static inline uint64_t qy_modu(uint64_t a, uint64_t b, qy_loc loc) {
+    if (b == 0) qy_panic(loc, "0으로 나머지 연산을 했습니다");
+    return a % b;
+}
 
 /* 나눗셈은 0 쪽으로 버린다(C와 같음). 0으로 나누면 패닉한다. */
 static inline int64_t qy_div(int64_t a, int64_t b, qy_loc loc) {
