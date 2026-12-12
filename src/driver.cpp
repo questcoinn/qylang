@@ -148,16 +148,16 @@ int compile_c(const std::string& c_code, const std::string& output, bool debug) 
 
 #ifdef QY_HAVE_LLVM
 // LLVM으로 오브젝트 파일을 만들고, C 컴파일러로 런타임과 함께 링크한다
-int compile_llvm(const ir::Program& program, const std::string& output) {
+int compile_llvm(const ir::Program& program, const std::string& output, bool debug) {
     std::optional<std::string> obj = temp_path(".o");
     if (!obj) return 1;
-    std::string err = generate_llvm(program, LlvmOptions{*obj, false, true});
+    std::string err = generate_llvm(program, LlvmOptions{*obj, false, !debug, debug});
     if (!err.empty()) {
         std::fprintf(stderr, "qylang: %s\n", err.c_str());
         fs::remove(*obj);
         return 1;
     }
-    int rc = run_cc({*obj, std::string(QY_RUNTIME_DIR) + "/qy_runtime_llvm.c"}, output, false, "");
+    int rc = run_cc({*obj, std::string(QY_RUNTIME_DIR) + "/qy_runtime_llvm.c"}, output, debug, "");
     fs::remove(*obj);
     return rc;
 }
@@ -306,11 +306,11 @@ int run_build(const BuildOptions& opts) {
     if (opts.llvm) {
 #ifdef QY_HAVE_LLVM
         if (opts.emit_llvm) {
-            std::string err = generate_llvm(ir_program, LlvmOptions{opts.output_given ? opts.output : "-", true, true});
+            std::string err = generate_llvm(ir_program, LlvmOptions{opts.output_given ? opts.output : "-", true, !opts.debug, opts.debug});
             if (!err.empty()) std::fprintf(stderr, "qylang: %s\n", err.c_str());
             return err.empty() ? 0 : 1;
         }
-        return compile_llvm(ir_program, opts.output);
+        return compile_llvm(ir_program, opts.output, opts.debug);
 #else
         return 1;  // main()이 미리 막는다
 #endif

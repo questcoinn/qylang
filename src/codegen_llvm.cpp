@@ -2,10 +2,13 @@
 
 #include "codegen_llvm.hpp"
 
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <tuple>
 
+#include <llvm/BinaryFormat/Dwarf.h>
+#include <llvm/IR/DIBuilder.h>
 #include <llvm/IR/IRBuilder.h>
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/LegacyPassManager.h>
@@ -42,7 +45,7 @@ std::string ident(const std::string& s) {
 
 class LGen {
 public:
-    LGen(const ir::Program& prog, llvm::Module& m)
+    LGen(const ir::Program& prog, llvm::Module& m, bool debug)
         : prog_(prog), m_(m), ctx_(m.getContext()), b_(ctx_), tt_(type_table()), dl_(m.getDataLayout()) {
         ptr_ = b_.getPtrTy();
         i64_ = b_.getInt64Ty();
@@ -54,14 +57,158 @@ public:
         loc_ty_ = llvm::StructType::create(ctx_, {ptr_, i32_, i32_}, "qy_loc");
         caller_ = new llvm::GlobalVariable(m_, loc_ty_, false, llvm::GlobalValue::ExternalLinkage, nullptr,
                                            "qy_caller");
+        if (debug) start_debug_info();
     }
 
     void run() {
         for (size_t i = 0; i < prog_.fns.size(); ++i) fns_.push_back(declare_fn(i));
         for (size_t i = 0; i < prog_.fns.size(); ++i) define_fn(i);
+        if (di_) di_->finalize();
     }
 
 private:
+    // ---- 디버그 정보 (docs/internals/llvm.md#디버그-정보) ----
+
+    void start_debug_info() {
+        m_.addModuleFlag(llvm::Module::Warning, "Debug Info Version", llvm::DEBUG_METADATA_VERSION);
+        m_.addModuleFlag(llvm::Module::Warning, "Dwarf Version", 5);
+        di_ = std::make_unique<llvm::DIBuilder>(m_);
+        cwd_ = std::filesystem::current_path().string();
+        for (const std::string& path : prog_.files) di_files_.push_back(di_->createFile(path, cwd_));
+        // gdb가 식을 C 문법으로 읽도록 C로 표시한다
+        llvm::DIFile* main_file =
+            prog_.fns.empty() ? di_->createFile("qylang", cwd_) : di_files_.at(prog_.fns[prog_.main_fn].loc.file);
+        cu_ = di_->createCompileUnit(llvm::dwarf::DW_LANG_C11, main_file, "qylang", false, "", 0, "",
+                                     llvm::DICompileUnit::FullDebug, 0, true, false,
+                                     llvm::DICompileUnit::DebugNameTableKind::None);
+    }
+
+    llvm::DIFile* di_file(uint32_t file) { return di_files_.at(file); }
+
+    // 지금 함수 안의 위치. 줄이 0이면(위치를 모르면) 바꾸지 않는다
+    void set_loc(ir::SrcLoc l) {
+        if (!sp_ || l.line == 0) return;
+        b_.SetCurrentDebugLocation(llvm::DILocation::get(ctx_, l.line, l.col, sp_));
+    }
+
+    uint64_t bits(llvm::Type* t) { return dl_.getTypeAllocSizeInBits(t); }
+    uint32_t align_bits(llvm::Type* t) { return static_cast<uint32_t>(dl_.getABITypeAlign(t).value() * 8); }
+
+    llvm::DIType* di_basic(const char* name, uint64_t size, unsigned encoding) {
+        auto it = di_basics_.find(name);
+        if (it != di_basics_.end()) return it->second;
+        return di_basics_[name] = di_->createBasicType(name, size, encoding);
+    }
+
+    // 구조체 모양의 디버그 타입. 자기 자신을 담는 타입이 있으므로 먼저 빈 구조체를 캐시에 넣고 필드를 채운다
+    using Member = std::tuple<std::string, llvm::DIType*>;
+    llvm::DIType* di_struct(Type t, const std::string& name, llvm::StructType* lt,
+                            const std::function<std::vector<Member>()>& members) {
+        llvm::DICompositeType* ct = di_->createStructType(cu_, name, cu_->getFile(), 0, bits(lt), align_bits(lt),
+                                                          llvm::DINode::FlagZero, nullptr, nullptr);
+        di_types_[t] = ct;
+        const llvm::StructLayout* layout = dl_.getStructLayout(lt);
+        std::vector<llvm::Metadata*> elems;
+        std::vector<Member> ms = members();
+        for (size_t i = 0; i < ms.size(); ++i) {
+            llvm::Type* et = lt->getElementType(static_cast<unsigned>(i));
+            elems.push_back(di_->createMemberType(ct, std::get<0>(ms[i]), cu_->getFile(), 0, bits(et), align_bits(et),
+                                                  layout->getElementOffsetInBits(static_cast<unsigned>(i)),
+                                                  llvm::DINode::FlagZero, std::get<1>(ms[i])));
+        }
+        di_->replaceArrays(ct, di_->getOrCreateArray(elems));
+        return ct;
+    }
+
+    llvm::DIType* di_type(Type t) {
+        auto it = di_types_.find(t);
+        if (it != di_types_.end()) return it->second;
+        namespace dw = llvm::dwarf;
+        llvm::DIType* i64 = di_basic("int", 64, dw::DW_ATE_signed);
+        switch (t.kind) {
+            case Type::Kind::Int: return i64;
+            case Type::Kind::Bool: return di_basic("bool", 8, dw::DW_ATE_boolean);
+            case Type::Kind::Str: {
+                llvm::DIType* bytes = di_->createPointerType(di_basic("char", 8, dw::DW_ATE_unsigned_char), 64);
+                return di_struct(t, "str", str_ty_, [&] { return std::vector<Member>{{"ptr", bytes}, {"len", i64}}; });
+            }
+            case Type::Kind::Array:
+                return di_struct(t, type_name(t), arr_ty_, [&] {
+                    llvm::DIType* data = di_->createPointerType(di_type(tt_.elem(t)), 64);
+                    return std::vector<Member>{{"data", data}, {"len", i64}, {"cap", i64}};
+                });
+            case Type::Kind::Struct:
+                return di_struct(t, type_name(t), struct_ty(t), [&] {
+                    std::vector<Member> ms;
+                    const StructDef& def = tt_.sdef(t);
+                    for (size_t i = 0; i < def.fields.size(); ++i) {
+                        ms.emplace_back(def.fields[i].name, di_type(tt_.field_type(t, static_cast<int>(i))));
+                    }
+                    if (ms.empty()) ms.emplace_back("_", di_basic("()", 8, dw::DW_ATE_unsigned));
+                    return ms;
+                });
+            case Type::Kind::Enum: {
+                // 태그는 변형 이름으로 보이게 한다. 변형 값은 바이트로만 보인다
+                const EnumDef& def = tt_.edef(t);
+                std::vector<llvm::Metadata*> names;
+                for (size_t v = 0; v < def.variants.size(); ++v) {
+                    names.push_back(di_->createEnumerator(def.variants[v].name, v));
+                }
+                llvm::DIType* tag = di_->createEnumerationType(cu_, type_name(t) + ".tag", cu_->getFile(), 0, 32, 32,
+                                                               di_->getOrCreateArray(names),
+                                                               di_basic("i32", 32, dw::DW_ATE_signed));
+                llvm::StructType* lt = enum_ty(t);
+                return di_struct(t, type_name(t), lt, [&] {
+                    std::vector<Member> ms{{"tag", tag}};
+                    if (lt->getNumElements() > 1) {
+                        llvm::DIType* u64 = di_basic("u64", 64, dw::DW_ATE_unsigned);
+                        llvm::Type* p = lt->getElementType(1);
+                        ms.emplace_back("payload", p->isPointerTy()
+                                                       ? static_cast<llvm::DIType*>(di_->createPointerType(u64, 64))
+                                                       : di_->createArrayType(bits(p), 64, u64,
+                                                                              di_->getOrCreateArray({di_->getOrCreateSubrange(0, p->getArrayNumElements())})));
+                    }
+                    return ms;
+                });
+            }
+            default: return di_basic("()", 8, dw::DW_ATE_unsigned);
+        }
+    }
+
+    // 함수와 이름 있는 지역 변수의 디버그 정보. 지역 변수는 모두 함수 전체에서 보인다
+    void debug_function(const ir::Function& fn, llvm::Function* f) {
+        llvm::DIFile* file = di_file(fn.loc.file);
+        std::vector<llvm::Metadata*> sig{fn.ret == Type::Unit ? nullptr : di_type(fn.ret)};
+        for (int i = 0; i < fn.num_params; ++i) {
+            llvm::DIType* t = di_type(fn.locals[i].type);
+            sig.push_back(fn.locals[i].is_ref ? di_->createPointerType(t, 64) : t);  // mut self는 주소로 받는다
+        }
+        auto flags = llvm::DISubprogram::SPFlagDefinition;
+        if (f->hasLocalLinkage()) flags |= llvm::DISubprogram::SPFlagLocalToUnit;
+        // C 언어로 표시한 단위에 링크 이름을 주면 gdb가 그 이름(qyf3_fib)으로 함수를 찾는다. qylang 이름만 준다
+        sp_ = di_->createFunction(file, fn.name, "", file, fn.loc.line,
+                                  di_->createSubroutineType(di_->getOrCreateTypeArray(sig)), fn.loc.line,
+                                  llvm::DINode::FlagPrototyped, flags);
+        f->setSubprogram(sp_);
+        // 지역 변수를 준비하는 명령에는 줄을 달지 않는다. 그래야 gdb가 함수 중단점을 첫 문장에 건다
+        no_loc();
+    }
+
+    void debug_local(const ir::Function& fn, size_t i, llvm::Value* addr) {
+        const ir::LocalInfo& info = fn.locals[i];
+        if (!sp_ || info.name.empty()) return;
+        llvm::DIFile* file = di_file(fn.loc.file);
+        llvm::DILocalVariable* var =
+            info.is_param ? di_->createParameterVariable(sp_, info.name, static_cast<unsigned>(i) + 1, file,
+                                                         fn.loc.line, di_type(info.type), true)
+                          : di_->createAutoVariable(sp_, info.name, file, fn.loc.line, di_type(info.type), true);
+        di_->insertDeclare(addr, var, di_->createExpression(),
+                           llvm::DILocation::get(ctx_, fn.loc.line, fn.loc.col, sp_), b_.GetInsertBlock());
+    }
+
+    // 깊은 복사·비교 함수처럼 qylang 소스에 없는 함수에는 위치를 달지 않는다
+    void no_loc() { b_.SetCurrentDebugLocation(llvm::DebugLoc()); }
+
     // ---- 타입 ----
 
     llvm::Type* ty(Type t) {
@@ -217,16 +364,19 @@ private:
         fn_ = &fn;
         llvm::Function* f = fns_[index];
         b_.SetInsertPoint(llvm::BasicBlock::Create(ctx_, "entry", f));
+        if (di_) debug_function(fn, f);
         locals_.assign(fn.locals.size(), nullptr);
         for (size_t i = 0; i < fn.locals.size(); ++i) {
             const ir::LocalInfo& info = fn.locals[i];
             if (info.is_param && info.is_ref) {
                 locals_[i] = f->getArg(static_cast<unsigned>(i));
+                if (di_) debug_local(fn, i, locals_[i]);
                 continue;
             }
             llvm::Type* t = ty(info.type);
-            llvm::AllocaInst* a = b_.CreateAlloca(t);
+            llvm::AllocaInst* a = b_.CreateAlloca(t, nullptr, info.name);
             locals_[i] = a;
+            if (di_) debug_local(fn, i, a);
             b_.CreateStore(info.is_param ? static_cast<llvm::Value*>(f->getArg(static_cast<unsigned>(i)))
                                          : llvm::Constant::getNullValue(t),
                            a);
@@ -238,6 +388,11 @@ private:
             } else {
                 b_.CreateRet(llvm::Constant::getNullValue(ty(fn.ret)));
             }
+        }
+        if (di_) {
+            di_->finalizeSubprogram(sp_);
+            sp_ = nullptr;
+            no_loc();
         }
     }
 
@@ -328,6 +483,7 @@ private:
         copy_fns_[t] = f;
         llvm::IRBuilderBase::InsertPointGuard guard(b_);
         b_.SetInsertPoint(llvm::BasicBlock::Create(ctx_, "entry", f));
+        no_loc();
         llvm::Value* v = f->getArg(0);
         if (t.is_array()) {
             Type elem = tt_.elem(t);
@@ -392,6 +548,7 @@ private:
         eq_fns_[t] = f;
         llvm::IRBuilderBase::InsertPointGuard guard(b_);
         b_.SetInsertPoint(llvm::BasicBlock::Create(ctx_, "entry", f));
+        no_loc();
         llvm::Value* a = f->getArg(0);
         llvm::Value* b = f->getArg(1);
         auto ret_false_unless = [&](llvm::Value* ok) {
@@ -665,6 +822,7 @@ private:
     }
 
     void emit_stmt(const ir::Stmt& stmt) {
+        set_loc(stmt.loc);
         const auto& k = stmt.kind;
         if (auto* s = std::get_if<ir::Assign>(&k)) {
             llvm::Value* v = rvalue(s->rvalue);
@@ -749,6 +907,14 @@ private:
     const ir::Function* fn_ = nullptr;
     std::vector<llvm::Value*> locals_;                                  // 지역 변수의 주소
     std::vector<std::pair<llvm::BasicBlock*, llvm::BasicBlock*>> loops_;  // continue, break 대상
+
+    std::unique_ptr<llvm::DIBuilder> di_;  // -g일 때만 있다
+    llvm::DICompileUnit* cu_ = nullptr;
+    llvm::DISubprogram* sp_ = nullptr;      // 지금 만드는 함수
+    std::string cwd_;
+    std::vector<llvm::DIFile*> di_files_;
+    std::map<Type, llvm::DIType*> di_types_;
+    std::map<std::string, llvm::DIType*> di_basics_;
 };
 
 void optimize(llvm::Module& m, llvm::TargetMachine* tm) {
@@ -781,13 +947,14 @@ std::string generate_llvm(const ir::Program& program, const LlvmOptions& opts) {
     const llvm::Target* target = llvm::TargetRegistry::lookupTarget(triple, error);
     if (!target) return "LLVM 대상을 찾지 못했습니다: " + error;
     std::unique_ptr<llvm::TargetMachine> tm(
-        target->createTargetMachine(triple, "generic", "", llvm::TargetOptions(), llvm::Reloc::PIC_));
+        target->createTargetMachine(triple, "generic", "", llvm::TargetOptions(), llvm::Reloc::PIC_, std::nullopt,
+                                    opts.debug ? llvm::CodeGenOptLevel::None : llvm::CodeGenOptLevel::Default));
 
     llvm::LLVMContext ctx;
     llvm::Module m("qylang", ctx);
     m.setTargetTriple(triple);
     m.setDataLayout(tm->createDataLayout());
-    LGen(program, m).run();
+    LGen(program, m, opts.debug).run();
 
     std::string verify;
     llvm::raw_string_ostream vs(verify);

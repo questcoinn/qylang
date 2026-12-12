@@ -205,8 +205,7 @@ C 코드를 만들려면 변수 타입을 알아야 해서, 3단계에 있던 �
 - [x] LLVM 백엔드를 추가한다 ([internals/llvm.md](internals/llvm.md))
 - [x] LLVM 백엔드를 C 백엔드만큼 빠르게 한다 (fib 말고는 같거나 빠르다)
 - [x] 기본 백엔드를 정한다: LLVM ([D7](decisions/d07-llvm-default-keep-c-backend.md))
-- [ ] LLVM 백엔드에서도 `-g`로 디버그 정보를 넣는다
-- [x] 디버그 정보 출력: `qylang build -g`가 `#line` 지시어를 넣는다 ([internals/pipeline.md](internals/pipeline.md#디버그-정보))
+- [x] 디버그 정보 출력: `qylang build -g` ([internals/pipeline.md](internals/pipeline.md#디버그-정보)). C 백엔드는 `#line` 지시어로, LLVM 백엔드는 DWARF를 직접 넣어 변수도 qylang 이름으로 본다 ([internals/llvm.md](internals/llvm.md#디버그-정보))
 - [ ] 크로스 컴파일 지원 (D4에서 정한 플랫폼)
 
 **완료 기준:** 벤치마크 수치가 기준보다 나아지고, 디버거에서 qylang 소스 줄을 볼 수 있다.

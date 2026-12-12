@@ -771,7 +771,10 @@ private:
                 with_block(check.then_block, finish);
                 emit(std::move(check));
             };
-            emit_unless_ok(ok, [&] { test_pattern(arm.pattern, scrut, ok, body); });
+            emit_unless_ok(ok, [&] {
+                AtLoc at(*this, arm.span);  // 디버거가 검사하는 갈래의 줄에 멈추게 한다
+                test_pattern(arm.pattern, scrut, ok, body);
+            });
         }
         if (result) return ir::Local{*result};
         return std::nullopt;

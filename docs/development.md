@@ -47,7 +47,7 @@ cmake --build build
 | `--backend=llvm` | LLVM으로 코드를 만든다 ([internals/llvm.md](internals/llvm.md)). LLVM을 넣고 빌드했을 때의 기본값이다 |
 | `--backend=c` | C 코드를 만들어 C 컴파일러로 컴파일한다. LLVM 없이 빌드했을 때의 기본값이다 |
 | `--emit-llvm` | 실행 파일 대신 LLVM IR을 출력한다 |
-| `-g` | 디버그 정보를 넣는다. 디버거에서 qylang 소스 줄을 본다. 최적화하지 않는다(`-O0`) |
+| `-g` | 디버그 정보를 넣는다. 디버거에서 qylang 소스 줄과 변수를 본다. 최적화하지 않는다 |
 | `--emit-c` | 실행 파일 대신 생성한 C 코드를 출력한다 |
 | `--emit-ir` | 실행 파일 대신 중간 표현(IR)을 출력한다 |
 | `QY_CC` | 생성한 C 코드를 컴파일할 C 컴파일러 (기본값 `cc`) |
@@ -55,7 +55,7 @@ cmake --build build
 
 ### 디버거로 보기
 
-`-g`로 빌드하면 gdb에서 qylang 파일과 줄로 중단점을 걸고 호출 스택을 볼 수 있다.
+`-g`로 빌드하면 gdb에서 qylang 파일과 줄, 함수 이름으로 중단점을 걸고 호출 스택과 변수를 볼 수 있다.
 
 ```bash
 ./build/qylang build -g examples/02_arith.qy -o arith
@@ -64,11 +64,17 @@ gdb ./arith
 
 ```
 (gdb) break 02_arith.qy:5
+(gdb) break fib                # 메서드는 'Point.dist2', 제네릭은 'max<int>'처럼 따옴표로 감싼다
 (gdb) run
 (gdb) bt
+(gdb) info locals
+(gdb) p nums.len
+(gdb) p *nums.data@nums.len    # 배열 원소
 ```
 
-함수와 변수는 생성된 C 이름으로 보인다. 매개변수 `n`은 `p_n`, 변수 `x`는 `v3_x`처럼 번호가 붙고, 임시 변수는 `t1`처럼 보인다. 이름 규칙은 [internals/pipeline.md](internals/pipeline.md#c-코드-생성)에 있다.
+LLVM 백엔드(기본)는 함수와 변수를 qylang 이름으로 보여 준다. 타입이 어떻게 보이는지는 [internals/llvm.md](internals/llvm.md#디버그-정보)에 있다.
+
+C 백엔드(`--backend=c`)에서는 함수와 변수가 생성된 C 이름으로 보인다. 매개변수 `n`은 `p_n`, 변수 `x`는 `v3_x`처럼 번호가 붙고, 임시 변수는 `t1`처럼 보인다. 이름 규칙은 [internals/pipeline.md](internals/pipeline.md#c-코드-생성)에 있다.
 
 ## 테스트
 
