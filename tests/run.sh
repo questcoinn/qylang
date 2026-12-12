@@ -11,11 +11,14 @@
 #   tests/run.sh fib        파일 이름에 fib 가 들어간 테스트만 실행
 #
 # 기대 출력 갱신: UPDATE=1 tests/run.sh  (실제 출력으로 .expected 를 덮어쓴다)
+# 백엔드 고르기: BACKEND=c tests/run.sh  (기본은 컴파일러의 기본 백엔드)
 
 set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 QYLANG="${QYLANG:-$ROOT/build/qylang}"
+BUILD_FLAGS=()
+[ -n "${BACKEND:-}" ] && BUILD_FLAGS=("--backend=$BACKEND")
 OUT="$ROOT/tests/.out"
 FILTER="${1:-}"
 
@@ -60,7 +63,7 @@ for src in "$ROOT"/tests/run/*.qy; do
     case "$name" in *"$FILTER"*) ;; *) continue ;; esac
     exe="$OUT/$name"
     # 패닉 메시지의 경로가 실행 위치에 따라 달라지지 않도록 저장소 루트 기준 상대 경로로 넘긴다
-    if ! (cd "$ROOT" && "$QYLANG" build "${src#$ROOT/}" -o "$exe") 2> "$OUT/$name.build.err"; then
+    if ! (cd "$ROOT" && "$QYLANG" build ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} "${src#$ROOT/}" -o "$exe") 2> "$OUT/$name.build.err"; then
         report_fail "$name (컴파일 실패)"
         sed 's/^/     /' "$OUT/$name.build.err"
         continue
@@ -83,7 +86,7 @@ for src in "$ROOT"/tests/errors/*.qy; do
     name="err_$(basename "$src" .qy)"
     case "$name" in *"$FILTER"*) ;; *) continue ;; esac
     # 에러 메시지의 경로가 실행 위치에 따라 달라지지 않도록 저장소 루트 기준 상대 경로로 넘긴다
-    if (cd "$ROOT" && "$QYLANG" build "${src#$ROOT/}" -o "$OUT/$name") 2> "$OUT/$name.actual"; then
+    if (cd "$ROOT" && "$QYLANG" build ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} "${src#$ROOT/}" -o "$OUT/$name") 2> "$OUT/$name.actual"; then
         report_fail "$name (컴파일이 성공했지만 실패해야 함)"
         continue
     fi
@@ -95,7 +98,7 @@ for src in "$ROOT"/tests/warnings/*.qy; do
     [ -e "$src" ] || continue
     name="warn_$(basename "$src" .qy)"
     case "$name" in *"$FILTER"*) ;; *) continue ;; esac
-    if ! (cd "$ROOT" && "$QYLANG" build "${src#$ROOT/}" -o "$OUT/$name") 2> "$OUT/$name.actual"; then
+    if ! (cd "$ROOT" && "$QYLANG" build ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} "${src#$ROOT/}" -o "$OUT/$name") 2> "$OUT/$name.actual"; then
         report_fail "$name (컴파일 실패)"
         sed 's/^/     /' "$OUT/$name.actual"
         continue

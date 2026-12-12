@@ -20,7 +20,7 @@ sudo apt install build-essential cmake libgc-dev
 
 Fedora는 `sudo dnf install gcc cmake gc-devel`, Arch는 `sudo pacman -S base-devel cmake gc`로 설치한다. GC를 다른 경로에 설치했다면 `cmake -S . -B build -DCMAKE_PREFIX_PATH=<설치 경로>`로 알려 준다.
 
-LLVM 백엔드(`--backend=llvm`)를 쓰려면 LLVM 개발 패키지도 설치한다. 없으면 C 백엔드만 빌드된다. CMake가 찾았는지는 설정할 때 출력하는 `LLVM ...: LLVM 백엔드를 넣습니다` 줄로 알 수 있다.
+기본 백엔드인 LLVM 백엔드를 쓰려면 LLVM 개발 패키지도 설치한다. 없으면 C 백엔드만 빌드된다. CMake가 찾았는지는 설정할 때 출력하는 `LLVM ...: LLVM 백엔드를 넣습니다` 줄로 알 수 있다.
 
 ```bash
 sudo apt install llvm-dev   # Debian/Ubuntu
@@ -44,8 +44,9 @@ cmake --build build
 | 옵션·환경 변수 | 설명 |
 |---|---|
 | `-o <파일>` | 출력 파일 |
-| `--backend=llvm` | C 대신 LLVM으로 코드를 만든다 ([internals/llvm.md](internals/llvm.md)). LLVM을 넣고 빌드했을 때만 쓸 수 있다 |
-| `--emit-llvm` | 실행 파일 대신 LLVM IR을 출력한다 (`--backend=llvm`과 함께) |
+| `--backend=llvm` | LLVM으로 코드를 만든다 ([internals/llvm.md](internals/llvm.md)). LLVM을 넣고 빌드했을 때의 기본값이다 |
+| `--backend=c` | C 코드를 만들어 C 컴파일러로 컴파일한다. LLVM 없이 빌드했을 때의 기본값이다 |
+| `--emit-llvm` | 실행 파일 대신 LLVM IR을 출력한다 |
 | `-g` | 디버그 정보를 넣는다. 디버거에서 qylang 소스 줄을 본다. 최적화하지 않는다(`-O0`) |
 | `--emit-c` | 실행 파일 대신 생성한 C 코드를 출력한다 |
 | `--emit-ir` | 실행 파일 대신 중간 표현(IR)을 출력한다 |
@@ -80,6 +81,7 @@ tests/run.sh
 - `tests/warnings/*.qy`: 컴파일이 성공해야 하며, 경고 메시지를 `.expected`와 비교한다.
 - `tests/run.sh fib`처럼 이름 일부를 주면 해당 테스트만 실행한다.
 - `UPDATE=1 tests/run.sh`는 실제 출력으로 `.expected`를 덮어쓴다. 결과를 눈으로 확인한 뒤에만 쓴다.
+- `BACKEND=c tests/run.sh`로 C 백엔드로 돌린다. 코드 생성을 고쳤으면 기본(LLVM)과 C 백엔드로 모두 돌린다.
 - `QY_CC=clang tests/run.sh`처럼 C 컴파일러를 바꿔 돌릴 수 있다.
 
 ## 벤치마크

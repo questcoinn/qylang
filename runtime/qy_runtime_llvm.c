@@ -3,13 +3,19 @@
  * qy_str, qy_arr, qy_loc를 값으로 주고받는 C 호출 규약은 플랫폼마다 달라서, 여기서는 모두 포인터로 받고
  * 결과는 out에 쓴다. bool은 int64_t로 돌려준다.
  */
+#include <stdio.h>
+
 #include "qy_runtime.h"
 
 _Noreturn void qyl_panic(const qy_loc *loc, const char *msg) { qy_panic(*loc, msg); }
 _Noreturn void qyl_panic_str(const qy_loc *loc, const qy_str *msg) { qy_panic_str(*loc, *msg); }
 void qyl_print_str(const qy_str *s) { qy_print_str(*s); }
 
-void *qyl_arr_at(qy_arr *a, int64_t i, int64_t size, const qy_loc *loc) { return qy_arr_at(a, i, size, *loc); }
+_Noreturn void qyl_panic_index(const qy_loc *loc, int64_t i, int64_t len) {
+    char msg[128];
+    snprintf(msg, sizeof msg, "인덱스가 범위를 벗어났습니다 (인덱스 %lld, 길이 %lld)", (long long)i, (long long)len);
+    qy_panic(*loc, msg);
+}
 void *qyl_arr_pop(qy_arr *a, int64_t size, const qy_loc *loc) { return qy_arr_pop(a, size, *loc); }
 void qyl_arr_from(qy_arr *out, int64_t n, int64_t size, const void *elems) { *out = qy_arr_from(n, size, elems); }
 void qyl_arr_fill(qy_arr *out, int64_t n, int64_t size, const void *elem, const qy_loc *loc) {
@@ -18,7 +24,6 @@ void qyl_arr_fill(qy_arr *out, int64_t n, int64_t size, const void *elem, const 
 void qyl_arr_copy(qy_arr *out, const qy_arr *a, int64_t size) { *out = qy_arr_copy(*a, size); }
 
 void qyl_str_concat(qy_str *out, const qy_str *a, const qy_str *b) { *out = qy_str_concat(*a, *b); }
-int64_t qyl_str_eq(const qy_str *a, const qy_str *b) { return qy_str_eq(*a, *b); }
 int64_t qyl_str_cmp(const qy_str *a, const qy_str *b) { return qy_str_cmp(*a, *b); }
 int64_t qyl_str_byte_at(const qy_str *s, int64_t i, const qy_loc *loc) { return qy_str_byte_at(*s, i, *loc); }
 void qyl_str_slice(qy_str *out, const qy_str *s, int64_t a, int64_t b, const qy_loc *loc) {

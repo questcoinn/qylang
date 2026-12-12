@@ -13,8 +13,8 @@ struct BuildOptions {
     bool emit_c = false;        // 실행 파일 대신 생성한 C 코드를 출력한다
     bool emit_ir = false;       // 실행 파일 대신 IR을 출력한다
     bool debug = false;         // -g: 디버그 정보를 넣고 최적화하지 않는다
-    bool llvm = false;          // --backend=llvm: C 대신 LLVM으로 코드를 만든다
-    bool emit_llvm = false;     // 실행 파일 대신 LLVM IR을 출력한다 (--backend=llvm일 때)
+    bool llvm = false;          // LLVM으로 코드를 만든다. false면 C 백엔드 (main()이 기본값을 정한다)
+    bool emit_llvm = false;     // 실행 파일 대신 LLVM IR을 출력한다
 };
 
 // LLVM 백엔드를 넣고 빌드했는가

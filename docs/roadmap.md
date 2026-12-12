@@ -193,7 +193,7 @@ C 코드를 만들려면 변수 타입을 알아야 해서, 3단계에 있던 �
 
 **목표:** 생성된 코드를 빠르게 만들고, 필요하면 백엔드를 바꾼다.
 
-**필요한 결정:** 백엔드(D4) 재검토(LLVM 등으로 옮길지)
+**필요한 결정:** 백엔드(D4) 재검토(LLVM 등으로 옮길지). LLVM을 기본으로 하고 C 백엔드를 남기기로 했다 ([D7](decisions/d07-llvm-default-keep-c-backend.md))
 
 **할 일:**
 
@@ -202,8 +202,10 @@ C 코드를 만들려면 변수 타입을 알아야 해서, 3단계에 있던 �
   - [x] 반환할 때 가변 지역 변수를 복사하지 않고 넘기기
 - [x] 자기 자신을 담지 않는 열거형을 힙에 할당하지 않기
 - [ ] 필요하면 SSA IR을 추가한다
-- [x] LLVM 백엔드를 추가한다 (`--backend=llvm`, [internals/llvm.md](internals/llvm.md)). 기본은 아직 C 백엔드다
-- [ ] LLVM 백엔드를 C 백엔드만큼 빠르게 하고 기본 백엔드를 정한다
+- [x] LLVM 백엔드를 추가한다 ([internals/llvm.md](internals/llvm.md))
+- [x] LLVM 백엔드를 C 백엔드만큼 빠르게 한다 (fib 말고는 같거나 빠르다)
+- [x] 기본 백엔드를 정한다: LLVM ([D7](decisions/d07-llvm-default-keep-c-backend.md))
+- [ ] LLVM 백엔드에서도 `-g`로 디버그 정보를 넣는다
 - [x] 디버그 정보 출력: `qylang build -g`가 `#line` 지시어를 넣는다 ([internals/pipeline.md](internals/pipeline.md#디버그-정보))
 - [ ] 크로스 컴파일 지원 (D4에서 정한 플랫폼)
 

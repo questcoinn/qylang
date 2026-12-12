@@ -9,6 +9,7 @@
 #include <llvm/IR/IRBuilder.h>
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/LegacyPassManager.h>
+#include <llvm/IR/MDBuilder.h>
 #include <llvm/IR/Module.h>
 #include <llvm/IR/Verifier.h>
 #include <llvm/MC/TargetRegistry.h>
@@ -131,7 +132,10 @@ private:
                             bool noreturn = false) {
         llvm::FunctionCallee f = m_.getOrInsertFunction(name, llvm::FunctionType::get(ret, params, false));
         if (noreturn) {
-            if (auto* fn = llvm::dyn_cast<llvm::Function>(f.getCallee())) fn->setDoesNotReturn();
+            if (auto* fn = llvm::dyn_cast<llvm::Function>(f.getCallee())) {
+                fn->setDoesNotReturn();
+                fn->addFnAttr(llvm::Attribute::Cold);
+            }
         }
         return f;
     }
@@ -266,12 +270,27 @@ private:
             } else {
                 const auto& ix = std::get<ir::ProjIndex>(proj);
                 Type elem = tt_.elem(t);
-                a = b_.CreateCall(rt("qyl_arr_at", ptr_, {ptr_, i64_, i64_, ptr_}),
-                                  {a, val(ix.index), size_of(elem), loc(ix.loc)});
+                a = index_addr(a, elem, val(ix.index), ix.loc);
                 t = elem;
             }
         }
         return {a, t};
+    }
+
+    // arr[i]의 주소. 범위 검사를 런타임 호출 없이 만들고, 벗어났을 때만 패닉 함수를 부른다
+    llvm::Value* index_addr(llvm::Value* arr_addr, Type elem, llvm::Value* i, ir::SrcLoc at) {
+        llvm::Function* f = b_.GetInsertBlock()->getParent();
+        llvm::Value* len = b_.CreateLoad(i64_, b_.CreateStructGEP(arr_ty_, arr_addr, 1));
+        auto* bad = llvm::BasicBlock::Create(ctx_, "index.bad", f);
+        auto* ok = llvm::BasicBlock::Create(ctx_, "index.ok", f);
+        // 부호 없이 비교하면 음수 인덱스도 함께 걸러진다
+        b_.CreateCondBr(b_.CreateICmpULT(i, len), ok, bad, llvm::MDBuilder(ctx_).createLikelyBranchWeights());
+        b_.SetInsertPoint(bad);
+        b_.CreateCall(rt("qyl_panic_index", b_.getVoidTy(), {ptr_, i64_, i64_}, true), {loc(at), i, len});
+        b_.CreateUnreachable();
+        b_.SetInsertPoint(ok);
+        llvm::Value* data = b_.CreateLoad(ptr_, b_.CreateStructGEP(arr_ty_, arr_addr, 0));
+        return b_.CreateInBoundsGEP(ty(elem), data, i);
     }
 
     // 배열 원소마다 body(원소 주소)를 부른다. start번째 원소부터 돈다
@@ -336,10 +355,32 @@ private:
     llvm::Value* eq(Type t, llvm::Value* a, llvm::Value* b) {
         if (t == Type::Int || t == Type::Bool) return b_.CreateICmpEQ(a, b);
         if (t == Type::Unit) return b_.getTrue();
-        if (t == Type::Str) {
-            return truthy(b_.CreateCall(rt("qyl_str_eq", i64_, {ptr_, ptr_}), {spill(a), spill(b)}));
-        }
+        if (t == Type::Str) return str_eq(a, b);
         return b_.CreateCall(eq_fn(t), {a, b});
+    }
+
+    // 길이가 같고 0이 아닐 때만 memcmp를 부른다 (빈 문자열은 포인터가 null일 수 있다)
+    llvm::Value* str_eq(llvm::Value* a, llvm::Value* b) {
+        llvm::Function* f = b_.GetInsertBlock()->getParent();
+        llvm::Value* len = b_.CreateExtractValue(a, 1);
+        llvm::BasicBlock* pre = b_.GetInsertBlock();
+        auto* nonempty = llvm::BasicBlock::Create(ctx_, "streq.len", f);
+        auto* cmp = llvm::BasicBlock::Create(ctx_, "streq.cmp", f);
+        auto* done = llvm::BasicBlock::Create(ctx_, "streq.done", f);
+        b_.CreateCondBr(b_.CreateICmpEQ(len, b_.CreateExtractValue(b, 1)), nonempty, done);
+        b_.SetInsertPoint(nonempty);
+        b_.CreateCondBr(b_.CreateICmpEQ(len, llvm::ConstantInt::get(i64_, 0)), done, cmp);
+        b_.SetInsertPoint(cmp);
+        llvm::Value* r = b_.CreateCall(rt("memcmp", i32_, {ptr_, ptr_, i64_}),
+                                       {b_.CreateExtractValue(a, 0), b_.CreateExtractValue(b, 0), len});
+        llvm::Value* same = b_.CreateICmpEQ(r, b_.getInt32(0));
+        b_.CreateBr(done);
+        b_.SetInsertPoint(done);
+        llvm::PHINode* phi = b_.CreatePHI(i1_, 3);
+        phi->addIncoming(b_.getFalse(), pre);
+        phi->addIncoming(b_.getTrue(), nonempty);
+        phi->addIncoming(same, cmp);
+        return phi;
     }
 
     llvm::Function* eq_fn(Type t) {

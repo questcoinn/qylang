@@ -26,6 +26,7 @@
 | 날짜 | 변경 | 결과 (gcc) |
 |---|---|---|
 | 2026-12-11 | 반환할 때 가변 지역 변수를 복사하지 않고 넘김 ([ir.md](ir.md#반환할-때-넘기기)) | json 0.86초 → 0.67~0.74초, sort 최대 메모리 53MB → 37~42MB. 나머지는 변화 없음 |
+| 2026-12-12 | LLVM 백엔드: 배열 인덱스 범위 검사와 문자열 `==`를 런타임 호출 대신 IR로 바로 만듦 ([llvm.md](llvm.md#런타임-호출)) | LLVM 백엔드만 바뀜. sieve 0.31초 → 0.19초, sort 0.31초 → 0.17초, word_count 0.87초 → 0.69~0.72초. 셋 다 C 백엔드보다 빨라졌다 |
 | 2026-12-11 | 자기 자신을 담지 않는 열거형은 변형 값을 힙 대신 값 안에 담음 ([runtime.md](runtime.md#열거형)) | json 0.69~0.71초 → 0.48초, 최대 메모리 198~204MB → 164~168MB. word_count 0.58~0.61초 → 0.54~0.55초(10% 안이라 변화로 보지 않음). 나머지는 변화 없음 |
 
 ## 원인 분석
@@ -37,4 +38,16 @@
 - **열거형 값마다 힙에 할당했다** (해결, [runtime.md](runtime.md#열거형)). `Ok(())`, `Some(n)`도 할당해서 `qy_alloc` 호출이 json은 840만 번(객체 하나에 약 84번), word_count는 `map.get()`이 돌려주는 `Option` 때문에 200만 번이었다. 지금은 벤치마크의 열거형이 모두 값 안에 담겨 열거형 할당이 없다.
 - **`json`의 메모리 중 70MB 정도는 텍스트를 만드는 데 쓴다.** `make_text`만 실행해도 최대 메모리가 72MB다. 파싱은 열거형 할당이 대부분이다.
 - **`fib`는 gcc가 clang보다 1.5배 빠르다.** 생성된 C 코드는 같으므로 C 컴파일러 차이다. IR 단계 최적화의 효과를 볼 때는 C 컴파일러를 고정하고 비교한다.
-- **`sieve`, `sort`는 인덱스마다 범위 검사를 한다.** 반복 범위로 안전함이 보이는 경우 검사를 없앨 수 있다.
+- **`sieve`, `sort`는 인덱스마다 범위 검사를 한다.** 반복 범위로 안전함이 보이는 경우 검사를 없앨 수 있다. C 백엔드는 검사를 런타임 함수 `qy_arr_at` 호출로 해서 sieve 시간의 13%를 쓴다. LLVM 백엔드는 검사를 IR로 바로 만들어 호출이 없다.
+- **`word_count`는 `Map.find`가 시간의 절반이다.** 대부분 버킷과 `alive`, `keys_` 배열을 읽을 때의 캐시 미스다.
+
+## 프로파일링
+
+Linux에서는 perf로 어느 함수가 시간을 쓰는지 본다. `--emit-c`나 `--emit-llvm`으로 생성된 코드를 함께 보면 원인을 찾기 쉽다.
+
+```bash
+qylang build bench/sieve.qy -o /tmp/sieve
+cd bench && perf record -o /tmp/sieve.data /tmp/sieve > /dev/null
+perf report -i /tmp/sieve.data --no-children        # 함수별 시간
+perf annotate -i /tmp/sieve.data -s qy_main         # 함수 안에서 시간을 쓰는 명령
+```
