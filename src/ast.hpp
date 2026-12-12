@@ -426,9 +426,16 @@ struct ImplDecl {
     std::vector<FnId> methods;
 };
 
+struct ImportedName {
+    std::string name;
+    Span span;
+};
+
 struct ImportDecl {
     std::vector<std::string> path;  // import geometry.point → {"geometry", "point"}
     Span span;
+    bool has_names = false;           // import geometry.point.{origin, Point}: 모듈 이름 대신 이 이름들을 가져온다
+    std::vector<ImportedName> names;
     int module = -1;  // 드라이버가 채움. 가져온 모듈 번호
 };
 

@@ -221,9 +221,10 @@ private:
 
     void build_import_tables() {
         imports_.assign(prog_.modules.size(), {});
+        imported_.assign(prog_.modules.size(), {});
         for (size_t m = 0; m < prog_.modules.size(); ++m) {
             for (const ImportDecl& imp : prog_.modules[m].imports) {
-                if (imp.module < 0) continue;
+                if (imp.module < 0 || imp.has_names) continue;
                 const std::string& alias = prog_.modules[imp.module].name;
                 if (imports_[m].count(alias)) {
                     diag_.error(imp.span, "같은 이름의 모듈을 이미 가져왔습니다: '" + alias + "'");
@@ -233,6 +234,23 @@ private:
                     diag_.error(imp.span, "가져온 모듈 이름과 같은 이름의 선언이 있습니다: '" + alias + "'");
                 }
                 imports_[m][alias] = imp.module;
+            }
+            // import a.b.{x, Y}: 이름을 하나씩 가져온다. 모듈 이름을 모두 정한 뒤에 검사한다
+            for (const ImportDecl& imp : prog_.modules[m].imports) {
+                if (imp.module < 0 || !imp.has_names) continue;
+                for (const ImportedName& n : imp.names) {
+                    std::optional<Item> item = module_item(imp.module, n.name, n.span);
+                    if (!item) continue;
+                    if (imported_[m].count(n.name)) {
+                        diag_.error(n.span, "같은 이름을 이미 가져왔습니다: '" + n.name + "'");
+                    } else if (items_[m].count(n.name)) {
+                        diag_.error(n.span, "가져온 이름과 같은 이름의 선언이 있습니다: '" + n.name + "'");
+                    } else if (imports_[m].count(n.name)) {
+                        diag_.error(n.span, "가져온 모듈 이름과 같은 이름입니다: '" + n.name + "'");
+                    } else {
+                        imported_[m][n.name] = *item;
+                    }
+                }
             }
         }
     }
@@ -540,9 +558,10 @@ private:
 
     // ================= 이름 해석 =================
 
-    // 지금 모듈에서 보이는 최상위 이름: 자기 모듈, 그다음 prelude
+    // 지금 모듈에서 보이는 최상위 이름: 자기 모듈, 이름으로 가져온 선언, 그다음 prelude
     const Item* find_item(const std::string& name) const {
         if (auto it = items_[module_].find(name); it != items_[module_].end()) return &it->second;
+        if (auto it = imported_[module_].find(name); it != imported_[module_].end()) return &it->second;
         if (auto it = prelude_.find(name); it != prelude_.end()) return &it->second;
         return nullptr;
     }
@@ -598,8 +617,10 @@ private:
         }
         if (!item) {
             std::vector<std::string> names = {"Eq", "Hash"};
-            for (const auto& [n, it] : items_[module_]) {
-                if (it.kind == Item::Kind::Trait) names.push_back(n);
+            for (const auto* table : {&items_[module_], &imported_[module_]}) {
+                for (const auto& [n, it] : *table) {
+                    if (it.kind == Item::Kind::Trait) names.push_back(n);
+                }
             }
             diag_.error(t.span, "알 수 없는 트레잇 '" + t.name + "'", suggestion(t.name, names));
             return -1;
@@ -647,8 +668,10 @@ private:
 
         if (!item || item->kind == Item::Kind::Fn) {
             std::vector<std::string> names = {"int", "bool", "str"};
-            for (const auto& [n, it] : items_[module_]) {
-                if (it.kind == Item::Kind::Struct || it.kind == Item::Kind::Enum) names.push_back(n);
+            for (const auto* table : {&items_[module_], &imported_[module_]}) {
+                for (const auto& [n, it] : *table) {
+                    if (it.kind == Item::Kind::Struct || it.kind == Item::Kind::Enum) names.push_back(n);
+                }
             }
             for (const auto& [n, it] : prelude_) names.push_back(n);
             if (ctx_) {
@@ -1105,8 +1128,10 @@ private:
     // 부를 수 있는 함수 이름들 (이름 제안용)
     std::vector<std::string> callable_names() const {
         std::vector<std::string> names = kBuiltinFns;
-        for (const auto& [name, item] : items_[module_]) {
-            if (item.kind == Item::Kind::Fn) names.push_back(name);
+        for (const auto* table : {&items_[module_], &imported_[module_]}) {
+            for (const auto& [name, item] : *table) {
+                if (item.kind == Item::Kind::Fn) names.push_back(name);
+            }
         }
         for (const auto& [name, v] : bare_variants_) names.push_back(name);
         return names;
@@ -1401,7 +1426,14 @@ private:
         if (path) return path_value(e, *path);
         std::vector<std::string> names = visible_locals();
         for (const auto& [alias, m] : imports_[module_]) names.push_back(alias);
-        diag_.error(e.span, "알 수 없는 이름 '" + name.name + "'", suggestion(name.name, names));
+        std::string help = suggestion(name.name, names);
+        for (const ImportDecl& imp : prog_.modules[module_].imports) {
+            // import a.b.{x}는 이름만 가져오고 모듈 이름 b는 가져오지 않는다
+            if (imp.has_names && imp.module >= 0 && prog_.modules[imp.module].name == name.name) {
+                help = "모듈 이름으로 쓰려면 'import " + prog_.modules[imp.module].path + "'도 넣으세요";
+            }
+        }
+        diag_.error(e.span, "알 수 없는 이름 '" + name.name + "'", help);
         return Type::Error;
     }
 
@@ -2052,8 +2084,10 @@ private:
         }
         if (!item || item->kind != Item::Kind::Struct) {
             std::vector<std::string> names;
-            for (const auto& [n, it] : items_[module_]) {
-                if (it.kind == Item::Kind::Struct) names.push_back(n);
+            for (const auto* table : {&items_[module_], &imported_[module_]}) {
+                for (const auto& [n, it] : *table) {
+                    if (it.kind == Item::Kind::Struct) names.push_back(n);
+                }
             }
             diag_.error(lit.name_span, "알 수 없는 구조체 '" + lit.name + "'", suggestion(lit.name, names));
             for (StructLitField& f : lit.fields) check_expr(*f.value);
@@ -2626,6 +2660,7 @@ private:
     std::vector<std::unordered_map<std::string, Item>> items_;  // 모듈별 최상위 이름
     std::unordered_map<std::string, Item> prelude_;             // prelude에서 export한 이름
     std::vector<std::unordered_map<std::string, int>> imports_;  // 모듈별: 가져온 모듈 이름 → 모듈 번호
+    std::vector<std::unordered_map<std::string, Item>> imported_;  // 모듈별: import a.b.{x}로 가져온 이름
     std::unordered_map<std::string, std::pair<int, int>> bare_variants_;  // Some, None, Ok, Err
     std::vector<int> trait_ids_;  // TraitDecl 번호 → TypeTable 트레잇 번호
     std::vector<int> impl_ids_;   // ImplDecl 번호 → TypeTable impl 번호 (에러면 -1)

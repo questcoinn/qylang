@@ -1,0 +1,40 @@
+// import 모듈.{이름}: 이름을 하나씩 가져와 모듈 이름 없이 쓴다
+import modlib.shapes.{
+    Shape,
+    Named,
+    Describe,
+    area,
+}
+import modlib.util.{twice_str}
+import modlib.util
+import std.io.{print}
+import std.map.{Map}
+import std.map
+
+struct Label {
+    text: str
+}
+
+impl Describe for Label {
+    fn describe(self) => str {
+        "라벨 " + self.text
+    }
+}
+
+fn main() {
+    let c = Shape.Circle(2)
+    let r: Shape = Shape.Rect(3, 4)
+    let items = [Named { name: "a", shape: c }, Named { name: "b", shape: r }]
+    for it in items {
+        print(it.name + " " + it.shape.describe() + " " + area(it.shape).to_str())
+    }
+    match r {
+        Shape.Circle(_) => print("원")
+        Shape.Rect(w, _) => print(w)
+    }
+    print(Label { text: "x" }.describe())
+    print(twice_str(21) + " " + util.twice_str(1))
+    let mut m: Map<str, int> = map.new()
+    m.set("k", 7)
+    print(m.get("k").unwrap_or(0))
+}

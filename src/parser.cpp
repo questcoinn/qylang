@@ -230,6 +230,7 @@ private:
     }
 
     // import geometry.point
+    // import geometry.point.{origin, Point}
     void parse_import() {
         const Token& kw = advance();
         ImportDecl imp;
@@ -237,6 +238,24 @@ private:
         imp.path.emplace_back(first.text);
         Span span{kw.span.start, first.span.end};
         while (match(TokenKind::Dot)) {
+            if (check(TokenKind::LBrace)) {
+                const Token& open = advance();
+                imp.has_names = true;
+                skip_newlines();
+                while (!check(TokenKind::RBrace)) {
+                    const Token& name = expect(TokenKind::Ident, "가져올 이름");
+                    imp.names.push_back(ImportedName{std::string(name.text), name.span});
+                    skip_newlines();
+                    if (!match(TokenKind::Comma)) break;
+                    skip_newlines();
+                }
+                span.end = expect(TokenKind::RBrace, "'}'").span.end;
+                if (imp.names.empty()) {
+                    diag_.error(Span{open.span.start, span.end}, "가져올 이름이 없습니다",
+                                "중괄호 안에 가져올 이름을 쓰세요 (예: import std.io.{print})");
+                }
+                break;
+            }
             const Token& part = expect(TokenKind::Ident, "모듈 이름");
             imp.path.emplace_back(part.text);
             span.end = part.span.end;

@@ -1,0 +1,14 @@
+import modlib.names.{one, two, secret, tow, Pt}
+import modlib.names.{one}
+import std.fs
+import modlib.names.{fs}
+import std.io
+
+fn two() => int { 22 }
+
+fn main() {
+    io.print(one())
+    io.print(names.one())
+    let p = Pt { x: 1 }
+    io.print(p.x)
+}

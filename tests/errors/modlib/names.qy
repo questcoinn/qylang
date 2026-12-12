@@ -1,0 +1,6 @@
+// import_names.qy가 가져오는 모듈
+export fn one() => int { 1 }
+export fn two() => int { 2 }
+export fn fs() => int { 3 }
+export struct Pt { x: int }
+fn secret() => int { 4 }

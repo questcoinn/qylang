@@ -75,7 +75,7 @@ if p == (Point { x: 1, y: 2 }) {
 
 ```
 program    = { import | [ "export" ] ( fn_decl | struct_decl | enum_decl | trait_decl ) | impl_decl }
-import     = "import" IDENT { "." IDENT }
+import     = "import" IDENT { "." IDENT } [ "." "{" IDENT { "," IDENT } [ "," ] "}" ]     목록 안에서는 줄바꿈 가능
 fn_decl    = "fn" IDENT [ generics ] "(" [ params ] ")" [ "=>" type ] block
 generics   = "<" IDENT [ ":" path { "+" path } ] { "," ... } ">"
 params     = param { "," param }        메서드는 첫 매개변수로 "self" 또는 "mut self"를 쓸 수 있다
