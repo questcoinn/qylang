@@ -11,6 +11,7 @@ std::string describe(TokenKind kind) {
         case TokenKind::Error: return "알 수 없는 문자";
         case TokenKind::Newline: return "줄바꿈";
         case TokenKind::Int: return "정수";
+        case TokenKind::Float: return "실수";
         case TokenKind::Str: return "문자열";
         case TokenKind::Ident: return "이름";
         case TokenKind::KwFn: return "'fn'";
@@ -74,7 +75,7 @@ std::string describe(TokenKind kind) {
 }
 
 std::string describe(const Token& tok) {
-    if (tok.kind == TokenKind::Int || tok.kind == TokenKind::Ident) {
+    if (tok.kind == TokenKind::Int || tok.kind == TokenKind::Float || tok.kind == TokenKind::Ident) {
         return describe(tok.kind) + " '" + std::string(tok.text) + "'";
     }
     if (tok.kind == TokenKind::Str) return "문자열 " + std::string(tok.text);
@@ -130,6 +131,7 @@ bool is_known_start(std::string_view s, size_t i) {
 bool ends_statement(TokenKind k) {
     switch (k) {
         case TokenKind::Int:
+        case TokenKind::Float:
         case TokenKind::Str:
         case TokenKind::Ident:
         case TokenKind::KwTrue:
@@ -213,6 +215,13 @@ private:
         size_t start = i_;
         if (is_digit(c)) {
             while (i_ < s_.size() && is_digit(s_[i_])) ++i_;
+            // 1.5는 실수다. 1..5(범위)나 1.to_str()(메서드)은 점 뒤가 숫자가 아니므로 정수로 남는다
+            if (i_ + 1 < s_.size() && s_[i_] == '.' && is_digit(s_[i_ + 1])) {
+                ++i_;
+                while (i_ < s_.size() && is_digit(s_[i_])) ++i_;
+                push(TokenKind::Float, start, i_);
+                return;
+            }
             push(TokenKind::Int, start, i_);
             return;
         }

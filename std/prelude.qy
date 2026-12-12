@@ -120,6 +120,18 @@ impl Display for u64 {
     }
 }
 
+impl Display for f32 {
+    fn to_str(self) => str {
+        __qy_f32_to_str(self)
+    }
+}
+
+impl Display for f64 {
+    fn to_str(self) => str {
+        __qy_f64_to_str(self)
+    }
+}
+
 impl Display for bool {
     fn to_str(self) => str {
         __qy_bool_to_str(self)

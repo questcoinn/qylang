@@ -2,6 +2,8 @@
 
 #include "codegen_c.hpp"
 
+#include <cmath>
+#include <cstdio>
 #include <cstdio>
 #include <functional>
 #include <map>
@@ -57,6 +59,8 @@ std::string c_type(Type t) {
         case Type::Kind::U16: return "uint16_t";
         case Type::Kind::U32: return "uint32_t";
         case Type::Kind::U64: return "uint64_t";
+        case Type::Kind::F32: return "float";
+        case Type::Kind::F64: return "double";
         case Type::Kind::Bool: return "bool";
         case Type::Kind::Str: return "qy_str";
         case Type::Kind::Unit: return "uint8_t";
@@ -68,7 +72,7 @@ std::string c_type(Type t) {
 }
 
 const char* c_zero(Type t) {
-    if (t.is_integer() || t == Type::Unit) return "0";
+    if (t.is_integer() || t.is_float() || t == Type::Unit) return "0";
     if (t == Type::Bool) return "false";
     return "{0}";
 }
@@ -295,7 +299,7 @@ private:
 
     // == 의 C 식. 필요한 비교 함수를 eq_types_에 모은다
     std::string eq_expr(Type t, const std::string& a, const std::string& b) {
-        if (t.is_integer() || t == Type::Bool) return "(" + a + " == " + b + ")";
+        if (t.is_integer() || t.is_float() || t == Type::Bool) return "(" + a + " == " + b + ")";
         if (t == Type::Unit) return "true";
         if (t == Type::Str) return "qy_str_eq(" + a + ", " + b + ")";
         if (!eq_seen_.count(t)) {
@@ -421,6 +425,13 @@ private:
             if (c->value == INT64_MIN) return "INT64_MIN";
             return "INT64_C(" + std::to_string(c->value) + ")";
         }
+        if (auto* c = std::get_if<ir::ConstFloat>(&v)) {
+            // 16진 실수 표기는 값을 정확히 나타낸다 (C99)
+            char buf[64];
+            if (std::isinf(c->value)) return c->value > 0 ? "(1.0 / 0.0)" : "(-1.0 / 0.0)";
+            std::snprintf(buf, sizeof buf, "%a", c->value);
+            return c->type == Type::F32 ? "((float)" + std::string(buf) + ")" : "(" + std::string(buf) + ")";
+        }
         if (auto* c = std::get_if<ir::ConstBool>(&v)) return c->value ? "true" : "false";
         if (auto* c = std::get_if<ir::ConstStr>(&v)) {
             return "(qy_str){" + c_string_literal(c->bytes) + ", " + std::to_string(c->bytes.size()) + "}";
@@ -474,6 +485,7 @@ private:
         if (auto* c = std::get_if<ir::Copy>(&rv)) return copy_fn(c->type) + "(" + value(c->value) + ")";
         if (auto* u = std::get_if<ir::Unary>(&rv)) {
             if (u->op == ir::UnOp::Not) return "!" + value(u->operand);
+            if (u->type.is_float()) return "(-" + value(u->operand) + ")";
             if (u->checked) return "qy_neg_" + int_suffix(u->type) + "(" + value(u->operand) + ", " + loc(u->loc) + ")";
             if (u->type == Type::Int) return "qy_neg(" + value(u->operand) + ")";
             return "(" + c_type(u->type) + ")qy_neg(" + value(u->operand) + ")";
@@ -530,6 +542,20 @@ private:
             }
         }
         Type t = b.operand_type;
+        if (t.is_float()) {
+            // 실수는 IEEE 754 그대로: 0으로 나누면 inf나 NaN, 오버플로는 inf. %는 sema가 막는다
+            switch (b.op) {
+                case ir::BinOp::Add: return "(" + l + " + " + r + ")";
+                case ir::BinOp::Sub: return "(" + l + " - " + r + ")";
+                case ir::BinOp::Mul: return "(" + l + " * " + r + ")";
+                case ir::BinOp::Div: return "(" + l + " / " + r + ")";
+                case ir::BinOp::Lt: return l + " < " + r;
+                case ir::BinOp::Le: return l + " <= " + r;
+                case ir::BinOp::Gt: return l + " > " + r;
+                case ir::BinOp::Ge: return l + " >= " + r;
+                default: break;
+            }
+        }
         if (b.checked && !(b.op == ir::BinOp::Div && !t.is_signed())) {
             // 오버플로하면 패닉하는 연산 (-g 빌드). 부호 없는 나눗셈은 오버플로하지 않으므로 아래로 간다
             const char* name = b.op == ir::BinOp::Add   ? "qy_add_"
@@ -595,7 +621,21 @@ private:
                 return "qy_str_parse_ok(" + arg(0) + ", " + std::to_string(in.ret.bits()) + ", " +
                        (in.ret.is_signed() ? "true" : "false") + ")";
             case Builtin::StrParseValue: return "(" + c_type(in.ret) + ")qy_str_parse_value(" + arg(0) + ")";
-            case Builtin::IntConv: return "(" + c_type(in.ret) + ")(" + arg(0) + ")";
+            case Builtin::IntConv:
+                if (in.elem.is_float() && in.ret.is_integer()) {
+                    // 실수 → 정수: 0 쪽으로 버리고 범위를 넘으면 끝값, NaN은 0 (C의 미정의 동작을 피한다)
+                    if (!in.ret.is_signed()) {
+                        std::string max = in.ret.bits() == 64 ? "UINT64_MAX" : "UINT64_C(" + std::to_string((uint64_t{1} << in.ret.bits()) - 1) + ")";
+                        return "(" + c_type(in.ret) + ")qy_f2u(" + arg(0) + ", " + max + ")";
+                    }
+                    int64_t max = in.ret.bits() == 64 ? INT64_MAX : (int64_t{1} << (in.ret.bits() - 1)) - 1;
+                    std::string mx = in.ret.bits() == 64 ? "INT64_MAX" : "INT64_C(" + std::to_string(max) + ")";
+                    std::string mn = in.ret.bits() == 64 ? "INT64_MIN" : "INT64_C(" + std::to_string(-max - 1) + ")";
+                    return "(" + c_type(in.ret) + ")qy_f2i(" + arg(0) + ", " + mn + ", " + mx + ")";
+                }
+                return "(" + c_type(in.ret) + ")(" + arg(0) + ")";
+            case Builtin::FloatToStr:
+                return std::string("qy_float_to_str(") + arg(0) + ", " + (in.elem == Type::F32 ? "true" : "false") + ")";
             case Builtin::IntToStr: return "qy_int_to_str(" + arg(0) + ")";
             case Builtin::U64ToStr: return "qy_u64_to_str(" + arg(0) + ")";
             case Builtin::BoolToStr: return "qy_bool_to_str(" + arg(0) + ")";

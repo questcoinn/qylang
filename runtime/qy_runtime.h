@@ -2,6 +2,7 @@
 #ifndef QY_RUNTIME_H
 #define QY_RUNTIME_H
 
+#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -76,6 +77,11 @@ bool qy_str_contains(qy_str s, qy_str part);
 bool qy_str_starts_with(qy_str s, qy_str prefix);
 qy_str qy_int_to_str(int64_t v);
 qy_str qy_u64_to_str(uint64_t v);
+/* 실수를 다시 읽으면 같은 값이 되는 가장 짧은 표기로. 정수 값이어도 ".0"을 붙인다. is_f32면 f32 기준 */
+qy_str qy_float_to_str(double v, bool is_f32);
+/* 실수 → 정수. 0 쪽으로 버리고, 범위를 넘으면 끝값, NaN은 0 */
+int64_t qy_f2i(double v, int64_t min, int64_t max);
+uint64_t qy_f2u(double v, uint64_t max);
 qy_str qy_bool_to_str(bool v);
 
 /* 정수로 읽을 수 있는가 (앞뒤 공백 없이 [+-]숫자). bits 비트 정수 타입의 범위 안이어야 한다 */

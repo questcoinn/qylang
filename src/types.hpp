@@ -23,6 +23,8 @@ struct Type {
         U16,
         U32,
         U64,
+        F32,     // 32비트 실수 (IEEE 754)
+        F64,     // 64비트 실수
         Bool,
         Str,     // 불변 UTF-8 문자열
         Unit,    // 값 없음. 반환 타입이 없는 함수, else 없는 if, while 등
@@ -41,16 +43,18 @@ struct Type {
     constexpr Type() = default;
     constexpr Type(Kind k, int32_t i = -1) : kind(k), id(i) {}
 
-    static const Type Int, I8, I16, I32, U8, U16, U32, U64, Bool, Str, Unit, Never, Error;
+    static const Type Int, I8, I16, I32, U8, U16, U32, U64, F32, F64, Bool, Str, Unit, Never, Error;
 
     // 정수 타입 (int, i8 ~ u64)
     bool is_integer() const { return kind >= Kind::Int && kind <= Kind::U64; }
     bool is_signed() const { return kind >= Kind::Int && kind <= Kind::I32; }
+    // 실수 타입 (f32, f64)
+    bool is_float() const { return kind == Kind::F32 || kind == Kind::F64; }
     int bits() const {
         switch (kind) {
             case Kind::I8: case Kind::U8: return 8;
             case Kind::I16: case Kind::U16: return 16;
-            case Kind::I32: case Kind::U32: return 32;
+            case Kind::I32: case Kind::U32: case Kind::F32: return 32;
             default: return 64;
         }
     }
@@ -74,6 +78,8 @@ inline constexpr Type Type::U8{Type::Kind::U8};
 inline constexpr Type Type::U16{Type::Kind::U16};
 inline constexpr Type Type::U32{Type::Kind::U32};
 inline constexpr Type Type::U64{Type::Kind::U64};
+inline constexpr Type Type::F32{Type::Kind::F32};
+inline constexpr Type Type::F64{Type::Kind::F64};
 inline constexpr Type Type::Bool{Type::Kind::Bool};
 inline constexpr Type Type::Str{Type::Kind::Str};
 inline constexpr Type Type::Unit{Type::Kind::Unit};
@@ -181,13 +187,21 @@ public:
     // 안쪽까지 모두 따라간 타입. 아직 정해지지 않은 변수는 그대로 남는다
     Type zonk(Type t);
     void bind(Type var, Type t) { vars_[var.id] = t; }
-    // 정수여야 하는 변수 (정수 리터럴의 타입). 정해지지 않은 채 보여 줄 때는 int로 보인다
-    bool is_int_var(Type var) const { return var.is_var() && int_vars_.count(var.id); }
-    bool mark_int(Type var) { return int_vars_.insert(var.id).second; }
-    void unmark_int(Type var) { int_vars_.erase(var.id); }
-    std::vector<Type> int_vars() const {
-        std::vector<Type> out;
-        for (int id : int_vars_) out.emplace_back(Type::Kind::Var, id);
+    // 숫자 리터럴의 타입 변수. 정수여야 하는 변수(int로 보인다)와 실수여야 하는 변수(f64로 보인다)가 있다
+    enum class NumVar : uint8_t { None, Int, Float };
+    NumVar num_var(Type var) const {
+        if (!var.is_var()) return NumVar::None;
+        auto it = num_vars_.find(var.id);
+        return it == num_vars_.end() ? NumVar::None : it->second;
+    }
+    bool is_int_var(Type var) const { return num_var(var) == NumVar::Int; }
+    bool is_float_var(Type var) const { return num_var(var) == NumVar::Float; }
+    // 표시가 새로 붙었으면 true
+    bool mark_num(Type var, NumVar k) { return num_vars_.emplace(var.id, k).second; }
+    void unmark_num(Type var) { num_vars_.erase(var.id); }
+    std::vector<std::pair<Type, NumVar>> num_vars() const {
+        std::vector<std::pair<Type, NumVar>> out;
+        for (auto [id, k] : num_vars_) out.emplace_back(Type(Type::Kind::Var, id), k);
         return out;
     }
     void unbind(Type var) { vars_[var.id].reset(); }
@@ -218,7 +232,7 @@ private:
     std::vector<AdtInst> adts_;
     std::map<std::string, int> adt_ids_;
     std::vector<std::optional<Type>> vars_;
-    std::set<int> int_vars_;
+    std::map<int, NumVar> num_vars_;
 };
 
 TypeTable& type_table();
@@ -231,6 +245,7 @@ struct IntTypeName {
 inline constexpr IntTypeName kIntTypes[] = {{"i8", Type::I8},   {"i16", Type::I16}, {"i32", Type::I32},
                                             {"i64", Type::Int}, {"u8", Type::U8},   {"u16", Type::U16},
                                             {"u32", Type::U32}, {"u64", Type::U64}};
+inline constexpr IntTypeName kFloatTypes[] = {{"f32", Type::F32}, {"f64", Type::F64}};
 // 정수 타입 t의 값 범위에 값이 들어가는가. magnitude는 절댓값, negative면 음수
 bool int_fits(Type t, uint64_t magnitude, bool negative);
 

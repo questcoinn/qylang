@@ -28,6 +28,7 @@ C 백엔드와 같은 모양이다([runtime.md](runtime.md#값-표현)).
 |---|---|
 | `int` | `i64` |
 | `i8` ~ `i32`, `u8` ~ `u64` | `i8` ~ `i64`. 부호는 타입에 없고 명령(`sdiv`/`udiv`, `slt`/`ult`, `sext`/`zext`)이 정한다 |
+| `f32`, `f64` | `float`, `double`. 비교는 ordered(`fcmp olt` 등), `!=`는 `oeq`의 부정이라 NaN에서 참이다. 실수 → 정수는 `llvm.fptosi.sat`, `llvm.fptoui.sat` |
 | `bool` | `i1` |
 | `()` | `i8` (자리만 차지한다) |
 | `str` | `%qy_str = { ptr, i64 }` |
@@ -69,6 +70,7 @@ C 백엔드와 같은 모양이다([runtime.md](runtime.md#값-표현)).
 |---|---|
 | `int`, `bool` | `int`, `bool` |
 | `i8` ~ `u64` | 같은 이름의 정수 |
+| `f32`, `f64` | 같은 이름의 실수 |
 | `str` | `{ptr = "...", len = n}` |
 | `[T]` | `{data, len, cap}`. 원소는 `p *v.data@v.len`으로 본다 |
 | 구조체 | 필드 이름 그대로 |

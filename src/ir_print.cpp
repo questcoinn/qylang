@@ -1,5 +1,6 @@
 // IR을 텍스트로 출력한다 (--emit-ir). 변수는 이름#번호, 임시 변수는 t번호로 쓴다.
 
+#include <cstdio>
 #include <set>
 
 #include "ir.hpp"
@@ -76,6 +77,11 @@ private:
             if (c->type == Type::Int) return std::to_string(c->value);
             std::string n = c->type.is_signed() ? std::to_string(c->value) : std::to_string(static_cast<uint64_t>(c->value));
             return n + type_name(c->type);  // 200u8
+        }
+        if (auto* c = std::get_if<ConstFloat>(&v)) {
+            char buf[64];
+            std::snprintf(buf, sizeof buf, "%.17g", c->value);
+            return std::string(buf) + type_name(c->type);  // 1.5f64
         }
         if (auto* c = std::get_if<ConstBool>(&v)) return c->value ? "true" : "false";
         if (auto* c = std::get_if<ConstStr>(&v)) return quote(c->bytes);
@@ -176,6 +182,7 @@ private:
             case Builtin::StrStartsWith: return "str_starts_with";
             case Builtin::IntToStr: return "int_to_str";
             case Builtin::U64ToStr: return "u64_to_str";
+            case Builtin::FloatToStr: return "float_to_str";
             case Builtin::IntConv: return "int_conv";
             case Builtin::WrapAdd: return "wrapping_add";
             case Builtin::WrapSub: return "wrapping_sub";

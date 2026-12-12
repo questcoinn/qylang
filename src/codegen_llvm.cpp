@@ -136,6 +136,8 @@ private:
             case Type::Kind::U64:
                 return di_basic(type_name(t).c_str(), static_cast<uint64_t>(t.bits()),
                                 t.is_signed() ? dw::DW_ATE_signed : dw::DW_ATE_unsigned);
+            case Type::Kind::F32: return di_basic("f32", 32, dw::DW_ATE_float);
+            case Type::Kind::F64: return di_basic("f64", 64, dw::DW_ATE_float);
             case Type::Kind::Bool: return di_basic("bool", 8, dw::DW_ATE_boolean);
             case Type::Kind::Str: {
                 llvm::DIType* bytes = di_->createPointerType(di_basic("char", 8, dw::DW_ATE_unsigned_char), 64);
@@ -230,6 +232,8 @@ private:
             case Type::Kind::U16:
             case Type::Kind::U32:
             case Type::Kind::U64: return b_.getIntNTy(static_cast<unsigned>(t.bits()));
+            case Type::Kind::F32: return b_.getFloatTy();
+            case Type::Kind::F64: return b_.getDoubleTy();
             case Type::Kind::Bool: return i1_;
             case Type::Kind::Str: return str_ty_;
             case Type::Kind::Array: return arr_ty_;
@@ -420,6 +424,7 @@ private:
             if (c->type.bits() < 64) bits &= (uint64_t{1} << c->type.bits()) - 1;  // 2의 보수 비트를 타입 크기로 자른다
             return llvm::ConstantInt::get(ty(c->type), bits, false);
         }
+        if (auto* c = std::get_if<ir::ConstFloat>(&v)) return llvm::ConstantFP::get(ty(c->type), c->value);
         if (auto* c = std::get_if<ir::ConstBool>(&v)) return llvm::ConstantInt::get(i1_, c->value);
         if (auto* c = std::get_if<ir::ConstStr>(&v)) return str_const(c->bytes);
         ir::LocalId id = std::get<ir::Local>(v).id;
@@ -530,6 +535,7 @@ private:
 
     llvm::Value* eq(Type t, llvm::Value* a, llvm::Value* b) {
         if (t.is_integer() || t == Type::Bool) return b_.CreateICmpEQ(a, b);
+        if (t.is_float()) return b_.CreateFCmpOEQ(a, b);  // NaN == NaN은 거짓, != 는 참
         if (t == Type::Unit) return b_.getTrue();
         if (t == Type::Str) return str_eq(a, b);
         return b_.CreateCall(eq_fn(t), {a, b});
@@ -640,6 +646,7 @@ private:
         if (auto* u = std::get_if<ir::Unary>(&rv)) {
             llvm::Value* x = val(u->operand);
             if (u->op == ir::UnOp::Not) return b_.CreateNot(x);
+            if (u->type.is_float()) return b_.CreateFNeg(x);
             llvm::Value* zero = llvm::ConstantInt::get(x->getType(), 0);
             if (u->checked) return checked_op(llvm::Intrinsic::ssub_with_overflow, zero, x, u->loc, "부호를 바꾼", u->type);
             return b_.CreateSub(zero, x);
@@ -743,6 +750,20 @@ private:
             l = b_.CreateCall(rt("qyl_str_cmp", i64_, {ptr_, ptr_}), {spill(l), spill(r)});
             r = llvm::ConstantInt::get(i64_, 0);
         }
+        if (bin.operand_type.is_float()) {
+            // 실수는 IEEE 754 그대로. 비교는 ordered라 NaN이 들어가면 거짓이다. %는 sema가 막는다
+            switch (bin.op) {
+                case ir::BinOp::Add: return b_.CreateFAdd(l, r);
+                case ir::BinOp::Sub: return b_.CreateFSub(l, r);
+                case ir::BinOp::Mul: return b_.CreateFMul(l, r);
+                case ir::BinOp::Div: return b_.CreateFDiv(l, r);
+                case ir::BinOp::Lt: return b_.CreateFCmpOLT(l, r);
+                case ir::BinOp::Le: return b_.CreateFCmpOLE(l, r);
+                case ir::BinOp::Gt: return b_.CreateFCmpOGT(l, r);
+                case ir::BinOp::Ge: return b_.CreateFCmpOGE(l, r);
+                default: return l;
+            }
+        }
         bool signed_ = bin.operand_type == Type::Str || bin.operand_type.is_signed();
         if (bin.checked) {
             namespace I = llvm::Intrinsic;
@@ -823,6 +844,16 @@ private:
         return b_.CreateSelect(minus_one, llvm::ConstantInt::get(t, 0), b_.CreateSRem(l, safe));
     }
 
+    // 숫자 타입 바꾸기 (to_u8, to_f64 등). 실수 → 정수는 fptosi.sat: 0 쪽으로 버리고 범위를 넘으면 끝값, NaN은 0
+    llvm::Value* num_conv(llvm::Value* x, Type from, Type to) {
+        llvm::Type* t = ty(to);
+        if (from.is_integer() && to.is_integer()) return b_.CreateIntCast(x, t, from.is_signed());
+        if (from.is_integer()) return from.is_signed() ? b_.CreateSIToFP(x, t) : b_.CreateUIToFP(x, t);
+        if (to.is_float()) return b_.CreateFPCast(x, t);
+        auto id = to.is_signed() ? llvm::Intrinsic::fptosi_sat : llvm::Intrinsic::fptoui_sat;
+        return b_.CreateIntrinsic(id, {t, x->getType()}, {x});
+    }
+
     llvm::Value* intrinsic(const ir::Intrinsic& in) {
         auto arg = [&](size_t i) { return val(in.args[i]); };
         auto sarg = [&](size_t i) { return spill(coerce(arg(i), str_ty_)); };
@@ -870,7 +901,11 @@ private:
                                              llvm::ConstantInt::get(i64_, in.ret.is_signed() ? 1 : 0)}));
             case Builtin::StrParseValue:
                 return b_.CreateTrunc(b_.CreateCall(rt("qyl_str_parse_value", i64_, {ptr_}), {sarg(0)}), ty(in.ret));
-            case Builtin::IntConv: return b_.CreateIntCast(arg(0), ty(in.ret), in.elem.is_signed());
+            case Builtin::IntConv: return num_conv(arg(0), in.elem, in.ret);
+            case Builtin::FloatToStr:
+                return out_call("qyl_float_to_str", str_ty_, {b_.getDoubleTy(), i64_},
+                                {b_.CreateFPExt(arg(0), b_.getDoubleTy()),
+                                 llvm::ConstantInt::get(i64_, in.elem == Type::F32 ? 1 : 0)});
             case Builtin::IntToStr: return out_call("qyl_int_to_str", str_ty_, {i64_}, {coerce(arg(0), i64_)});
             case Builtin::U64ToStr: return out_call("qyl_u64_to_str", str_ty_, {i64_}, {arg(0)});
             case Builtin::BoolToStr: return out_call("qyl_bool_to_str", str_ty_, {i64_}, {coerce(arg(0), i64_)});

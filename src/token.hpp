@@ -14,6 +14,7 @@ enum class TokenKind {
     Newline,  // 문장을 끝내는 줄바꿈. 규칙은 lexer.hpp 참고
 
     Int,
+    Float,  // 1.5 (소수점 뒤에 숫자가 있어야 한다)
     Str,  // 따옴표를 포함한 원문. 값은 decode_string_literal()로 얻는다
     Ident,
 

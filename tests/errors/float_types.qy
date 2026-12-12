@@ -1,0 +1,23 @@
+import std.io
+import std.map
+
+fn main() {
+    let a: f64 = 1.5
+    let b: f32 = 2.5
+    io.print(a + b)
+    io.print(a + 1)
+    let c: f64 = 1
+    io.print(a % 2.0)
+    let mut e = 1.5
+    e %= 2.0
+    for i in 0.0..3.0 {
+        io.print(i)
+    }
+    let v = [1, 2]
+    io.print(v[1.0])
+    let m: map.Map<f64, int> = map.new()
+    io.print(a.hash())
+    let d: f32 = 340282366920938463463374607431768211456.0
+    io.print(c)
+    io.print(d)
+}

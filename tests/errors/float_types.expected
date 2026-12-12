@@ -1,0 +1,36 @@
+tests/errors/float_types.qy:7:16: 에러: '+' 연산의 양쪽 타입이 다릅니다 (f64, f32)
+ 7 |     io.print(a + b)
+   |                ^
+   = 도움말: 한쪽을 변환 메서드로 바꾸세요 (예: x.to_f32())
+tests/errors/float_types.qy:8:16: 에러: '+' 연산의 양쪽 타입이 다릅니다 (f64, int)
+ 8 |     io.print(a + 1)
+   |                ^
+   = 도움말: 실수 리터럴은 소수점을 붙여 씁니다 (예: 1.0)
+tests/errors/float_types.qy:9:18: 에러: 변수 'c': f64 필요 (현재: int)
+ 9 |     let c: f64 = 1
+   |                  ^
+tests/errors/float_types.qy:10:16: 에러: '%' 연산은 정수에만 쓸 수 있습니다 (현재: f64)
+ 10 |     io.print(a % 2.0)
+    |                ^
+tests/errors/float_types.qy:12:7: 에러: '%=' 연산은 정수에만 쓸 수 있습니다 (현재: f64)
+ 12 |     e %= 2.0
+    |       ^^
+tests/errors/float_types.qy:13:14: 에러: 범위 반복에는 정수만 쓸 수 있습니다 (현재: f64)
+ 13 |     for i in 0.0..3.0 {
+    |              ^^^
+tests/errors/float_types.qy:17:16: 에러: 인덱스: int 필요 (현재: f64)
+ 17 |     io.print(v[1.0])
+    |                ^^^
+tests/errors/float_types.qy:18:20: 에러: 제약을 만족하지 않는 타입입니다: 'f64' (K: Hash, 타입 'Map')
+ 18 |     let m: map.Map<f64, int> = map.new()
+    |                    ^^^
+tests/errors/float_types.qy:18:32: 에러: 제약을 만족하지 않는 타입입니다: 'f64' (함수 'new'의 K: Hash)
+ 18 |     let m: map.Map<f64, int> = map.new()
+    |                                ^^^^^^^^^
+tests/errors/float_types.qy:19:16: 에러: f64 타입에는 'hash' 메서드가 없습니다
+ 19 |     io.print(a.hash())
+    |                ^^^^
+tests/errors/float_types.qy:20:18: 에러: 실수가 f32 범위를 벗어납니다: 340282366920938463463374607431768211456.0
+ 20 |     let d: f32 = 340282366920938463463374607431768211456.0
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+에러 11개로 컴파일을 중단했습니다.

@@ -1,0 +1,84 @@
+// 실수 타입: 리터럴, 연산, IEEE 754 특수 값, 변환, 출력 표기
+import std.io
+
+struct Point {
+    x: f64,
+    y: f64,
+}
+
+fn dist2(a: Point, b: Point) => f64 {
+    let dx = a.x - b.x
+    let dy = a.y - b.y
+    dx * dx + dy * dy
+}
+
+fn sum<T: Display>(label: str, v: T) {
+    io.print(label + " " + v.to_str())
+}
+
+fn main() {
+    // 리터럴은 자리의 타입을 따르고, 모르면 f64다
+    let x = 1.5
+    io.print(x)
+    io.print(x * 2.0)
+    io.print(0.1 + 0.2)
+    let y: f32 = 0.1
+    io.print(y)
+    io.print(y + 0.2)
+    io.print(y.to_f64())
+    let p = Point { x: 1.0, y: 2.0 }
+    io.print(dist2(p, Point { x: 4.0, y: 6.0 }))
+    io.print(p == Point { x: 1.0, y: 2.0 })
+    sum("합", 2.5)
+
+    // 0으로 나누면 inf나 NaN이다. NaN은 자기 자신과도 같지 않다
+    let zero = 0.0
+    io.print(1.0 / zero)
+    io.print(-1.0 / zero)
+    let nan = zero / zero
+    io.print(nan)
+    io.print(nan == nan)
+    io.print(nan != nan)
+    io.print(nan < 1.0 || nan >= 1.0)
+    io.print(-x)
+
+    // 복합 대입과 배열
+    let mut acc = 0.0
+    for v in [0.5, 1.5, 2.0] {
+        acc += v
+    }
+    acc *= 2.0
+    io.print(acc)
+
+    // 변환: 실수 → 정수는 0 쪽으로 버리고, 범위를 넘으면 끝값, NaN은 0
+    io.print(2.9.to_i32())
+    io.print((-2.9).to_i32())
+    io.print(1000.0.to_u8())
+    io.print((-5.0).to_u8())
+    io.print(nan.to_i64())
+    io.print((1.0 / zero).to_i64())
+    let n = 7
+    io.print(n.to_f64() / 2.0)
+    let big: u64 = 18446744073709551615
+    io.print(big.to_f64())
+    let k: i8 = -3
+    io.print(k.to_f32())
+    io.print(16777217.0.to_f32())
+
+    // 출력 표기: 다시 읽으면 같은 값이 되는 가장 짧은 표기
+    io.print(100.0)
+    io.print(1234567.0)
+    io.print(0.001)
+    io.print(0.000001)
+    io.print(123.456)
+    io.print(9999999999999998.0)
+    io.print(100000000000000000000.0)
+    io.print(-0.5)
+    io.print(0.0)
+    io.print(-0.0)
+    let f: f32 = 16777216.0
+    io.print(f)
+    let g: f32 = 3.14159265358979
+    io.print(g)
+    io.print(1.0 / 3.0)
+}

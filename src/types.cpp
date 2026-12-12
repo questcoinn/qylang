@@ -19,7 +19,7 @@ void TypeTable::clear() {
     adts_.clear();
     adt_ids_.clear();
     boxed_.clear();
-    int_vars_.clear();
+    num_vars_.clear();
     vars_.clear();
     param_names = nullptr;
 }
@@ -200,6 +200,8 @@ std::string type_name(Type t) {
         case Type::Kind::U16: return "u16";
         case Type::Kind::U32: return "u32";
         case Type::Kind::U64: return "u64";
+        case Type::Kind::F32: return "f32";
+        case Type::Kind::F64: return "f64";
         case Type::Kind::Bool: return "bool";
         case Type::Kind::Str: return "str";
         case Type::Kind::Unit: return "()";
@@ -211,7 +213,7 @@ std::string type_name(Type t) {
         case Type::Kind::Param:
             if (tt.param_names && t.id < static_cast<int>(tt.param_names->size())) return (*tt.param_names)[t.id].name;
             return "T" + std::to_string(t.id);
-        case Type::Kind::Var: return tt.is_int_var(t) ? "int" : "_";
+        case Type::Kind::Var: return tt.is_int_var(t) ? "int" : tt.is_float_var(t) ? "f64" : "_";
     }
     return "?";
 }

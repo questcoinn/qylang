@@ -58,12 +58,13 @@ enum class Builtin {
     StrParseOk,     // 정수로 읽을 수 있는가
     StrParseValue,  // 읽은 정수
     // 변환
-    IntConv,   // 정수 타입끼리: x.to_u8(). 범위를 넘으면 감싼다
+    IntConv,   // 숫자 타입끼리: x.to_u8(), n.to_f64(). 정수끼리는 감싸고, 실수→정수는 끝값으로 고정한다
     WrapAdd,   // a.wrapping_add(b): -g에서도 늘 감싼다. lowering이 Binary로 바꾼다
     WrapSub,
     WrapMul,
     IntToStr,
     U64ToStr,
+    FloatToStr,
     BoolToStr,
     // Hash 트레잇
     HashInt,
@@ -110,6 +111,10 @@ bool is_comparison(BinaryOp op);  // == != < <= > >=
 struct IntLit {
     uint64_t value;         // 적은 수 그대로. 타입 범위 검사는 sema가 한다
     bool negated = false;   // sema가 채움. 바로 앞에 단항 -가 붙었는가 (-128은 i8 범위 안이다)
+};
+
+struct FloatLit {
+    std::string text;  // 적은 그대로 ("1.5"). 타입(f32, f64)이 정해진 뒤 값으로 읽는다
 };
 
 struct BoolLit {
@@ -270,7 +275,7 @@ struct TryExpr {
 
 struct Expr {
     Span span;
-    std::variant<IntLit, BoolLit, StrLit, UnitLit, NameExpr, UnaryExpr, BinaryExpr, CallExpr, FieldExpr, IndexExpr,
+    std::variant<IntLit, FloatLit, BoolLit, StrLit, UnitLit, NameExpr, UnaryExpr, BinaryExpr, CallExpr, FieldExpr, IndexExpr,
                  StructLit, EnumLit, ArrayLit, ArrayFill, IfExpr, BlockExpr, MatchExpr, TryExpr>
         kind;
     Type type = Type::Error;  // sema가 채움

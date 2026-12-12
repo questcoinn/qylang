@@ -1,3 +1,5 @@
+#include <cmath>
+#include <cstdlib>
 #include "sema.hpp"
 
 #include <algorithm>
@@ -89,6 +91,8 @@ std::optional<BuiltinSig> internal_fn(const std::string& name) {
     if (name == "__qy_print") return BuiltinSig{Builtin::Print, {Type::Str}, Type::Unit};
     if (name == "__qy_int_to_str") return BuiltinSig{Builtin::IntToStr, {Type::Int}, Type::Str};
     if (name == "__qy_u64_to_str") return BuiltinSig{Builtin::U64ToStr, {Type::U64}, Type::Str};
+    if (name == "__qy_f64_to_str") return BuiltinSig{Builtin::FloatToStr, {Type::F64}, Type::Str};
+    if (name == "__qy_f32_to_str") return BuiltinSig{Builtin::FloatToStr, {Type::F32}, Type::Str};
     if (name == "__qy_bool_to_str") return BuiltinSig{Builtin::BoolToStr, {Type::Bool}, Type::Str};
     if (name == "__qy_args") return BuiltinSig{Builtin::Args, {}, tt.array_of(Type::Str)};
     if (name == "__qy_read_file") return BuiltinSig{Builtin::ReadFile, {Type::Str}, Type::Str};
@@ -160,7 +164,7 @@ private:
         items_.assign(prog_.modules.size(), {});
         auto add = [&](int module, const std::string& name, Span span, Item item, bool exported) {
             auto& table = items_[module];
-            if (name == "int" || name == "bool" || name == "str" || int_type_named(name)) {
+            if (name == "int" || name == "bool" || name == "str" || name == "f32" || name == "f64" || int_type_named(name)) {
                 if (item.kind == Item::Kind::Struct) {
                     diag_.error(span, "기본 타입 이름은 구조체 이름으로 쓸 수 없습니다: '" + name + "'");
                 } else {
@@ -659,6 +663,8 @@ private:
             }
             if (t.name == "int") return no_args(Type::Int);
             if (auto it = int_type_named(t.name)) return no_args(*it);
+            if (t.name == "f32") return no_args(Type::F32);
+            if (t.name == "f64") return no_args(Type::F64);
             if (t.name == "bool") return no_args(Type::Bool);
             if (t.name == "str") return no_args(Type::Str);
         }
@@ -679,6 +685,7 @@ private:
         if (!item || item->kind == Item::Kind::Fn) {
             std::vector<std::string> names = {"int", "bool", "str"};
             for (const IntTypeName& n : kIntTypes) names.push_back(n.name);
+            for (const IntTypeName& n : kFloatTypes) names.push_back(n.name);
             for (const auto* table : {&items_[module_], &imported_[module_]}) {
                 for (const auto& [n, it] : *table) {
                     if (it.kind == Item::Kind::Struct || it.kind == Item::Kind::Enum) names.push_back(n);
@@ -688,7 +695,7 @@ private:
             if (ctx_) {
                 for (const TypeParamInfo& p : *ctx_) names.push_back(p.name);
             }
-            diag_.error(t.span, "알 수 없는 타입 '" + t.name + "' (사용 가능: int, i8~i64, u8~u64, bool, str, [타입], 구조체·열거형 이름)",
+            diag_.error(t.span, "알 수 없는 타입 '" + t.name + "' (사용 가능: int, i8~i64, u8~u64, f32, f64, bool, str, [타입], 구조체·열거형 이름)",
                         suggestion(t.name, names));
             return Type::Error;
         }
@@ -791,21 +798,32 @@ private:
     // 정수여야 하는 추론 변수. 정수 리터럴의 타입이고, 함수가 끝날 때까지 정해지지 않으면 int가 된다
     Type fresh_int(Span span) {
         Type v = fresh(span, "정수");
-        tt_.mark_int(v);
+        tt_.mark_num(v, TypeTable::NumVar::Int);
         return v;
     }
-    bool is_int_var(Type t) const {
-        t = shallow(t);
-        return tt_.is_int_var(t);
+    // 실수여야 하는 추론 변수. 실수 리터럴의 타입이고, 정해지지 않으면 f64가 된다
+    Type fresh_float(Span span) {
+        Type v = fresh(span, "실수");
+        tt_.mark_num(v, TypeTable::NumVar::Float);
+        return v;
     }
+    bool is_int_var(Type t) const { return tt_.is_int_var(shallow(t)); }
+    bool is_float_var(Type t) const { return tt_.is_float_var(shallow(t)); }
     // 정수 타입이거나 정수가 될 추론 변수인가
     bool int_like(Type t) const {
         t = shallow(t);
         return t.is_integer() || is_int_var(t);
     }
-    // 정해지지 않은 정수 변수를 int로 정한다. 메서드처럼 타입을 바로 알아야 할 때 쓴다
+    // 실수 타입이거나 실수가 될 추론 변수인가
+    bool float_like(Type t) const {
+        t = shallow(t);
+        return t.is_float() || is_float_var(t);
+    }
+    bool num_like(Type t) const { return int_like(t) || float_like(t); }
+    // 정해지지 않은 숫자 변수를 int나 f64로 정한다. 메서드처럼 타입을 바로 알아야 할 때 쓴다
     Type default_int(Type t) {
         if (is_int_var(t)) unify(t, Type::Int);
+        if (is_float_var(t)) unify(t, Type::F64);
         return shallow(t);
     }
 
@@ -816,7 +834,7 @@ private:
         bool ok = unify_inner(a, b, trail);
         if (!ok) {
             for (Type v : trail) tt_.unbind(v);
-            for (int id : flag_trail_) tt_.unmark_int(Type(Type::Kind::Var, id));
+            for (int id : flag_trail_) tt_.unmark_num(Type(Type::Kind::Var, id));
         }
         return ok;
     }
@@ -839,10 +857,13 @@ private:
                 return true;
             }
             if (tt_.occurs(var, other)) return false;
-            if (tt_.is_int_var(var)) {  // 정수 리터럴의 변수는 정수 타입이나 다른 변수와만 맞는다
+            // 숫자 리터럴의 변수는 같은 종류의 타입(정수/실수)이나 다른 변수와만 맞는다
+            if (auto kind = tt_.num_var(var); kind != TypeTable::NumVar::None) {
                 if (other.is_var()) {
-                    if (tt_.mark_int(other)) flag_trail_.push_back(other.id);
-                } else if (!other.is_integer()) {
+                    auto other_kind = tt_.num_var(other);
+                    if (other_kind != TypeTable::NumVar::None && other_kind != kind) return false;
+                    if (tt_.mark_num(other, kind)) flag_trail_.push_back(other.id);
+                } else if (kind == TypeTable::NumVar::Int ? !other.is_integer() : !other.is_float()) {
                     return false;
                 }
             }
@@ -948,6 +969,7 @@ private:
         never_vars_.clear();
         int_lits_.clear();
         int_pats_.clear();
+        float_lits_.clear();
         negs_.clear();
 
         for (size_t i = 0; i < fn.params.size(); ++i) {
@@ -981,9 +1003,9 @@ private:
     // 함수 검사가 끝나면 추론 변수를 실제 타입으로 바꾼다. 정해지지 않은 변수는 에러다.
     void finish_inference(FnDecl& fn) {
         // 정해지지 않은 정수 리터럴은 int다
-        for (Type v : tt_.int_vars()) {
+        for (auto [v, kind] : tt_.num_vars()) {
             Type t = shallow(v);
-            if (t.is_var()) tt_.bind(t, Type::Int);
+            if (t.is_var()) tt_.bind(t, kind == TypeTable::NumVar::Int ? Type::Int : Type::F64);
         }
         check_int_ranges();
         std::set<int> reported;
@@ -1040,6 +1062,13 @@ private:
             const LitPat& lit = std::get<LitPat>(p->kind);
             uint64_t bits = static_cast<uint64_t>(std::get<int64_t>(lit.value));
             check(p->type, lit.negative ? 0 - bits : bits, lit.negative, p->span);
+        }
+        for (Expr* e : float_lits_) {
+            Type t = tt_.zonk(e->type);
+            const std::string& text = std::get<FloatLit>(e->kind).text;
+            bool inf = t == Type::F32 ? std::isinf(std::strtof(text.c_str(), nullptr))
+                                      : std::isinf(std::strtod(text.c_str(), nullptr));
+            if (t.is_float() && inf) diag_.error(e->span, "실수가 " + type_name(t) + " 범위를 벗어납니다: " + text);
         }
         for (Expr* e : negs_) {
             Type t = tt_.zonk(e->type);
@@ -1377,8 +1406,10 @@ private:
                 expect_type(*s.value, Type::Str, op + " 오른쪽");
             } else {
                 Type tt = shallow(target_type);
-                if (!int_like(tt) && !fits(target_type, Type::Int)) {
-                    diag_.error(s.op_span, op + " 연산은 " + (*s.op == BinaryOp::Add ? "정수나 str" : std::string("정수")) +
+                if (*s.op == BinaryOp::Mod && float_like(tt)) {
+                    float_mod_error(s.op_span, op + " 연산", tt);
+                } else if (!num_like(tt) && !fits(target_type, Type::Int)) {
+                    diag_.error(s.op_span, op + " 연산은 " + (*s.op == BinaryOp::Add ? "숫자나 str" : std::string("숫자")) +
                                                "에만 쓸 수 있습니다 (현재: " + type_name(target_type) + ")");
                 } else {
                     expect_type(*s.value, shallow(target_type), op + " 오른쪽");
@@ -1434,6 +1465,10 @@ private:
         if (s.range_end) {
             check_expr(*s.range_end, iter);
             index_type = check_int_operands(*s.iter, *s.range_end, s.range_end->span, "범위", "범위 시작", "범위 끝");
+            if (float_like(index_type)) {
+                diag_.error(s.iter->span, "범위 반복에는 정수만 쓸 수 있습니다 (현재: " + type_name(index_type) + ")");
+                index_type = Type::Error;
+            }
             if (s.second) diag_.error(s.second_span, "범위 반복에는 변수를 하나만 쓸 수 있습니다");
             has_index = true;
         } else {
@@ -1491,6 +1526,11 @@ private:
         int_lits_.push_back(&e);
         Type hint = shallow(hint_);
         return hint.is_integer() ? hint : fresh_int(e.span);
+    }
+    Type check(Expr& e, FloatLit&) {
+        float_lits_.push_back(&e);
+        Type hint = shallow(hint_);
+        return hint.is_float() ? hint : fresh_float(e.span);
     }
     Type check(Expr&, BoolLit&) { return Type::Bool; }
     Type check(Expr&, StrLit&) { return Type::Str; }
@@ -1600,7 +1640,7 @@ private:
         if (t == Type::Never) return Type::Never;
         if (u.op == UnaryOp::Neg) {
             if (auto* lit = std::get_if<IntLit>(&u.operand->kind)) lit->negated = true;
-            if (int_like(t)) {
+            if (num_like(t)) {
                 negs_.push_back(&e);
                 return t;
             }
@@ -1639,6 +1679,10 @@ private:
                 if (b.op == BinaryOp::Add) result = Type::Str;
             } else {
                 Type t = check_int_operands(*b.lhs, *b.rhs, b.op_span, op);
+                if (b.op == BinaryOp::Mod && float_like(t)) {
+                    float_mod_error(b.op_span, op, t);
+                    t = Type::Error;
+                }
                 if (is_arithmetic(b.op)) result = t;
             }
         }
@@ -1649,7 +1693,12 @@ private:
         return result;
     }
 
-    // 산술·대소 비교의 두 피연산자. 같은 정수 타입이어야 한다. 그 타입을 돌려준다
+    // 실수에는 %가 없다. 자주 쓰지 않고, 결과의 부호를 정하는 규칙이 언어마다 달라 헷갈리기 때문이다
+    void float_mod_error(Span span, const std::string& op, Type t) {
+        diag_.error(span, op + "은 정수에만 쓸 수 있습니다 (현재: " + type_name(t) + ")");
+    }
+
+    // 산술·대소 비교의 두 피연산자. 같은 숫자 타입(정수나 실수)이어야 한다. 그 타입을 돌려준다
     Type check_int_operands(const Expr& lhs, const Expr& rhs, Span op_span, const std::string& op,
                             const std::string& lhs_what = "", const std::string& rhs_what = "") {
         Type lt = shallow(lhs.type);
@@ -1657,7 +1706,7 @@ private:
         bool bad = false;
         for (const Expr* side : {&lhs, &rhs}) {
             Type t = shallow(side->type);
-            if (!skip(t) && !int_like(t) && !t.is_var()) {
+            if (!skip(t) && !num_like(t) && !t.is_var()) {
                 const std::string& what = side == &lhs ? lhs_what : rhs_what;
                 expect_type(*side, Type::Int, what.empty() ? op : what);
                 bad = true;
@@ -1666,16 +1715,24 @@ private:
         if (bad) return Type::Int;
         if (skip(lt) || skip(rt)) return skip(lt) ? (skip(rt) ? Type::Int : rt) : lt;
         if (!unify(lt, rt)) {
+            bool int_lit_with_float = (is_int_var(lt) && float_like(rt)) || (is_int_var(rt) && float_like(lt));
             diag_.error(op_span, op + "의 양쪽 타입이 다릅니다 (" + type_name(lt) + ", " + type_name(rt) + ")",
-                        "한쪽을 변환 메서드로 바꾸세요 (예: x.to_" + type_name_for_conv(rt) + "())");
+                        int_lit_with_float ? "실수 리터럴은 소수점을 붙여 씁니다 (예: 1.0)"
+                                           : "한쪽을 변환 메서드로 바꾸세요 (예: x.to_" + type_name_for_conv(rt) + "())");
             return Type::Error;  // 이어지는 연산에서 같은 에러가 또 나지 않게 한다
         }
         Type t = shallow(lt);
-        if (t.is_var() && !is_int_var(t)) unify(t, Type::Int);  // 타입을 모르는 두 값: 예전처럼 int
+        if (t.is_var() && !num_like(t)) unify(t, Type::Int);  // 타입을 모르는 두 값: 예전처럼 int
         return shallow(lt);
     }
 
-    static std::string type_name_for_conv(Type t) { return t == Type::Int ? "i64" : type_name(t); }
+    // 변환 메서드 이름에 쓸 타입 이름. int는 to_i64(), 정해지지 않은 숫자 변수는 int나 f64다
+    std::string type_name_for_conv(Type t) const {
+        t = shallow(t);
+        if (t == Type::Int || is_int_var(t)) return "i64";
+        if (is_float_var(t)) return "f64";
+        return type_name(t);
+    }
 
     void check_equality(const BinaryExpr& b, Type lt, Type rt, const std::string& op) {
         if (skip(lt) || skip(rt)) return;
@@ -2025,6 +2082,17 @@ private:
             }
             return std::nullopt;
         }
+        if (recv.is_integer() || recv.is_float()) {
+            for (const IntTypeName& n : kFloatTypes) {
+                if (name == std::string("to_") + n.name) return BuiltinSig{Builtin::IntConv, {}, n.type};
+            }
+        }
+        if (recv.is_float()) {
+            for (const IntTypeName& n : kIntTypes) {
+                if (name == std::string("to_") + n.name) return BuiltinSig{Builtin::IntConv, {}, n.type};
+            }
+            return std::nullopt;
+        }
         if (recv.is_integer()) {
             if (name == "hash") return BuiltinSig{Builtin::HashInt, {}, Type::Int};
             if (name == "wrapping_add") return BuiltinSig{Builtin::WrapAdd, {recv}, recv};
@@ -2049,6 +2117,8 @@ private:
             names.insert(names.end(), convs.begin(), convs.end());
             return names;
         }
+        convs.insert(convs.end(), {"to_f32", "to_f64"});
+        if (recv.is_float()) return convs;
         if (recv.is_integer()) {
             convs.insert(convs.end(), {"hash", "wrapping_add", "wrapping_sub", "wrapping_mul"});
             return convs;
@@ -2832,6 +2902,7 @@ private:
     std::vector<int> flag_trail_;       // unify가 정수 변수로 표시한 것. 실패하면 되돌린다
     std::vector<Expr*> int_lits_;       // 범위를 검사할 정수 리터럴
     std::vector<Pattern*> int_pats_;    // 범위를 검사할 정수 패턴
+    std::vector<Expr*> float_lits_;     // 범위를 검사할 실수 리터럴
     std::vector<Expr*> negs_;           // 정수에 쓴 단항 - (부호 없는 정수면 에러)  // Never와 맞춰 본 추론 변수
     std::unordered_set<LocalId> pattern_locals_;
 

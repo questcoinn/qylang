@@ -228,6 +228,47 @@ qy_str qy_u64_to_str(uint64_t v) {
     return (qy_str){buf, n};
 }
 
+qy_str qy_float_to_str(double v, bool is_f32) {
+    char tmp[64];
+    if (isnan(v)) return (qy_str){"NaN", 3};
+    if (isinf(v)) return v > 0 ? (qy_str){"inf", 3} : (qy_str){"-inf", 4};
+    /* 다시 읽어 같은 값이 되는 가장 짧은 유효 숫자 개수를 찾는다 */
+    int digits = 1;
+    for (; digits < 17; digits++) {
+        snprintf(tmp, sizeof tmp, "%.*e", digits - 1, v);
+        if (is_f32 ? strtof(tmp, NULL) == (float)v : strtod(tmp, NULL) == v) break;
+    }
+    snprintf(tmp, sizeof tmp, "%.*e", digits - 1, v);
+    int exp10 = atoi(strchr(tmp, 'e') + 1);
+    /* 1e-5 이상 1e16 미만은 소수점 표기, 그 밖은 지수 표기 (1e+20) */
+    if (exp10 >= -5 && exp10 < 16) {
+        int frac = digits - 1 - exp10;
+        snprintf(tmp, sizeof tmp, "%.*f", frac > 0 ? frac : 0, v);
+    }
+    size_t n = strlen(tmp);
+    if (!strpbrk(tmp, ".e")) {
+        tmp[n++] = '.';
+        tmp[n++] = '0';
+        tmp[n] = 0;
+    }
+    char *buf = qy_alloc_bytes((int64_t)n);
+    memcpy(buf, tmp, n);
+    return (qy_str){buf, (int64_t)n};
+}
+
+int64_t qy_f2i(double v, int64_t min, int64_t max) {
+    if (isnan(v)) return 0;
+    if (v <= (double)min) return min;
+    if (v >= (double)max) return max; /* (double)INT64_MAX는 2^63이라 같거나 크면 끝값이다 */
+    return (int64_t)v;
+}
+
+uint64_t qy_f2u(double v, uint64_t max) {
+    if (isnan(v) || v <= 0) return 0;
+    if (v >= (double)max) return max;
+    return (uint64_t)v;
+}
+
 qy_str qy_bool_to_str(bool v) { return v ? (qy_str){"true", 4} : (qy_str){"false", 5}; }
 
 /* ---- 입출력 ---- */

@@ -9,7 +9,7 @@
 | 문서 | 내용 |
 |---|---|
 | [syntax.md](syntax.md) | 소스 파일, 주석, 줄바꿈, 키워드, 리터럴, 연산자 우선순위 |
-| [types.md](types.md) | 타입 목록, 타입 검사와 추론, 정수(리터럴, 연산, 변환), 비교, 값 타입 의미론 |
+| [types.md](types.md) | 타입 목록, 타입 검사와 추론, 정수(리터럴, 연산, 변환), 실수, 비교, 값 타입 의미론 |
 | [control-flow.md](control-flow.md) | 변수, 대입, 블록과 `if`, `while`, `for`, 함수 |
 | [data.md](data.md) | 구조체와 메서드, 배열, 문자열 |
 | [enums.md](enums.md) | 열거형, `match`와 패턴, `Option`·`Result`와 `?` |

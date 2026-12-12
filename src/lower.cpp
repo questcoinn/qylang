@@ -3,6 +3,7 @@
 #include "lower.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <functional>
 #include <map>
 #include <unordered_set>
@@ -64,6 +65,7 @@ private:
     }
 
     void visit(const IntLit&, bool) {}
+    void visit(const FloatLit&, bool) {}
     void visit(const BoolLit&, bool) {}
     void visit(const StrLit&, bool) {}
     void visit(const UnitLit&, bool) {}
@@ -485,6 +487,12 @@ private:
         return std::visit([&](const auto& node) { return lower(e, node); }, e.kind);
     }
 
+    std::optional<ir::Value> lower(const Expr& e, const FloatLit& lit) {
+        Type t = T(e.type);
+        double v = t == Type::F32 ? static_cast<double>(std::strtof(lit.text.c_str(), nullptr))
+                                  : std::strtod(lit.text.c_str(), nullptr);
+        return ir::ConstFloat{v, t};
+    }
     std::optional<ir::Value> lower(const Expr& e, const IntLit& lit) {
         return ir::ConstInt{static_cast<int64_t>(lit.value), T(e.type)};
     }
@@ -509,6 +517,9 @@ private:
             if (literal || !(check && is_min)) {
                 return ir::ConstInt{static_cast<int64_t>(0 - static_cast<uint64_t>(c->value)), c->type};
             }
+        }
+        if (auto* c = std::get_if<ir::ConstFloat>(&*operand); c && u.op == UnaryOp::Neg) {
+            return ir::ConstFloat{-c->value, c->type};
         }
         if (auto* c = std::get_if<ir::ConstBool>(&*operand); c && u.op == UnaryOp::Not) {
             return ir::ConstBool{!c->value};

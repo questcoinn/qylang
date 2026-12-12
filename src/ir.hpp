@@ -21,6 +21,10 @@ struct ConstInt {
     int64_t value;           // 2의 보수 비트. u64의 큰 값은 음수로 보인다
     Type type = Type::Int;   // 정수 타입
 };
+struct ConstFloat {
+    double value;          // f32이면 f32로 반올림한 값
+    Type type = Type::F64;
+};
 struct ConstBool {
     bool value;
 };
@@ -31,7 +35,7 @@ struct Local {
     LocalId id;
 };
 
-using Value = std::variant<ConstInt, ConstBool, ConstStr, Local>;
+using Value = std::variant<ConstInt, ConstFloat, ConstBool, ConstStr, Local>;
 
 // qylang 소스 위치. 패닉 메시지와 디버그 정보(#line)에 쓴다. line이 0이면 위치가 없다
 struct SrcLoc {

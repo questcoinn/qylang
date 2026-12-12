@@ -39,6 +39,7 @@ int64_t qyl_str_contains(const qy_str *s, const qy_str *part) { return qy_str_co
 int64_t qyl_str_starts_with(const qy_str *s, const qy_str *prefix) { return qy_str_starts_with(*s, *prefix); }
 void qyl_int_to_str(qy_str *out, int64_t v) { *out = qy_int_to_str(v); }
 void qyl_u64_to_str(qy_str *out, uint64_t v) { *out = qy_u64_to_str(v); }
+void qyl_float_to_str(qy_str *out, double v, int64_t is_f32) { *out = qy_float_to_str(v, is_f32 != 0); }
 void qyl_bool_to_str(qy_str *out, int64_t v) { *out = qy_bool_to_str(v != 0); }
 int64_t qyl_str_parse_ok(const qy_str *s, int64_t bits, int64_t is_signed) {
     return qy_str_parse_ok(*s, bits, is_signed != 0);

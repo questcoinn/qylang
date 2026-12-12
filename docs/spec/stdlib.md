@@ -12,7 +12,7 @@
 |---|---|
 | `Option<T>` | `Some(T)`, `None` ([enums.md](enums.md#option과-result)) |
 | `Result<T, E>` | `Ok(T)`, `Err(E)` |
-| `trait Display` | `to_str(self) => str`. 정수 타입, `bool`, `str`에 구현되어 있다 |
+| `trait Display` | `to_str(self) => str`. 정수·실수 타입, `bool`, `str`에 구현되어 있다 |
 
 `Option`의 메서드:
 

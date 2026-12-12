@@ -737,6 +737,9 @@ private:
                 }
                 return make_expr(tok.span, IntLit{value});
             }
+            case TokenKind::Float:
+                advance();
+                return make_expr(tok.span, FloatLit{std::string(tok.text)});
             case TokenKind::Str:
                 advance();
                 return make_expr(tok.span, StrLit{decode_string_literal(tok.text)});
