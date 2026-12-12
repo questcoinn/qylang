@@ -32,15 +32,4 @@
 ## 진행과 개발
 
 - [roadmap.md](roadmap.md): 단계별 목표와 할 일, 결과
-- [development.md](development.md): 설치, 빌드, 사용법, 테스트, 벤치마크, 작업 규칙
-
-## 새 내용은 어디에
-
-| 쓸 내용 | 고칠 곳 |
-|---|---|
-| 언어 규칙을 새로 정하거나 바꿨다 | spec/의 해당 문서. 이유가 있으면 규칙 옆에 쓴다 |
-| 컴파일러 구현 방식을 바꿨다 | internals/. 다른 방법을 두고 골랐으면 그 이유도 쓴다 |
-| 선택지를 비교한 큰 방향을 정했다 | decisions/에 결정 문서 ([쓰는 법](decisions/README.md#결정-문서-쓰기)) |
-| 최적화를 넣고 수치를 쟀다 | internals/performance.md |
-| 단계를 마쳤다 | roadmap.md의 결과 |
-| 빌드·테스트 방법이 바뀌었다 | development.md |
+- [development.md](development.md): 설치, 빌드, 사용법, 테스트, 벤치마크
