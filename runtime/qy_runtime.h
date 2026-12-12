@@ -130,4 +130,48 @@ static inline int64_t qy_mod(int64_t a, int64_t b, qy_loc loc) {
     return a % b;
 }
 
+/* 오버플로를 검사하는 정수 연산 (-g 빌드). 결과가 타입 범위를 넘으면 패닉한다.
+   qy_add_i8 같은 함수를 타입마다 만든다. NAME은 메시지에 보일 qylang 타입 이름이다 */
+#define QY_CHECKED_OPS(T, SUFFIX, NAME)                                                                   \
+    static inline T qy_add_##SUFFIX(T a, T b, qy_loc loc) {                                              \
+        T r;                                                                                             \
+        if (__builtin_add_overflow(a, b, &r)) qy_panic(loc, "덧셈 결과가 " NAME " 범위를 벗어났습니다"); \
+        return r;                                                                                        \
+    }                                                                                                    \
+    static inline T qy_sub_##SUFFIX(T a, T b, qy_loc loc) {                                              \
+        T r;                                                                                             \
+        if (__builtin_sub_overflow(a, b, &r)) qy_panic(loc, "뺄셈 결과가 " NAME " 범위를 벗어났습니다"); \
+        return r;                                                                                        \
+    }                                                                                                    \
+    static inline T qy_mul_##SUFFIX(T a, T b, qy_loc loc) {                                              \
+        T r;                                                                                             \
+        if (__builtin_mul_overflow(a, b, &r)) qy_panic(loc, "곱셈 결과가 " NAME " 범위를 벗어났습니다"); \
+        return r;                                                                                        \
+    }
+/* 부호 있는 정수만: 부호 바꾸기와 나눗셈 (최솟값 / -1) */
+#define QY_CHECKED_SIGNED_OPS(T, SUFFIX, NAME)                                                             \
+    static inline T qy_neg_##SUFFIX(T a, qy_loc loc) {                                                     \
+        T r;                                                                                               \
+        if (__builtin_sub_overflow((T)0, a, &r)) qy_panic(loc, "부호를 바꾼 결과가 " NAME " 범위를 벗어났습니다"); \
+        return r;                                                                                          \
+    }                                                                                                      \
+    static inline T qy_div_##SUFFIX(T a, T b, qy_loc loc) {                                                \
+        if (b == 0) qy_panic(loc, "0으로 나누었습니다");                                                   \
+        T r;                                                                                               \
+        if (b == -1 && __builtin_sub_overflow((T)0, a, &r)) qy_panic(loc, "나눗셈 결과가 " NAME " 범위를 벗어났습니다"); \
+        return b == -1 ? r : (T)(a / b);                                                                   \
+    }
+QY_CHECKED_OPS(int8_t, i8, "i8")
+QY_CHECKED_OPS(int16_t, i16, "i16")
+QY_CHECKED_OPS(int32_t, i32, "i32")
+QY_CHECKED_OPS(int64_t, i64, "int")
+QY_CHECKED_OPS(uint8_t, u8, "u8")
+QY_CHECKED_OPS(uint16_t, u16, "u16")
+QY_CHECKED_OPS(uint32_t, u32, "u32")
+QY_CHECKED_OPS(uint64_t, u64, "u64")
+QY_CHECKED_SIGNED_OPS(int8_t, i8, "i8")
+QY_CHECKED_SIGNED_OPS(int16_t, i16, "i16")
+QY_CHECKED_SIGNED_OPS(int32_t, i32, "i32")
+QY_CHECKED_SIGNED_OPS(int64_t, i64, "int")
+
 #endif /* QY_RUNTIME_H */

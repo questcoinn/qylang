@@ -47,7 +47,7 @@ cmake --build build
 | `--backend=llvm` | LLVM으로 코드를 만든다 ([internals/llvm.md](internals/llvm.md)). LLVM을 넣고 빌드했을 때의 기본값이다 |
 | `--backend=c` | C 코드를 만들어 C 컴파일러로 컴파일한다. LLVM 없이 빌드했을 때의 기본값이다 |
 | `--emit-llvm` | 실행 파일 대신 LLVM IR을 출력한다 |
-| `-g` | 디버그 정보를 넣는다. 디버거에서 qylang 소스 줄과 변수를 본다. 최적화하지 않는다 |
+| `-g` | 디버그 정보를 넣는다. 디버거에서 qylang 소스 줄과 변수를 본다. 정수 연산이 범위를 넘으면 패닉한다([오버플로](spec/types.md#연산)). 최적화하지 않는다 |
 | `--emit-c` | 실행 파일 대신 생성한 C 코드를 출력한다 |
 | `--emit-ir` | 실행 파일 대신 중간 표현(IR)을 출력한다 |
 | `QY_CC` | 생성한 C 코드를 컴파일할 C 컴파일러 (기본값 `cc`) |
@@ -82,12 +82,13 @@ C 백엔드(`--backend=c`)에서는 함수와 변수가 생성된 C 이름으로
 tests/run.sh
 ```
 
-- `tests/run/*.qy`: 컴파일·실행한 출력을 같은 이름의 `.expected`와 비교한다. 같은 이름의 `.stdin`은 표준 입력으로, `.args`는 한 줄에 하나씩 명령행 인자로 넘긴다. 테스트 프로그램은 저장소 루트에서 실행된다.
+- `tests/run/*.qy`: 컴파일·실행한 출력을 같은 이름의 `.expected`와 비교한다. 같은 이름의 `.stdin`은 표준 입력으로, `.args`는 한 줄에 하나씩 명령행 인자로 넘긴다. `.flags`가 있으면 그 내용(예: `-g`, `#` 뒤는 주석)을 빌드 옵션으로 쓰고 `DEBUG=1`을 따르지 않는다. 오버플로를 감싸는지, 패닉하는지 보는 테스트가 쓴다. 테스트 프로그램은 저장소 루트에서 실행된다.
 - `tests/errors/*.qy`: 컴파일이 실패해야 하며, 에러 메시지를 `.expected`와 비교한다.
 - `tests/warnings/*.qy`: 컴파일이 성공해야 하며, 경고 메시지를 `.expected`와 비교한다.
 - `tests/run.sh fib`처럼 이름 일부를 주면 해당 테스트만 실행한다.
 - `UPDATE=1 tests/run.sh`는 실제 출력으로 `.expected`를 덮어쓴다. 결과를 눈으로 확인한 뒤에만 쓴다.
 - `BACKEND=c tests/run.sh`로 C 백엔드로 돌린다. 코드 생성을 고쳤으면 기본(LLVM)과 C 백엔드로 모두 돌린다.
+- `DEBUG=1 tests/run.sh`로 모든 테스트를 `-g`로 빌드한다. 디버그 정보나 오버플로 검사를 고쳤으면 `BACKEND=c`와 함께 네 가지로 모두 돌린다.
 - `QY_CC=clang tests/run.sh`처럼 C 컴파일러를 바꿔 돌릴 수 있다.
 
 ## 벤치마크

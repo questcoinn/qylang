@@ -94,6 +94,11 @@ fn main() {
     }
     io.print(x == 250 && k < 0 && big != 0)
 
+    // wrapping_add/sub/mul은 빌드 방식과 상관없이 감싼다
+    io.print(x.wrapping_add(10))       // 4
+    io.print(zero.wrapping_sub(1))     // 4294967295
+    io.print(s.wrapping_mul(2))        // -2
+
     // 맵 키
     let mut counts: map.Map<u8, int> = map.new()
     counts.set(7, 1)

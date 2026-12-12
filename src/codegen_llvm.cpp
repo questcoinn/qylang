@@ -639,7 +639,10 @@ private:
         if (auto* c = std::get_if<ir::Copy>(&rv)) return copy(c->type, coerce(val(c->value), ty(c->type)));
         if (auto* u = std::get_if<ir::Unary>(&rv)) {
             llvm::Value* x = val(u->operand);
-            return u->op == ir::UnOp::Neg ? b_.CreateSub(llvm::ConstantInt::get(x->getType(), 0), x) : b_.CreateNot(x);
+            if (u->op == ir::UnOp::Not) return b_.CreateNot(x);
+            llvm::Value* zero = llvm::ConstantInt::get(x->getType(), 0);
+            if (u->checked) return checked_op(llvm::Intrinsic::ssub_with_overflow, zero, x, u->loc, "부호를 바꾼", u->type);
+            return b_.CreateSub(zero, x);
         }
         if (auto* bin = std::get_if<ir::Binary>(&rv)) return binary(*bin);
         if (auto* c = std::get_if<ir::Call>(&rv)) return call(*c);
@@ -741,6 +744,20 @@ private:
             r = llvm::ConstantInt::get(i64_, 0);
         }
         bool signed_ = bin.operand_type == Type::Str || bin.operand_type.is_signed();
+        if (bin.checked) {
+            namespace I = llvm::Intrinsic;
+            Type t = bin.operand_type;
+            switch (bin.op) {
+                case ir::BinOp::Add:
+                    return checked_op(signed_ ? I::sadd_with_overflow : I::uadd_with_overflow, l, r, bin.loc, "덧셈", t);
+                case ir::BinOp::Sub:
+                    return checked_op(signed_ ? I::ssub_with_overflow : I::usub_with_overflow, l, r, bin.loc, "뺄셈", t);
+                case ir::BinOp::Mul:
+                    return checked_op(signed_ ? I::smul_with_overflow : I::umul_with_overflow, l, r, bin.loc, "곱셈", t);
+                case ir::BinOp::Div: return div_mod(true, signed_, l, r, bin.loc, t);
+                default: break;
+            }
+        }
         switch (bin.op) {
             // 정수 오버플로는 2의 보수로 감싼다. nsw를 붙이지 않으므로 LLVM에서도 정의된 동작이다
             case ir::BinOp::Add: return b_.CreateAdd(l, r);
@@ -756,8 +773,34 @@ private:
         }
     }
 
-    // 0으로 나누면 패닉한다. 최솟값 / -1은 오버플로이므로 -1로 나눌 때는 sdiv 대신 부호만 바꾼다
-    llvm::Value* div_mod(bool is_div, bool is_signed, llvm::Value* l, llvm::Value* r, ir::SrcLoc at) {
+    // 오버플로 검사가 붙은 연산 (-g 빌드). 결과가 범위를 넘으면 "<what> 결과가 <타입> 범위를 벗어났습니다"로 패닉한다
+    llvm::Value* checked_op(llvm::Intrinsic::ID id, llvm::Value* l, llvm::Value* r, ir::SrcLoc at, const std::string& what,
+                            Type t) {
+        llvm::Value* pair = b_.CreateBinaryIntrinsic(id, l, r);
+        panic_if(b_.CreateExtractValue(pair, 1), at, overflow_message(what, t));
+        return b_.CreateExtractValue(pair, 0);
+    }
+
+    static std::string overflow_message(const std::string& what, Type t) {
+        return what + " 결과가 " + type_name(t) + " 범위를 벗어났습니다";
+    }
+
+    // cond가 참이면 패닉한다
+    void panic_if(llvm::Value* cond, ir::SrcLoc at, const std::string& msg) {
+        llvm::Function* f = b_.GetInsertBlock()->getParent();
+        auto* bad = llvm::BasicBlock::Create(ctx_, "overflow", f);
+        auto* ok = llvm::BasicBlock::Create(ctx_, "overflow.ok", f);
+        b_.CreateCondBr(cond, bad, ok);
+        b_.SetInsertPoint(bad);
+        b_.CreateCall(rt("qyl_panic", b_.getVoidTy(), {ptr_, ptr_}, true), {loc(at), cstr(msg)});
+        b_.CreateUnreachable();
+        b_.SetInsertPoint(ok);
+    }
+
+    // 0으로 나누면 패닉한다. 최솟값 / -1은 오버플로이므로 -1로 나눌 때는 sdiv 대신 부호만 바꾼다.
+    // checked_type이 있으면(-g 빌드) 최솟값 / -1은 패닉한다
+    llvm::Value* div_mod(bool is_div, bool is_signed, llvm::Value* l, llvm::Value* r, ir::SrcLoc at,
+                         std::optional<Type> checked_type = std::nullopt) {
         llvm::Type* t = l->getType();
         llvm::Function* f = b_.GetInsertBlock()->getParent();
         auto* zero = llvm::BasicBlock::Create(ctx_, "div.zero", f);
@@ -770,6 +813,11 @@ private:
         b_.SetInsertPoint(ok);
         if (!is_signed) return is_div ? b_.CreateUDiv(l, r) : b_.CreateURem(l, r);
         llvm::Value* minus_one = b_.CreateICmpEQ(r, llvm::Constant::getAllOnesValue(t));
+        if (checked_type) {
+            auto* it = llvm::cast<llvm::IntegerType>(t);
+            llvm::Value* is_min = b_.CreateICmpEQ(l, llvm::ConstantInt::get(it, llvm::APInt::getSignedMinValue(it->getBitWidth())));
+            panic_if(b_.CreateAnd(minus_one, is_min), at, overflow_message("나눗셈", *checked_type));
+        }
         llvm::Value* safe = b_.CreateSelect(minus_one, llvm::ConstantInt::get(t, 1), r);
         if (is_div) return b_.CreateSelect(minus_one, b_.CreateSub(llvm::ConstantInt::get(t, 0), l), b_.CreateSDiv(l, safe));
         return b_.CreateSelect(minus_one, llvm::ConstantInt::get(t, 0), b_.CreateSRem(l, safe));
@@ -843,6 +891,9 @@ private:
             case Builtin::Print:
             case Builtin::Panic:
             case Builtin::StrToInt:
+            case Builtin::WrapAdd:
+            case Builtin::WrapSub:
+            case Builtin::WrapMul:
                 break;  // lowering이 따로 처리한다
         }
         return nullptr;

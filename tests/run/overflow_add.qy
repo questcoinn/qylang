@@ -1,0 +1,12 @@
+// -g 빌드: 정수 덧셈이 넘치면 패닉한다. wrapping_add는 그래도 감싼다
+import std.io
+
+fn main() {
+    let big = 9223372036854775807
+    io.print(big.wrapping_add(1))
+    let x: u8 = 200
+    io.print(x.wrapping_mul(2))
+    io.print(x + 55)
+    io.print(big + 1)
+    io.print("여기까지 오지 않는다")
+}

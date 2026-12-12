@@ -3,6 +3,7 @@
 #
 # tests/run/*.qy     컴파일 후 실행한 표준 출력을 같은 이름의 .expected 와 비교한다
 #                     (.stdin 은 표준 입력, .args 는 명령행 인자. 둘 다 있을 때만 쓴다)
+#                     .flags 가 있으면 그 내용을 빌드 옵션으로 쓴다 (# 뒤는 주석). 이때는 DEBUG=1 을 따르지 않는다
 # tests/errors/*.qy  컴파일이 실패해야 하고, 컴파일러의 표준 에러를 .expected 와 비교한다
 # tests/warnings/*.qy 컴파일이 성공해야 하고, 컴파일러의 표준 에러(경고)를 .expected 와 비교한다
 #
@@ -12,6 +13,7 @@
 #
 # 기대 출력 갱신: UPDATE=1 tests/run.sh  (실제 출력으로 .expected 를 덮어쓴다)
 # 백엔드 고르기: BACKEND=c tests/run.sh  (기본은 컴파일러의 기본 백엔드)
+# -g로 빌드하기: DEBUG=1 tests/run.sh  (디버그 정보와 오버플로 검사를 켠다)
 
 set -u
 
@@ -19,6 +21,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 QYLANG="${QYLANG:-$ROOT/build/qylang}"
 BUILD_FLAGS=()
 [ -n "${BACKEND:-}" ] && BUILD_FLAGS=("--backend=$BACKEND")
+[ "${DEBUG:-0}" = "1" ] && BUILD_FLAGS+=("-g")
 OUT="$ROOT/tests/.out"
 FILTER="${1:-}"
 
@@ -62,8 +65,16 @@ for src in "$ROOT"/tests/run/*.qy; do
     name="run_$(basename "$src" .qy)"
     case "$name" in *"$FILTER"*) ;; *) continue ;; esac
     exe="$OUT/$name"
+    flags=(${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"})
+    if [ -e "${src%.qy}.flags" ]; then
+        # 테스트가 정한 옵션: 백엔드는 그대로 두고 -g 여부는 파일을 따른다
+        flags=()
+        [ -n "${BACKEND:-}" ] && flags=("--backend=$BACKEND")
+        read -r -a extra <<< "$(sed 's/#.*//' "${src%.qy}.flags" | tr '\n' ' ')"
+        flags+=(${extra[@]+"${extra[@]}"})
+    fi
     # 패닉 메시지의 경로가 실행 위치에 따라 달라지지 않도록 저장소 루트 기준 상대 경로로 넘긴다
-    if ! (cd "$ROOT" && "$QYLANG" build ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} "${src#$ROOT/}" -o "$exe") 2> "$OUT/$name.build.err"; then
+    if ! (cd "$ROOT" && "$QYLANG" build ${flags[@]+"${flags[@]}"} "${src#$ROOT/}" -o "$exe") 2> "$OUT/$name.build.err"; then
         report_fail "$name (컴파일 실패)"
         sed 's/^/     /' "$OUT/$name.build.err"
         continue

@@ -2027,6 +2027,9 @@ private:
         }
         if (recv.is_integer()) {
             if (name == "hash") return BuiltinSig{Builtin::HashInt, {}, Type::Int};
+            if (name == "wrapping_add") return BuiltinSig{Builtin::WrapAdd, {recv}, recv};
+            if (name == "wrapping_sub") return BuiltinSig{Builtin::WrapSub, {recv}, recv};
+            if (name == "wrapping_mul") return BuiltinSig{Builtin::WrapMul, {recv}, recv};
             for (const IntTypeName& n : kIntTypes) {
                 if (name == std::string("to_") + n.name) return BuiltinSig{Builtin::IntConv, {}, n.type};
             }
@@ -2047,7 +2050,7 @@ private:
             return names;
         }
         if (recv.is_integer()) {
-            convs.push_back("hash");
+            convs.insert(convs.end(), {"hash", "wrapping_add", "wrapping_sub", "wrapping_mul"});
             return convs;
         }
         if (recv == Type::Bool) return {"hash"};

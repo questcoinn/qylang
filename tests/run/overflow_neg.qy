@@ -1,0 +1,8 @@
+// -g 빌드: 최솟값의 부호를 바꾸면 패닉한다
+import std.io
+
+fn main() {
+    let m: i8 = -128
+    io.print(-(m + 1))
+    io.print(-m)
+}

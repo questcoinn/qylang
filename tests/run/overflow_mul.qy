@@ -1,0 +1,10 @@
+// -g 빌드: 곱셈이 넘치면 패닉한다
+import std.io
+
+fn main() {
+    let mut x: i32 = 1
+    for i in 0..40 {
+        x = x * 2
+        io.print(i.to_str() + " " + x.to_str())
+    }
+}

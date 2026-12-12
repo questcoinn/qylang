@@ -1,0 +1,10 @@
+// -g 빌드: 부호 없는 정수가 0 아래로 내려가면 패닉한다 (복합 대입도 같다)
+import std.io
+
+fn main() {
+    let mut n: u32 = 2
+    while true {
+        n -= 1
+        io.print(n)
+    }
+}

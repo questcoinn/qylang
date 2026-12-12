@@ -133,7 +133,8 @@ private:
 // 프로그램 전체: 함수 인스턴스(함수 번호 + 타입 인자)를 만들고 번호를 매긴다
 class ProgramLowerer {
 public:
-    ProgramLowerer(const Program& prog, const SourceMap& sources) : prog_(prog), sources_(sources) {}
+    ProgramLowerer(const Program& prog, const SourceMap& sources, bool check_overflow)
+        : prog_(prog), sources_(sources), check_overflow_(check_overflow) {}
 
     ir::Program run();
 
@@ -149,6 +150,7 @@ public:
 
     const Program& prog_;
     const SourceMap& sources_;
+    const bool check_overflow_;
 
 private:
     std::map<std::pair<FnId, std::vector<Type>>, int> ids_;
@@ -390,7 +392,8 @@ private:
         }
         // 복합 대입: 오른쪽을 계산한 뒤 현재 값을 읽어 연산한다
         ir::Value current = place->projs.empty() ? ir::Value{ir::Local{place->base}} : read(*place, type);
-        ir::Value result = assign_temp(type, ir::Binary{to_ir(*s.op), current, *value, type, loc(s.op_span)});
+        ir::BinOp op = to_ir(*s.op);
+        ir::Value result = assign_temp(type, ir::Binary{op, current, *value, type, loc(s.op_span), checked(op, type)});
         emit(ir::Assign{*place, ir::Use{result}});
     }
 
@@ -495,15 +498,24 @@ private:
         if (!operand) return std::nullopt;
 
         // 상수는 바로 계산한다 (-5 같은 음수 리터럴이 흔하다)
+        bool check = pl_.check_overflow_ && u.op == UnaryOp::Neg;
         if (auto* c = std::get_if<ir::ConstInt>(&*operand); c && u.op == UnaryOp::Neg) {
-            return ir::ConstInt{static_cast<int64_t>(0 - static_cast<uint64_t>(c->value)), c->type};
+            // 최솟값의 부호를 바꾸면 오버플로다. 검사할 때는 실행 중에 패닉하도록 계산을 남긴다
+            int bits = c->type.bits();
+            bool is_min = c->type.is_signed() &&
+                          static_cast<uint64_t>(c->value) << (64 - bits) == uint64_t{1} << 63;
+            // -128 같은 음수 리터럴은 sema가 범위를 검사했으므로 늘 계산해 둔다
+            bool literal = std::holds_alternative<IntLit>(u.operand->kind);
+            if (literal || !(check && is_min)) {
+                return ir::ConstInt{static_cast<int64_t>(0 - static_cast<uint64_t>(c->value)), c->type};
+            }
         }
         if (auto* c = std::get_if<ir::ConstBool>(&*operand); c && u.op == UnaryOp::Not) {
             return ir::ConstBool{!c->value};
         }
 
         ir::UnOp op = u.op == UnaryOp::Neg ? ir::UnOp::Neg : ir::UnOp::Not;
-        return assign_temp(T(e.type), ir::Unary{op, *operand, T(u.operand->type)});
+        return assign_temp(T(e.type), ir::Unary{op, *operand, T(u.operand->type), check, loc(e.span)});
     }
 
     std::optional<ir::Value> lower(const Expr& e, const BinaryExpr& b) {
@@ -511,8 +523,16 @@ private:
 
         auto operands = lower_operands({b.lhs.get(), b.rhs.get()});
         if (!operands) return std::nullopt;
+        ir::BinOp op = to_ir(b.op);
+        Type t = T(b.lhs->type);
         return assign_temp(T(e.type),
-                           ir::Binary{to_ir(b.op), (*operands)[0], (*operands)[1], T(b.lhs->type), loc(b.op_span)});
+                           ir::Binary{op, (*operands)[0], (*operands)[1], t, loc(b.op_span), checked(op, t)});
+    }
+
+    // 이 연산에 오버플로 검사를 넣는가. -g 빌드의 정수 덧셈·뺄셈·곱셈·나눗셈이다
+    bool checked(ir::BinOp op, Type t) const {
+        return pl_.check_overflow_ && t.is_integer() &&
+               (op == ir::BinOp::Add || op == ir::BinOp::Sub || op == ir::BinOp::Mul || op == ir::BinOp::Div);
     }
 
     // a && b  →  t = a; if t { t = b }
@@ -591,6 +611,13 @@ private:
         }
         if (builtin == Builtin::ArrPush) (*args)[0] = own((*args)[0], T(call.args[0]->type));
         if (builtin == Builtin::StrToInt) return lower_to_int((*args)[0], T(e.type), loc(e.span));
+        if (builtin == Builtin::WrapAdd || builtin == Builtin::WrapSub || builtin == Builtin::WrapMul) {
+            // 늘 감싸는 연산: 검사하지 않는 Binary
+            ir::BinOp op = builtin == Builtin::WrapAdd   ? ir::BinOp::Add
+                           : builtin == Builtin::WrapSub ? ir::BinOp::Sub
+                                                         : ir::BinOp::Mul;
+            return assign_temp(recv_type, ir::Binary{op, (*args)[0], (*args)[1], recv_type, loc(e.span), false});
+        }
 
         ir::Rvalue rv;
         Type ret;
@@ -936,8 +963,8 @@ ir::Program ProgramLowerer::run() {
 
 }  // namespace
 
-ir::Program lower(const Program& program, const SourceMap& sources) {
-    return ProgramLowerer(program, sources).run();
+ir::Program lower(const Program& program, const SourceMap& sources, bool check_overflow) {
+    return ProgramLowerer(program, sources, check_overflow).run();
 }
 
 }  // namespace qy

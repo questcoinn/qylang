@@ -84,6 +84,9 @@ std::string type_key(Type t) {
 }
 
 std::string copy_fn(Type t) { return "qy_copy_" + type_key(t); }
+
+// 오버플로를 검사하는 런타임 함수의 이름 끝 (qy_add_i8 등). int는 i64다
+std::string int_suffix(Type t) { return t == Type::Int ? "i64" : type_name(t); }
 std::string eq_fn(Type t) { return "qy_eq_" + type_key(t); }
 std::string payload_type(Type e, int variant) { return "qyev" + std::to_string(e.id) + "_" + std::to_string(variant); }
 
@@ -471,6 +474,7 @@ private:
         if (auto* c = std::get_if<ir::Copy>(&rv)) return copy_fn(c->type) + "(" + value(c->value) + ")";
         if (auto* u = std::get_if<ir::Unary>(&rv)) {
             if (u->op == ir::UnOp::Not) return "!" + value(u->operand);
+            if (u->checked) return "qy_neg_" + int_suffix(u->type) + "(" + value(u->operand) + ", " + loc(u->loc) + ")";
             if (u->type == Type::Int) return "qy_neg(" + value(u->operand) + ")";
             return "(" + c_type(u->type) + ")qy_neg(" + value(u->operand) + ")";
         }
@@ -526,6 +530,14 @@ private:
             }
         }
         Type t = b.operand_type;
+        if (b.checked && !(b.op == ir::BinOp::Div && !t.is_signed())) {
+            // 오버플로하면 패닉하는 연산 (-g 빌드). 부호 없는 나눗셈은 오버플로하지 않으므로 아래로 간다
+            const char* name = b.op == ir::BinOp::Add   ? "qy_add_"
+                               : b.op == ir::BinOp::Sub ? "qy_sub_"
+                               : b.op == ir::BinOp::Mul ? "qy_mul_"
+                                                        : "qy_div_";
+            return name + int_suffix(t) + "(" + l + ", " + r + ", " + loc(b.loc) + ")";
+        }
         if (t.is_integer() && t != Type::Int && b.op != ir::BinOp::Lt && b.op != ir::BinOp::Le &&
             b.op != ir::BinOp::Gt && b.op != ir::BinOp::Ge) {
             // 좁은 정수와 부호 없는 정수: 64비트로 계산한 뒤 잘라서 감싼다
@@ -601,6 +613,9 @@ private:
             case Builtin::Print:
             case Builtin::Panic:
             case Builtin::StrToInt:
+            case Builtin::WrapAdd:
+            case Builtin::WrapSub:
+            case Builtin::WrapMul:
                 break;  // lowering이 따로 처리한다
         }
         return "0";

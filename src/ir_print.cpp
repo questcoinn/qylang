@@ -112,8 +112,13 @@ private:
         if (auto* u = std::get_if<Use>(&rv)) return value(u->value);
         if (auto* r = std::get_if<Read>(&rv)) return place(r->place);
         if (auto* c = std::get_if<Copy>(&rv)) return "copy " + value(c->value);
-        if (auto* u = std::get_if<Unary>(&rv)) return (u->op == UnOp::Neg ? "-" : "!") + value(u->operand);
-        if (auto* b = std::get_if<Binary>(&rv)) return value(b->lhs) + " " + bin_op_text(b->op) + " " + value(b->rhs);
+        // (검사): -g 빌드에서 오버플로하면 패닉하는 연산
+        if (auto* u = std::get_if<Unary>(&rv)) {
+            return (u->op == UnOp::Neg ? "-" : "!") + value(u->operand) + (u->checked ? " (검사)" : "");
+        }
+        if (auto* b = std::get_if<Binary>(&rv)) {
+            return value(b->lhs) + " " + bin_op_text(b->op) + " " + value(b->rhs) + (b->checked ? " (검사)" : "");
+        }
         if (auto* c = std::get_if<Call>(&rv)) {
             std::string a;
             for (const Arg& arg : c->args) {
@@ -172,6 +177,9 @@ private:
             case Builtin::IntToStr: return "int_to_str";
             case Builtin::U64ToStr: return "u64_to_str";
             case Builtin::IntConv: return "int_conv";
+            case Builtin::WrapAdd: return "wrapping_add";
+            case Builtin::WrapSub: return "wrapping_sub";
+            case Builtin::WrapMul: return "wrapping_mul";
             case Builtin::BoolToStr: return "bool_to_str";
         }
         return "?";

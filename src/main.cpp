@@ -20,7 +20,7 @@ void print_usage() {
                  "  qylang build <파일.qy> [-o <출력 파일>] [-g] [--backend=llvm|c] [--emit-c | --emit-ir | --emit-llvm]\n"
                  "  qylang --version\n"
                  "\n"
-                 "  -g               디버그 정보를 넣는다. 디버거에서 qylang 소스 줄과 변수를 본다 (최적화하지 않음)\n"
+                 "  -g               디버그 정보를 넣고 정수 오버플로를 검사한다. 디버거에서 qylang 소스 줄과 변수를 본다 (최적화하지 않음)\n"
                  "  --backend=llvm   LLVM으로 코드를 만든다 (기본값, LLVM을 넣고 빌드했을 때)\n"
                  "  --backend=c      C 코드를 만들어 C 컴파일러로 컴파일한다 (LLVM 없이 빌드했을 때의 기본값)\n"
                  "  --emit-c         실행 파일 대신 생성한 C 코드를 출력한다 (-o가 없으면 표준 출력)\n"

@@ -1,0 +1,9 @@
+// -g 빌드: 최솟값을 -1로 나누면 패닉한다. 나머지는 0이라 괜찮다
+import std.io
+
+fn main() {
+    let m = -9223372036854775807 - 1
+    let d = -1
+    io.print(m % d)
+    io.print(m / d)
+}

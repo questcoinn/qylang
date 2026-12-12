@@ -82,13 +82,16 @@ struct Unary {
     UnOp op;
     Value operand;
     Type type = Type::Int;  // 피연산자 타입 (Neg는 정수, Not은 bool)
+    bool checked = false;   // 오버플로하면 패닉한다 (-g 빌드)
+    SrcLoc loc;
 };
 struct Binary {
     BinOp op;
     Value lhs;
     Value rhs;
     Type operand_type;  // int, str(Add는 연결, 비교는 바이트 사전순), ==와 !=는 모든 값 타입 (구조 비교)
-    SrcLoc loc;         // Div, Mod에서 0으로 나누기 패닉 위치
+    SrcLoc loc;         // Div, Mod에서 0으로 나누기 패닉 위치, 오버플로 패닉 위치
+    bool checked = false;  // Add, Sub, Mul, Div가 범위를 넘으면 패닉한다 (-g 빌드). 아니면 감싼다
 };
 // 함수 인자. 위치(Place)면 그 주소를 넘긴다 (mut self, mut 매개변수)
 using Arg = std::variant<Value, Place>;

@@ -59,6 +59,9 @@ enum class Builtin {
     StrParseValue,  // 읽은 정수
     // 변환
     IntConv,   // 정수 타입끼리: x.to_u8(). 범위를 넘으면 감싼다
+    WrapAdd,   // a.wrapping_add(b): -g에서도 늘 감싼다. lowering이 Binary로 바꾼다
+    WrapSub,
+    WrapMul,
     IntToStr,
     U64ToStr,
     BoolToStr,

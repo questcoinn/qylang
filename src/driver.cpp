@@ -300,7 +300,7 @@ int run_build(const BuildOptions& opts) {
     }
     if (diag.warning_count() > 0) std::fprintf(stderr, "경고 %zu개\n", diag.warning_count());
 
-    ir::Program ir_program = lower(program, sources);
+    ir::Program ir_program = lower(program, sources, /*check_overflow=*/opts.debug);
     if (opts.emit_ir) return emit_text(ir::to_string(ir_program), opts);
 
     if (opts.llvm) {
