@@ -2,6 +2,7 @@
 
 #include "lower.hpp"
 
+#include <algorithm>
 #include <functional>
 #include <map>
 #include <unordered_set>
@@ -172,7 +173,8 @@ public:
         out_.num_params = static_cast<int>(fn_.params.size());
         for (size_t i = 0; i < fn_.locals.size(); ++i) {
             const LocalInfo& local = fn_.locals[i];
-            bool is_ref = i == 0 && fn_.self_kind == SelfKind::Mut;
+            bool is_param = i < fn_.params.size();
+            bool is_ref = is_param && ((i == 0 && fn_.self_kind == SelfKind::Mut) || fn_.params[i].is_mut);
             out_.locals.push_back(ir::LocalInfo{local.name, T(local.type), local.is_param, is_ref});
         }
 
@@ -530,27 +532,31 @@ private:
 
     std::optional<ir::Value> lower(const Expr& e, const CallExpr& call) {
         const auto* field = std::get_if<FieldExpr>(&call.callee->kind);
-        std::optional<ir::Place> self_ref;
-        std::vector<const Expr*> arg_exprs;
+        // 받는 값(receiver)을 포함한 모든 인자. 바뀌는 인자(mut self, mut 매개변수)는 위치로 넘긴다
+        std::vector<const Expr*> all;
+        std::vector<bool> by_ref;
         Type recv_type = Type::Error;
         if (call.has_receiver) {
             recv_type = T(field->base->type);
-            if (call.mut_receiver) {
-                self_ref = lower_place(*field->base);
-                if (!self_ref) return std::nullopt;
-            } else {
-                arg_exprs.push_back(field->base.get());
-            }
+            all.push_back(field->base.get());
+            by_ref.push_back(call.mut_receiver);
         }
-        for (const ExprPtr& arg : call.args) arg_exprs.push_back(arg.get());
-        size_t mark = cur_->size();
-        auto args = lower_operands(arg_exprs);
+        for (size_t i = 0; i < call.args.size(); ++i) {
+            all.push_back(call.args[i].get());
+            by_ref.push_back(i < call.mut_args.size() && call.mut_args[i]);
+        }
+        std::vector<std::optional<ir::Place>> places;
+        auto args = lower_operands(all, by_ref, &places);
         if (!args) return std::nullopt;
-        if (self_ref) {
-            pin_indices(*self_ref, mark);
-            // 받는 값을 바꾸는 동안 인자가 그 내용을 공유하지 않도록 복사한다. 예: v.push(v[0])
+        std::vector<const Expr*> arg_exprs;  // 값으로 넘기는 인자. args와 순서가 같다
+        for (size_t i = 0; i < all.size(); ++i) {
+            if (!by_ref[i]) arg_exprs.push_back(all[i]);
+        }
+        if (std::find(by_ref.begin(), by_ref.end(), true) != by_ref.end()) {
+            // 바뀌는 인자가 있으면 다른 인자가 그 내용을 공유하지 않도록 복사한다. 예: v.push(v[0]), f(mut a, a)
             for (size_t i = 0; i < args->size(); ++i) (*args)[i] = own((*args)[i], T(arg_exprs[i]->type));
         }
+        std::optional<ir::Place> self_ref = call.has_receiver ? places[0] : std::nullopt;
 
         Builtin builtin = call.builtin;
         FnId fn = call.fn;
@@ -592,7 +598,15 @@ private:
             if (!in_prelude() && prog_.modules[prog_.fns[fn].module].is_prelude) {
                 emit(ir::SetCaller{loc(field ? field->name_span : e.span)});
             }
-            rv = ir::Call{pl_.instance(fn, fn_args), std::move(*args), self_ref};
+            std::vector<ir::Arg> call_args;
+            for (size_t i = 0, k = 0; i < all.size(); ++i) {
+                if (places[i]) {
+                    call_args.push_back(*places[i]);
+                } else {
+                    call_args.push_back((*args)[k++]);
+                }
+            }
+            rv = ir::Call{pl_.instance(fn, fn_args), std::move(call_args)};
             ret = tt_.subst(prog_.fns[fn].ret_type, fn_args);
         }
         if (ret == Type::Unit || ret == Type::Never) {
@@ -847,26 +861,44 @@ private:
     }
 
     // 피연산자를 왼쪽부터 계산한다. 앞의 가변 변수를 뒤 피연산자가 바꿀 수 있으면 임시 변수에 고정한다 (docs/internals/ir.md#계산-순서-고정)
-    std::optional<std::vector<ir::Value>> lower_operands(const std::vector<const Expr*>& exprs) {
-        std::vector<ir::Value> values;
+    // 피연산자를 왼쪽부터 계산한다. by_ref[i]면 값 대신 저장 위치를 places[i]에 둔다(돌려주는 값에는 빠진다).
+    // 뒤 피연산자를 계산하는 동안 앞의 가변 변수가 바뀔 수 있으므로, 그런 변수는 계산한 시점의 값을 복사해 둔다.
+    std::optional<std::vector<ir::Value>> lower_operands(const std::vector<const Expr*>& exprs,
+                                                         const std::vector<bool>& by_ref = {},
+                                                         std::vector<std::optional<ir::Place>>* places = nullptr) {
+        std::vector<std::optional<ir::Value>> values(exprs.size());
+        if (places) places->assign(exprs.size(), std::nullopt);
         std::vector<size_t> ends;  // 각 피연산자 계산이 끝난 시점의 문장 수
-        for (const Expr* e : exprs) {
-            std::optional<ir::Value> v = value_of(*e);
-            if (!v) return std::nullopt;
-            values.push_back(*v);
+        for (size_t i = 0; i < exprs.size(); ++i) {
+            if (i < by_ref.size() && by_ref[i]) {
+                (*places)[i] = lower_place(*exprs[i]);
+                if (!(*places)[i]) return std::nullopt;
+            } else {
+                values[i] = value_of(*exprs[i]);
+                if (!values[i]) return std::nullopt;
+            }
             ends.push_back(cur_->size());
         }
-        for (size_t i = values.size(); i-- > 1;) {
+        for (size_t i = exprs.size(); i-- > 1;) {
             size_t k = i - 1;
-            auto* local = std::get_if<ir::Local>(&values[k]);
-            if (!local || !is_mutable_var(local->id) || cur_->size() == ends[k]) continue;
+            if (cur_->size() == ends[k]) continue;
+            if (!values[k]) {
+                pin_indices(*(*places)[k], ends[k]);  // 위치의 인덱스 변수
+                continue;
+            }
+            auto* local = std::get_if<ir::Local>(&*values[k]);
+            if (!local || !is_mutable_var(local->id)) continue;
             ir::LocalId copy = new_temp(out_.locals[local->id].type);
             alias_temps_.insert(copy);
             cur_->insert(cur_->begin() + static_cast<std::ptrdiff_t>(ends[k]),
                          ir::Stmt{ir::Assign{ir::place_of(copy), ir::Use{*local}}, cur_loc_});
             values[k] = ir::Local{copy};
         }
-        return values;
+        std::vector<ir::Value> out;
+        for (auto& v : values) {
+            if (v) out.push_back(*v);
+        }
+        return out;
     }
 
     ProgramLowerer& pl_;

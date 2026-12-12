@@ -65,7 +65,7 @@
 | 그 밖의 함수 (IR 번호 3) | `qyf3_이름`, 예: `qyf3_Point_dist2` |
 | 구조체 (번호 2) | `qys2_Point`, 필드 `x` → `f_x` |
 | 열거형 (번호 5) | `qye5_Shape` = `{tag, u}` 또는 `{tag, p}` ([runtime.md](runtime.md#열거형)), 변형 k의 값 → `qyev5_k`, 공용체 멤버 `u.vk` |
-| 매개변수 `n` | `p_n` (`mut self`는 포인터 `p_self`) |
+| 매개변수 `n` | `p_n` (`mut self`와 `mut` 매개변수는 포인터 `p_self`, `p_n`) |
 | 변수 `x` (번호 3) | `v3_x` |
 | 임시 변수 (번호 7) | `t7` |
 

@@ -79,7 +79,7 @@ import     = "import" IDENT { "." IDENT }
 fn_decl    = "fn" IDENT [ generics ] "(" [ params ] ")" [ "=>" type ] block
 generics   = "<" IDENT [ ":" path { "+" path } ] { "," ... } ">"
 params     = param { "," param }        메서드는 첫 매개변수로 "self" 또는 "mut self"를 쓸 수 있다
-param      = IDENT ":" type
+param      = [ "mut" ] IDENT ":" type
 struct_decl= "struct" IDENT [ generics ] "{" [ field { (","|NEWLINE) field } ] "}" [ impl_block ]
 enum_decl  = "enum" IDENT [ generics ] "{" [ variant { (","|NEWLINE) variant } ] "}" [ impl_block ]
 variant    = IDENT [ "(" type { "," type } ")" ]
@@ -100,7 +100,8 @@ for        = "for" IDENT [ "," IDENT ] "in" expr⁰ [ ".." expr⁰ ] block
 expr       = 정수 | 문자열 | "true" | "false" | 이름 | "self" | "(" expr ")" | "(" ")" | block | if | match
            | 구조체리터럴 | "[" [ expr { "," expr } ] "]" | "[" expr ";" expr "]"
            | ("-" | "!") expr | expr 이항연산자 expr | expr "?"
-           | expr "(" [ expr { "," expr } ] ")" | expr "." IDENT | expr "[" expr "]"
+           | expr "(" [ arg { "," arg } ] ")" | expr "." IDENT | expr "[" expr "]"
+arg        = [ "mut" ] expr                                   mut: mut 매개변수에 넘기는 인자
 구조체리터럴 = path "{" [ 필드값 { (","|NEWLINE) 필드값 } ] "}"     필드값 = IDENT [ ":" expr ]
 if         = "if" expr⁰ block [ "else" ( if | block ) ]
 match      = "match" expr⁰ "{" { arm (","|NEWLINE) } "}"

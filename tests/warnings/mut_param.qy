@@ -1,0 +1,16 @@
+import std.io
+
+fn total(mut v: [int]) => int {
+    v.len()
+}
+
+// 바꾸기만 하는 mut 매개변수는 경고하지 않는다
+fn clear(mut v: [int]) {
+    v = []
+}
+
+fn main() {
+    let mut a = [1, 2]
+    io.print(total(mut a))
+    clear(mut a)
+}

@@ -111,8 +111,12 @@ private:
         if (auto* u = std::get_if<Unary>(&rv)) return (u->op == UnOp::Neg ? "-" : "!") + value(u->operand);
         if (auto* b = std::get_if<Binary>(&rv)) return value(b->lhs) + " " + bin_op_text(b->op) + " " + value(b->rhs);
         if (auto* c = std::get_if<Call>(&rv)) {
-            std::string a = args(c->args);
-            if (c->self_ref) a = "&mut " + place(*c->self_ref) + (a.empty() ? "" : ", " + a);
+            std::string a;
+            for (const Arg& arg : c->args) {
+                if (!a.empty()) a += ", ";
+                auto* p = std::get_if<Place>(&arg);
+                a += p ? "&mut " + place(*p) : value(std::get<Value>(arg));
+            }
             return prog_.fns[c->fn].name + "(" + a + ")";
         }
         if (auto* in = std::get_if<Intrinsic>(&rv)) {

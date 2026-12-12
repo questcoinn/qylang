@@ -140,6 +140,7 @@ struct BinaryExpr {
 struct CallExpr {
     ExprPtr callee;
     std::vector<ExprPtr> args;
+    std::vector<bool> mut_args;  // args[i] 앞에 mut을 썼는가: f(mut a)
     Span lparen;
 
     // sema가 채움. fn, builtin, trait 중 하나만 정해진다.
@@ -330,6 +331,7 @@ struct Param {
     std::string name;
     Span name_span;
     TypeExpr type;
+    bool is_mut = false;  // mut 매개변수: 부른 쪽의 변수를 직접 바꾼다 (mut self는 FnDecl::self_kind)
 };
 
 struct LocalInfo {

@@ -1,0 +1,135 @@
+// mut 매개변수: 함수가 부른 쪽의 변수를 직접 바꾼다
+import std.io
+
+struct Point {
+    x: int,
+    y: int,
+}
+
+struct Grid {
+    cells: [int],
+} impl {
+    // mut self 메서드 안에서 self의 필드를 다시 mut로 넘긴다
+    fn set(mut self, i: int, v: int) {
+        put(mut self.cells, i, v)
+    }
+}
+
+struct Parser {
+    pos: int,
+} impl {
+    // mut self를 통째로 넘긴다. 예전에는 복사본이 넘어가 바뀐 내용이 돌아오지 않았다
+    fn advance(mut self) {
+        step(mut self)
+    }
+}
+
+fn step(mut p: Parser) {
+    p.pos += 1
+}
+
+fn show(v: [int]) => str {
+    let mut s = "["
+    for i, x in v {
+        if i > 0 { s += ", " }
+        s += x.to_str()
+    }
+    s + "]"
+}
+
+fn put(mut v: [int], i: int, x: int) {
+    v[i] = x
+}
+
+fn push_twice(mut v: [int], x: int) {
+    v.push(x)
+    v.push(x)
+}
+
+fn add_one(mut v: [int]) {
+    for i in 0..v.len() {
+        v[i] += 1
+    }
+}
+
+// 받은 mut 매개변수를 다시 mut로 넘긴다
+fn pass_on(mut v: [int]) {
+    push_twice(mut v, 9)
+}
+
+// 매개변수 전체에 대입하면 부른 쪽 변수가 바뀐다
+fn reset(mut p: Point) {
+    p = Point { x: 0, y: 0 }
+}
+
+fn swap<T>(mut a: T, mut b: T) {
+    let t = a
+    a = b
+    b = t
+}
+
+// w는 부를 때의 값이다. v를 바꿔도 w는 바뀌지 않는다
+fn append(mut v: [int], w: [int]) {
+    for x in w {
+        v.push(x)
+    }
+}
+
+fn count_up(mut n: int) => int {
+    n += 1
+    n
+}
+
+fn set_first(x: int, mut v: [int]) {
+    v[0] = x
+}
+
+fn main() {
+    let mut a = [1, 2, 3]
+    put(mut a, 0, 10)
+    io.print(show(a))
+    push_twice(mut a, 4)
+    io.print(show(a))
+    add_one(mut a)
+    io.print(show(a))
+    pass_on(mut a)
+    io.print(show(a))
+
+    let mut b = [7]
+    append(mut b, b)
+    io.print(show(b))
+
+    let mut x = [1]
+    let mut y = [2, 2]
+    swap(mut x, mut y)
+    io.print(show(x) + " " + show(y))
+
+    let mut p = Point { x: 3, y: 4 }
+    reset(mut p)
+    io.print(p.x + p.y)
+
+    let mut m = [[1], [2]]
+    push_twice(mut m[1], 5)
+    io.print(show(m[0]) + " " + show(m[1]))
+
+    let mut g = Grid { cells: [0, 0, 0] }
+    g.set(1, 5)
+    put(mut g.cells, 2, 6)
+    io.print(show(g.cells))
+
+    let mut parser = Parser { pos: 0 }
+    parser.advance()
+    parser.advance()
+    io.print(parser.pos)
+
+    let mut n = 41
+    let r = count_up(mut n)
+    io.print(n)
+    io.print(r)
+
+    // 인자는 왼쪽부터 계산한다. count_up이 k를 1로 바꾼 뒤 m2[k]를 정한다
+    let mut k = 0
+    let mut m2 = [[0], [0]]
+    set_first(count_up(mut k), mut m2[k])
+    io.print(show(m2[0]) + " " + show(m2[1]))
+}

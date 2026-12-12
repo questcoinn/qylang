@@ -317,9 +317,10 @@ private:
             fn.params.push_back(Param{"self", self_tok.span, TypeExpr{}});
             return;
         }
+        bool is_mut = match(TokenKind::KwMut);
         const Token& pname = expect(TokenKind::Ident, "매개변수 이름");
         expect(TokenKind::Colon, "':'");
-        fn.params.push_back(Param{std::string(pname.text), pname.span, parse_type()});
+        fn.params.push_back(Param{std::string(pname.text), pname.span, parse_type(), is_mut});
     }
 
     // 이름 또는 모듈.이름
@@ -629,10 +630,12 @@ private:
                 if (kCallBp < min_bp) break;
                 Span lparen = advance().span;
                 std::vector<ExprPtr> args;
+                std::vector<bool> mut_args;
                 {
                     NoStructLit guard(*this, false);
                     if (!check(TokenKind::RParen)) {
                         do {
+                            mut_args.push_back(match(TokenKind::KwMut));
                             args.push_back(parse_expr(0));
                         } while (match(TokenKind::Comma));
                     }
@@ -642,6 +645,7 @@ private:
                 CallExpr call;
                 call.callee = std::move(lhs);
                 call.args = std::move(args);
+                call.mut_args = std::move(mut_args);
                 call.lparen = lparen;
                 lhs = make_expr(span, std::move(call));
                 lhs_is_comparison = false;

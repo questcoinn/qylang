@@ -1,0 +1,36 @@
+tests/errors/mut_param.qy:29:10: 에러: 함수 'bump'의 인자 1은 mut 매개변수입니다. 부르는 쪽에도 mut를 씁니다
+ 29 |     bump(a)
+    |          ^
+    = 도움말: 인자 앞에 mut를 붙이세요 (예: f(mut x))
+tests/errors/mut_param.qy:30:23: 에러: 함수 'read'의 인자 1은 mut 매개변수가 아니라 mut를 붙일 수 없습니다
+ 30 |     io.print(read(mut a))
+    |                       ^
+tests/errors/mut_param.qy:31:14: 에러: 불변 변수 'b'의 값을 바꿀 수 없습니다. 바꾸려면 'let mut'로 선언하세요 (mut 매개변수에 넘기는 인자)
+ 31 |     bump(mut b)
+    |              ^
+tests/errors/mut_param.qy:32:14: 에러: 임시 값은 바꿀 수 없습니다 (mut 매개변수에 넘기는 인자)
+ 32 |     bump(mut [3])
+    |              ^^^
+tests/errors/mut_param.qy:33:21: 에러: 같은 변수 'a'를 mut로 두 번 넘길 수 없습니다
+ 33 |     swap(mut a, mut a)
+    |                     ^
+    = 도움말: 함수 안에서 두 매개변수가 같은 변수를 바꾸게 됩니다
+tests/errors/mut_param.qy:35:15: 에러: 같은 변수 'c'를 mut로 두 번 넘길 수 없습니다
+ 35 |     c.add(mut c)
+    |               ^
+    = 도움말: 함수 안에서 두 매개변수가 같은 변수를 바꾸게 됩니다
+tests/errors/mut_param.qy:37:24: 에러: 같은 변수 'm'를 mut로 두 번 넘길 수 없습니다
+ 37 |     swap(mut m[0], mut m[1])
+    |                        ^^^^
+    = 도움말: 함수 안에서 두 매개변수가 같은 변수를 바꾸게 됩니다
+tests/errors/mut_param.qy:41:14: 에러: 매개변수 'v'의 값은 바꿀 수 없습니다 (mut 매개변수에 넘기는 인자)
+ 41 |     bump(mut v)
+    |              ^
+tests/errors/mut_param.qy:46:14: 에러: 열거형 변형에는 mut를 붙여 넘길 수 없습니다
+ 46 |     Some(mut a)
+    |              ^
+tests/errors/mut_param.qy:58:8: 에러: 트레잇 'Fill'의 선언과 메서드 모양이 다릅니다: 'fill'
+ 58 |     fn fill(self, v: [int]) {
+    |        ^^^^
+    = 도움말: 트레잇 선언: fn fill(self, mut v: [int])
+에러 10개로 컴파일을 중단했습니다.

@@ -88,12 +88,12 @@ struct Binary {
     Type operand_type;  // int, str(Add는 연결, 비교는 바이트 사전순), ==와 !=는 모든 값 타입 (구조 비교)
     SrcLoc loc;         // Div, Mod에서 0으로 나누기 패닉 위치
 };
+// 함수 인자. 위치(Place)면 그 주소를 넘긴다 (mut self, mut 매개변수)
+using Arg = std::variant<Value, Place>;
 // 사용자 함수·메서드 호출. fn은 IR 함수 번호다 (제네릭 함수는 타입 인자마다 따로 만든다).
-// self_ref가 있으면 mut self 메서드라 그 위치의 주소를 첫 인자로 넘긴다.
 struct Call {
     FnId fn;
-    std::vector<Value> args;
-    std::optional<Place> self_ref;
+    std::vector<Arg> args;
 };
 // 내장 함수와 내장 메서드. 받는 값을 바꾸는 것(push, pop)은 target 위치를 바꾼다.
 struct Intrinsic {
@@ -186,7 +186,7 @@ struct LocalInfo {
     std::string name;  // 비어 있으면 임시 변수
     Type type;
     bool is_param;
-    bool is_ref = false;  // mut self: 호출한 쪽 값의 주소로 받는다
+    bool is_ref = false;  // mut self, mut 매개변수: 호출한 쪽 값의 주소로 받는다
 };
 
 struct Function {

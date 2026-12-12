@@ -1,0 +1,61 @@
+import std.io
+
+struct Counter {
+    n: int,
+} impl {
+    fn add(mut self, mut other: Counter) {
+        self.n += other.n
+        other.n = 0
+    }
+}
+
+fn bump(mut v: [int]) {
+    v.push(1)
+}
+
+fn read(v: [int]) => int {
+    v.len()
+}
+
+fn swap(mut a: [int], mut b: [int]) {
+    let t = a
+    a = b
+    b = t
+}
+
+fn main() {
+    let mut a = [1]
+    let b = [2]
+    bump(a)
+    io.print(read(mut a))
+    bump(mut b)
+    bump(mut [3])
+    swap(mut a, mut a)
+    let mut c = Counter { n: 1 }
+    c.add(mut c)
+    let mut m = [[1], [2]]
+    swap(mut m[0], mut m[1])
+}
+
+fn forward(v: [int]) {
+    bump(mut v)
+}
+
+fn wrap() => Option<[int]> {
+    let mut a = [1]
+    Some(mut a)
+}
+
+trait Fill {
+    fn fill(self, mut v: [int])
+}
+
+struct Zero {
+    n: int,
+}
+
+impl Fill for Zero {
+    fn fill(self, v: [int]) {
+        io.print(v.len() + self.n)
+    }
+}

@@ -476,7 +476,9 @@ private:
                 const FnDecl& decl = prog_.fns[it->second];
                 bool same = decl.self_kind == fn.self_kind && decl.params.size() == fn.params.size() &&
                             decl.ret_type == fn.ret_type;
-                for (size_t p = 1; same && p < fn.params.size(); ++p) same = decl.param_types[p] == fn.param_types[p];
+                for (size_t p = 1; same && p < fn.params.size(); ++p) {
+                    same = decl.param_types[p] == fn.param_types[p] && decl.params[p].is_mut == fn.params[p].is_mut;
+                }
                 if (!same) {
                     diag_.error(fn.name_span, "트레잇 '" + trait.name + "'의 선언과 메서드 모양이 다릅니다: '" + fn.name + "'",
                                 "트레잇 선언: " + signature_text(decl));
@@ -507,7 +509,7 @@ private:
             if (i == 0 && fn.self_kind != SelfKind::None) {
                 s += fn.self_kind == SelfKind::Mut ? "mut self" : "self";
             } else {
-                s += fn.params[i].name + ": " + type_name(fn.param_types[i]);
+                s += (fn.params[i].is_mut ? "mut " : "") + fn.params[i].name + ": " + type_name(fn.param_types[i]);
             }
         }
         s += ")";
@@ -883,7 +885,7 @@ private:
 
         for (size_t i = 0; i < fn.params.size(); ++i) {
             const Param& p = fn.params[i];
-            bool is_mut = i == 0 && fn.self_kind == SelfKind::Mut;
+            bool is_mut = (i == 0 && fn.self_kind == SelfKind::Mut) || p.is_mut;
             declare(p.name, p.name_span, fn.param_types[i], is_mut, /*is_param=*/true);
         }
 
@@ -1056,13 +1058,16 @@ private:
                 continue;
             }
             if (local.name.empty() || local.name[0] == '_') continue;
-            if (!local.used) {
+            // mut 매개변수는 바꾸기만 해도 부른 쪽에 전해지므로 쓴 것으로 본다
+            bool used = local.used || (local.is_param && local.is_mut && local.assigned);
+            if (!used) {
                 diag_.warning(local.span,
                               std::string(local.is_param ? "쓰지 않는 매개변수" : "쓰지 않는 변수") + " '" +
                                   local.name + "'",
                               "일부러 쓰지 않는다면 이름 앞에 _를 붙이세요 (예: '_" + local.name + "')");
             } else if (local.is_mut && !local.assigned) {
-                diag_.warning(local.span, "변수 '" + local.name + "'의 값을 바꾸지 않으므로 mut가 필요 없습니다");
+                diag_.warning(local.span, std::string(local.is_param ? "매개변수" : "변수") + " '" + local.name +
+                                              "'의 값을 바꾸지 않으므로 mut가 필요 없습니다");
             }
         }
     }
@@ -1113,10 +1118,13 @@ private:
     }
 
     // target이 바꿀 수 있는 저장 위치인지 검사한다. method가 비어 있지 않으면 그 메서드를 부르는 경우다.
-    void require_mutable(const Expr& target, const std::string& method) {
+    // as_arg: f(mut x)처럼 mut 매개변수에 넘기는 인자
+    void require_mutable(const Expr& target, const std::string& method, bool as_arg = false) {
         LocalId root = place_root(target);
-        bool whole = std::holds_alternative<NameExpr>(target.kind);
-        std::string via = method.empty() ? "" : " (값을 바꾸는 메서드: '" + method + "')";
+        bool whole = std::holds_alternative<NameExpr>(target.kind) && !as_arg;
+        std::string via = as_arg            ? " (mut 매개변수에 넘기는 인자)"
+                          : method.empty() ? ""
+                                           : " (값을 바꾸는 메서드: '" + method + "')";
         if (root == kNoLocal) {
             if (target.type != Type::Error) diag_.error(target.span, "임시 값은 바꿀 수 없습니다" + via);
             return;
@@ -1639,6 +1647,7 @@ private:
                 return finish_call(e, call, targs, false, "함수 '" + target.name + "'");
             }
             case PathRes::Kind::Variant: {
+                reject_mut_args(call, "열거형 변형");
                 std::vector<ExprPtr> args = std::move(call.args);
                 return make_enum(e, path.id, path.variant, std::move(args));
             }
@@ -1675,7 +1684,7 @@ private:
         // 결과가 들어갈 자리의 타입을 먼저 맞춰 보면 인자의 타입을 더 잘 정할 수 있다 (예: let v: [int] = empty())
         if (shallow(hint_) != Type::Error && !targs.empty()) unify(ret, hint_);
         call.type_args = targs;
-        bool diverges = check_args(e, call, params, what);
+        bool diverges = check_args(e, call, params, what, param_muts(target, receiver));
         // 인자 수가 틀렸으면 이미 보고했다. 남은 타입 인자는 에러 타입으로 정해 연쇄 에러를 막는다
         if (call.args.size() != params.size()) {
             for (Type t : targs) bind_leftover(t);
@@ -1745,7 +1754,8 @@ private:
                 call.mut_receiver = decl.self_kind == SelfKind::Mut;
                 if (call.mut_receiver) require_mutable(*field.base, field.name);
                 std::vector<Type> params(decl.param_types.begin() + 1, decl.param_types.end());
-                bool diverges = check_args(e, call, params, "메서드 '" + trait.name + "." + field.name + "'");
+                bool diverges = check_args(e, call, params, "메서드 '" + trait.name + "." + field.name + "'",
+                                           param_muts(decl, true));
                 return diverges ? Type::Never : decl.ret_type;
             }
             diag_.error(field.name_span, "타입 매개변수 '" + p.name + "'에는 '" + field.name + "' 메서드가 없습니다",
@@ -1872,7 +1882,9 @@ private:
     }
 
     // 인자를 매개변수 타입과 맞춰 검사한다. 빠져나가는 인자가 있으면 true.
-    bool check_args(const Expr& e, CallExpr& call, const std::vector<Type>& params, const std::string& what) {
+    // muts[i]: params[i]가 mut 매개변수인가 (비어 있으면 모두 아니다)
+    bool check_args(const Expr& e, CallExpr& call, const std::vector<Type>& params, const std::string& what,
+                    const std::vector<bool>& muts = {}) {
         bool diverges = false;
         for (size_t i = 0; i < call.args.size(); ++i) {
             Type hint = i < params.size() ? params[i] : Type::Error;
@@ -1885,7 +1897,51 @@ private:
         for (size_t i = 0; i < call.args.size() && i < params.size(); ++i) {
             expect_type(*call.args[i], params[i], what + "의 인자 " + std::to_string(i + 1));
         }
+        check_mut_args(call, what, muts);
         return diverges;
+    }
+
+    // mut 매개변수에는 f(mut x)처럼 mut를 붙여 바꿀 수 있는 위치를 넘긴다. 같은 변수를 두 번 넘길 수 없다
+    void check_mut_args(CallExpr& call, const std::string& what, const std::vector<bool>& muts) {
+        std::vector<LocalId> roots;  // 바뀌는 변수들. 받는 값이 바뀌면(mut self) 그것도 넣는다
+        if (call.has_receiver && call.mut_receiver) {
+            if (auto* f = std::get_if<FieldExpr>(&call.callee->kind)) roots.push_back(place_root(*f->base));
+        }
+        for (size_t i = 0; i < call.args.size(); ++i) {
+            const Expr& arg = *call.args[i];
+            bool want = i < muts.size() && muts[i];
+            bool has = i < call.mut_args.size() && call.mut_args[i];
+            std::string nth = what + "의 인자 " + std::to_string(i + 1);
+            if (want && !has) {
+                diag_.error(arg.span, nth + "은 mut 매개변수입니다. 부르는 쪽에도 mut를 씁니다",
+                            "인자 앞에 mut를 붙이세요 (예: f(mut x))");
+            } else if (!want && has) {
+                diag_.error(arg.span, nth + "은 mut 매개변수가 아니라 mut를 붙일 수 없습니다");
+            } else if (want && has) {
+                require_mutable(arg, "", /*as_arg=*/true);
+                LocalId root = place_root(arg);
+                if (root == kNoLocal) continue;
+                if (std::find(roots.begin(), roots.end(), root) != roots.end()) {
+                    diag_.error(arg.span, "같은 변수 '" + fn_->locals[root].name + "'를 mut로 두 번 넘길 수 없습니다",
+                                "함수 안에서 두 매개변수가 같은 변수를 바꾸게 됩니다");
+                }
+                roots.push_back(root);
+            }
+        }
+    }
+
+    // mut 매개변수가 없는 곳(열거형 변형 등)에서 f(mut x)를 쓰면 에러
+    void reject_mut_args(const CallExpr& call, const std::string& what) {
+        for (size_t i = 0; i < call.args.size() && i < call.mut_args.size(); ++i) {
+            if (call.mut_args[i]) diag_.error(call.args[i]->span, what + "에는 mut를 붙여 넘길 수 없습니다");
+        }
+    }
+
+    // 함수의 매개변수마다 mut 매개변수인지. receiver면 self를 뺀다
+    static std::vector<bool> param_muts(const FnDecl& fn, bool receiver) {
+        std::vector<bool> muts;
+        for (size_t i = receiver ? 1 : 0; i < fn.params.size(); ++i) muts.push_back(fn.params[i].is_mut);
+        return muts;
     }
 
     // 타입을 맞춰 볼 수 없을 때(에러가 난 호출) 인자만 검사한다. 빠져나가는 인자가 있으면 true.

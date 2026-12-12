@@ -466,8 +466,12 @@ private:
         }
         if (auto* b = std::get_if<ir::Binary>(&rv)) return binary(*b);
         if (auto* c = std::get_if<ir::Call>(&rv)) {
-            std::string a = args(c->args);
-            if (c->self_ref) a = "&(" + place(*c->self_ref) + ")" + (a.empty() ? "" : ", " + a);
+            std::string a;
+            for (const ir::Arg& arg : c->args) {
+                if (!a.empty()) a += ", ";
+                auto* p = std::get_if<ir::Place>(&arg);
+                a += p ? "&(" + place(*p) + ")" : value(std::get<ir::Value>(arg));
+            }
             return fn_name(c->fn) + "(" + a + ")";
         }
         if (auto* in = std::get_if<ir::Intrinsic>(&rv)) return intrinsic(*in);

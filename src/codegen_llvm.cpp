@@ -694,9 +694,13 @@ private:
     llvm::Value* call(const ir::Call& c) {
         llvm::Function* f = fns_[c.fn];
         std::vector<llvm::Value*> args;
-        if (c.self_ref) args.push_back(place(*c.self_ref).first);
-        for (const ir::Value& v : c.args) {
-            args.push_back(coerce(val(v), f->getFunctionType()->getParamType(static_cast<unsigned>(args.size()))));
+        for (const ir::Arg& arg : c.args) {
+            if (auto* p = std::get_if<ir::Place>(&arg)) {
+                args.push_back(place(*p).first);
+            } else {
+                llvm::Type* want = f->getFunctionType()->getParamType(static_cast<unsigned>(args.size()));
+                args.push_back(coerce(val(std::get<ir::Value>(arg)), want));
+            }
         }
         llvm::CallInst* r = b_.CreateCall(f, args);
         return f->getReturnType()->isVoidTy() ? nullptr : r;
