@@ -1,0 +1,13 @@
+tests/errors/str_compare.qy:6:16: error: operator '<' cannot be used with str
+ 6 |     io.print(a < "나")
+   |                ^
+   = help: strings can only be compared with == and !=
+tests/errors/str_compare.qy:7:16: error: operator '>=' cannot be used with str
+ 7 |     io.print(a >= "나")
+   |                ^^
+   = help: strings can only be compared with == and !=
+tests/errors/str_compare.qy:9:16: error: operator '>' cannot be used with str
+ 9 |     io.print(a > n)
+   |                ^
+   = help: strings can only be compared with == and !=
+aborting due to 3 errors

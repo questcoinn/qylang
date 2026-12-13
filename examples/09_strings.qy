@@ -12,7 +12,7 @@ fn main() {
     io.print(s == "안녕, qylang!")
     io.print(42.to_str() + "개")
     io.print(s.slice(0, 6))    // 바이트 0~5: "안녕"
-    io.print(s < "안녕, rust")  // 바이트 사전순
+    io.print(s != "안녕, rust")
 }
 
 // 출력:

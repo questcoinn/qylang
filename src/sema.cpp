@@ -1994,10 +1994,12 @@ private:
         } else if (b.op == BinaryOp::Eq || b.op == BinaryOp::Ne) {
             check_equality(b, lt, rt, op);
         } else {
-            // 산술 연산과 대소 비교. + 와 대소 비교는 문자열끼리도 된다.
-            bool str_allowed = b.op == BinaryOp::Add || is_comparison(b.op);
+            // 산술 연산과 대소 비교. 문자열에는 연결 +만 된다. 대소 비교 연산자는 없다:
+            // 연산자는 꼭 필요한 것만 둔다 (docs/decisions/d08-few-operators.md)
             bool any_str = lt == Type::Str || rt == Type::Str;
-            if (str_allowed && any_str) {
+            if (is_comparison(b.op) && any_str) {
+                diag_.error(b.op_span, op + " cannot be used with str", "strings can only be compared with == and !=");
+            } else if (b.op == BinaryOp::Add && any_str) {
                 if (!skip(lt) && !skip(rt) && !unify(lt, rt)) {
                     Type other = lt == Type::Str ? rt : lt;
                     std::string help = int_like(other) || other == Type::Bool

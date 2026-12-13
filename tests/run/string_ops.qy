@@ -23,14 +23,11 @@ fn main() {
     io.print(s.slice(5, 5).len())
     io.print("안녕하세요".slice(3, 9))
 
-    // 비교는 바이트 사전순
+    // 문자열은 ==, !=로만 비교한다
     io.print("abc" == "abc")
     io.print("abc" != "abd")
-    io.print("abc" < "abd")
-    io.print("ab" < "abc")
-    io.print("b" > "abc")
-    io.print("가" >= "가")
-    io.print("" <= "a")
+    io.print("ab" == "abc")
+    io.print("가" == "가")
 
     show("a,b,,c".split(","))
     show("a::b".split("::"))

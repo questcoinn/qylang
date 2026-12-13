@@ -114,13 +114,6 @@ qy_str qy_str_concat(qy_str a, qy_str b) {
 
 bool qy_str_eq(qy_str a, qy_str b) { return a.len == b.len && (a.len == 0 || memcmp(a.ptr, b.ptr, (size_t)a.len) == 0); }
 
-int qy_str_cmp(qy_str a, qy_str b) {
-    int64_t n = a.len < b.len ? a.len : b.len;
-    int c = n > 0 ? memcmp(a.ptr, b.ptr, (size_t)n) : 0;
-    if (c != 0) return c;
-    return a.len < b.len ? -1 : (a.len > b.len ? 1 : 0);
-}
-
 int64_t qy_str_byte_at(qy_str s, int64_t i, qy_loc loc) {
     if (i < 0 || i >= s.len) {
         qy_panicf(loc, "index out of bounds (index %lld, length %lld)", (long long)i, (long long)s.len);

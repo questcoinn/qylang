@@ -534,10 +534,6 @@ private:
         if (b.operand_type == Type::Str) {
             switch (b.op) {
                 case ir::BinOp::Add: return "qy_str_concat(" + l + ", " + r + ")";
-                case ir::BinOp::Lt: return "qy_str_cmp(" + l + ", " + r + ") < 0";
-                case ir::BinOp::Le: return "qy_str_cmp(" + l + ", " + r + ") <= 0";
-                case ir::BinOp::Gt: return "qy_str_cmp(" + l + ", " + r + ") > 0";
-                case ir::BinOp::Ge: return "qy_str_cmp(" + l + ", " + r + ") >= 0";
                 default: break;
             }
         }

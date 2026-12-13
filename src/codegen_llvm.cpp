@@ -741,14 +741,10 @@ private:
         llvm::Value* r = coerce(val(bin.rhs), ty(bin.operand_type));
         if (bin.op == ir::BinOp::Eq) return eq(bin.operand_type, l, r);
         if (bin.op == ir::BinOp::Ne) return b_.CreateNot(eq(bin.operand_type, l, r));
-        if (bin.operand_type == Type::Str) {
-            if (bin.op == ir::BinOp::Add) {
-                llvm::Value* out = slot(str_ty_);
-                b_.CreateCall(rt("qyl_str_concat", b_.getVoidTy(), {ptr_, ptr_, ptr_}), {out, spill(l), spill(r)});
-                return b_.CreateLoad(str_ty_, out);
-            }
-            l = b_.CreateCall(rt("qyl_str_cmp", i64_, {ptr_, ptr_}), {spill(l), spill(r)});
-            r = llvm::ConstantInt::get(i64_, 0);
+        if (bin.operand_type == Type::Str) {  // 문자열은 ==, != 말고는 연결 +뿐이다 (sema가 막는다)
+            llvm::Value* out = slot(str_ty_);
+            b_.CreateCall(rt("qyl_str_concat", b_.getVoidTy(), {ptr_, ptr_, ptr_}), {out, spill(l), spill(r)});
+            return b_.CreateLoad(str_ty_, out);
         }
         if (bin.operand_type.is_float()) {
             // 실수는 IEEE 754 그대로. 비교는 ordered라 NaN이 들어가면 거짓이다. %는 sema가 막는다

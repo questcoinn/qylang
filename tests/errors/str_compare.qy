@@ -1,0 +1,10 @@
+// 문자열은 크기 비교 연산자로 비교할 수 없다 (D8)
+import std.io
+
+fn main() {
+    let a = "가"
+    io.print(a < "나")
+    io.print(a >= "나")
+    let n = 1
+    io.print(a > n)
+}
