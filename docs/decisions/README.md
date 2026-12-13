@@ -13,6 +13,7 @@
 | D5 | [중간 표현: 고수준 IR 하나](d05-single-high-level-ir.md) | SSA는 LLVM에 맡김 |
 | D6 | [열거형 표현: 자기 자신을 담지 않으면 값 안에 담기](d06-enum-inline-unless-recursive.md) | 재귀 열거형의 할당이 문제가 되면 다시 검토 |
 | D7 | [기본 백엔드: LLVM, C 백엔드는 남긴다](d07-llvm-default-keep-c-backend.md) | C 백엔드를 남길지 다시 검토 (LLVM `-g`는 만듦) |
+| D8 | [연산자: 꼭 필요한 것만 둔다](d08-few-operators.md) | 문자열 크기 비교 연산자 빼기 |
 
 타입, 문법, 구조체, 열거형, 제네릭, 모듈 같은 언어 규칙은 결정 문서를 따로 두지 않는다. 규칙과 그 이유는 [언어 명세](../spec/)에, 구현 방식과 그 이유는 [내부 구조](../internals/)에 함께 쓴다. 언제 정했는지는 git 기록으로 본다.
 
