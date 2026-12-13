@@ -1,0 +1,227 @@
+================================================================================
+Newline ends a statement after a complete expression
+================================================================================
+
+fn main() {
+    let a = 1
+    -2
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (let_statement
+        (identifier)
+        (integer))
+      (expression_statement
+        (unary_expression
+          (integer))))))
+
+================================================================================
+Line ending with an operator continues
+================================================================================
+
+fn main() {
+    let a = 1 +
+        2
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (let_statement
+        (identifier)
+        (binary_expression
+          (integer)
+          (integer))))))
+
+================================================================================
+Newlines inside parentheses and brackets are spaces
+================================================================================
+
+fn main() {
+    f(1,
+      2)
+    let v = [
+        1,
+        2,
+    ]
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (argument
+              (integer))
+            (argument
+              (integer)))))
+      (let_statement
+        (identifier)
+        (array_expression
+          (integer)
+          (integer))))))
+
+================================================================================
+else on the next line
+================================================================================
+
+fn main() {
+    if a {
+        1
+    }
+    else {
+        2
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (expression_statement
+        (if_expression
+          (identifier)
+          (block
+            (expression_statement
+              (integer)))
+          (else_clause
+            (block
+              (expression_statement
+                (integer)))))))))
+
+================================================================================
+impl block on the next line and a trait impl after it
+================================================================================
+
+struct P {
+    x: int
+}
+impl {
+    fn get(self) => int { self.x }
+}
+impl Show for P {
+    fn show(self) => str { "p" }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (type_identifier)
+    (field_declaration_list
+      (field_declaration
+        (field_identifier)
+        (type_identifier)))
+    (impl_block
+      (declaration_list
+        (function_declaration
+          (identifier)
+          (parameters
+            (self_parameter
+              (self)))
+          (type_identifier)
+          (block
+            (expression_statement
+              (field_expression
+                (self)
+                (field_identifier))))))))
+  (impl_declaration
+    (type_identifier)
+    (type_identifier)
+    (declaration_list
+      (function_declaration
+        (identifier)
+        (parameters
+          (self_parameter
+            (self)))
+        (type_identifier)
+        (block
+          (expression_statement
+            (string
+              (string_content))))))))
+
+================================================================================
+Fields, variants, and match arms separated by commas or newlines
+================================================================================
+
+enum Shape { Circle(int), Rect(int, int)
+    Empty
+}
+
+fn main() {
+    match s {
+        Shape.Circle(r) => r, Shape.Rect(w, h) => w * h
+        _ => 0
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (enum_declaration
+    (type_identifier)
+    (enum_variant_list
+      (enum_variant
+        (type_identifier)
+        (type_identifier))
+      (enum_variant
+        (type_identifier)
+        (type_identifier)
+        (type_identifier))
+      (enum_variant
+        (type_identifier))))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (expression_statement
+        (match_expression
+          (identifier)
+          (match_block
+            (match_arm
+              (match_pattern
+                (variant_pattern
+                  (pattern_path
+                    (type_identifier)
+                    (type_identifier))
+                  (pattern_arguments
+                    (match_pattern
+                      (identifier)))))
+              (identifier))
+            (match_arm
+              (match_pattern
+                (variant_pattern
+                  (pattern_path
+                    (type_identifier)
+                    (type_identifier))
+                  (pattern_arguments
+                    (match_pattern
+                      (identifier))
+                    (match_pattern
+                      (identifier)))))
+              (binary_expression
+                (identifier)
+                (identifier)))
+            (match_arm
+              (match_pattern
+                (wildcard_pattern))
+              (integer))))))))

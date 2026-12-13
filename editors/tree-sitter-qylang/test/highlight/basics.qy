@@ -1,0 +1,65 @@
+import std.io
+// <- keyword.import
+//     ^^^ module
+
+// a comment
+// <- comment
+
+export fn area(r: f64, mut n: int) => f64 {
+// <- keyword.modifier
+//     ^^ keyword
+//        ^^^^ function
+//             ^ variable.parameter
+//                ^^^ type.builtin
+//                     ^^^ keyword.modifier
+//                                 ^^ operator
+    3.14 * r * r
+//  ^^^^ number.float
+}
+
+struct Point {
+//     ^^^^^ type
+    x: int,
+//  ^ property
+} impl {
+//^^^^ keyword
+    fn get(self) => int {
+//         ^^^^ variable.builtin
+        self.x
+    }
+}
+
+fn main() {
+    let mut p = Point { x: 1 }
+//  ^^^ keyword
+//      ^^^ keyword.modifier
+//              ^^^^^ type
+    io.print(p.get())
+//  ^^ variable
+//     ^^^^^ function.method.call
+    let s = Shape.Circle(2)
+//          ^^^^^ constructor
+//                ^^^^^^ constructor
+    match s {
+//  ^^^^^ keyword.conditional
+        Shape.Circle(r) => r
+//      ^^^^^ type
+        _ => panic("x\n")
+//      ^ variable.builtin
+//           ^^^^^ function.builtin
+//                 ^^^^^ string
+//                   ^^ string.escape
+    }
+    for i in 0..10 {
+//  ^^^ keyword.repeat
+//        ^^ keyword.repeat
+//            ^^ operator
+//              ^^ number
+        if true { break }
+//      ^^ keyword.conditional
+//         ^^^^ boolean
+//                ^^^^^ keyword.repeat
+    }
+    return
+//  ^^^^^^ keyword.return
+}

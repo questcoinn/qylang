@@ -101,7 +101,7 @@ bench/run.sh
 
 ## 에디터 확장
 
-VS Code 확장은 `editors/vscode/`에 있다. 구조와 문법 강조 규칙은 [internals/editors.md](internals/editors.md)에 있다. Node.js가 필요하다.
+에디터 확장은 `editors/`에 있다. 구조와 문법 강조 규칙은 [internals/editors.md](internals/editors.md)에 있다. Node.js가 필요하다.
 
 ```bash
 cd editors/vscode
@@ -119,6 +119,41 @@ code --install-extension qylang-0.1.0.vsix
 ```
 
 확장을 고치면서 바로 보려면 VS Code로 `editors/vscode` 폴더를 열고 F5를 누른다. 확장이 켜진 새 창이 뜬다.
+
+tree-sitter 문법은 `editors/tree-sitter-qylang/`에 있다. tree-sitter CLI는 `npm install`이 그 폴더에만 설치한다.
+
+```bash
+cd editors/tree-sitter-qylang
+npm install
+npm test
+```
+
+`npm test`는 `grammar.js`로 파서를 다시 만들고(`src/`), 구문 트리 테스트와 강조 테스트를 돌린 뒤, 저장소의 모든 qylang 프로그램을 에러 없이 읽는지 확인한다. `grammar.js`를 고쳤으면 다시 만든 `src/`도 함께 커밋한다.
+
+### Neovim에서 보기
+
+플러그인 없이 Neovim에 들어 있는 tree-sitter로 볼 수 있다. `:Inspect`, `:InspectTree`가 있는 0.9 이상이 필요하고, 0.11에서 확인했다. 파서를 빌드해 Neovim 데이터 폴더에 넣고, 강조 쿼리 폴더를 링크로 연결한다. 링크로 두면 저장소의 쿼리를 고칠 때 바로 반영된다.
+
+```bash
+cd editors/tree-sitter-qylang
+mkdir -p ~/.local/share/nvim/site/parser ~/.local/share/nvim/site/queries
+npx tree-sitter build -o ~/.local/share/nvim/site/parser/qylang.so
+ln -s "$PWD/queries" ~/.local/share/nvim/site/queries/qylang
+```
+
+`init.vim`에 다음을 `lua << EOF`와 `EOF` 줄까지 그대로 넣어 `.qy` 파일을 qylang으로 열고 tree-sitter 강조를 켠다. 두 줄이 빠지면 Neovim이 Lua 코드를 Vim 명령으로 읽어 `E79`, `E480` 에러가 난다. `init.lua`를 쓴다면 반대로 두 줄을 빼고 그 사이만 넣는다.
+
+```vim
+lua << EOF
+vim.filetype.add({ extension = { qy = 'qylang' } })
+vim.api.nvim_create_autocmd('FileType', {
+  pattern = 'qylang',
+  callback = function() vim.treesitter.start() end,
+})
+EOF
+```
+
+`.qy` 파일을 열고 `:InspectTree`로 구문 트리를, `:Inspect`로 커서 위치의 강조 이름을 본다. `grammar.js`를 고쳤으면 `tree-sitter build`를 다시 실행하고 Neovim을 다시 연다.
 
 ## 폴더 구조
 

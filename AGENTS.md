@@ -13,7 +13,7 @@ qylang 컴파일러를 고칠 때 지킬 규칙이다. 빌드와 테스트 방�
 - `UPDATE=1 tests/run.sh`로 `.expected`를 덮어쓰기 전에 실제 출력을 눈으로 확인한다.
 - 코드 생성을 고쳤으면 기본(LLVM)과 `BACKEND=c` 두 백엔드로 모두 돌린다.
 - 디버그 정보나 오버플로 검사를 고쳤으면 `DEBUG=1`도 더해 네 가지로 모두 돌린다.
-- 키워드, 연산자, 리터럴 모양을 바꿨으면 `editors/vscode/`의 문법과 테스트도 고치고 `npm test`를 돌린다.
+- 문법(키워드, 연산자, 리터럴, 문장 구조)을 바꿨으면 `editors/vscode/`와 `editors/tree-sitter-qylang/`의 문법과 테스트도 고치고 두 폴더에서 `npm test`를 돌린다.
 
 ## 문서
 

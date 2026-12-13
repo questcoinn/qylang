@@ -1,0 +1,93 @@
+================================================================================
+Imports
+================================================================================
+
+import std.io
+import modlib.shapes.{
+    Shape,
+    area,
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (import_declaration
+    (module_identifier)
+    (module_identifier))
+  (import_declaration
+    (module_identifier)
+    (module_identifier)
+    (import_list
+      (identifier)
+      (identifier))))
+
+================================================================================
+Generic function with bounds and a return type
+================================================================================
+
+export fn largest<T: Ord + Display>(mut xs: [T], m: map.Map<str, int>) => Option<T> {
+    return None
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (visibility)
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier)
+        (trait_bounds
+          (type_identifier)
+          (type_identifier))))
+    (parameters
+      (parameter
+        (mutable_specifier)
+        (identifier)
+        (array_type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (generic_type
+          (scoped_type_identifier
+            (module_identifier)
+            (type_identifier))
+          (type_arguments
+            (type_identifier)
+            (type_identifier)))))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)))
+    (block
+      (return_statement
+        (identifier)))))
+
+================================================================================
+Trait declaration
+================================================================================
+
+trait Show {
+    fn show(self) => str
+    fn reset(mut self)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (trait_declaration
+    (type_identifier)
+    (trait_body
+      (function_signature
+        (identifier)
+        (parameters
+          (self_parameter
+            (self)))
+        (type_identifier))
+      (function_signature
+        (identifier)
+        (parameters
+          (self_parameter
+            (mutable_specifier)
+            (self)))))))

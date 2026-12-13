@@ -28,7 +28,7 @@
 - [runtime.md](internals/runtime.md): 값 표현, GC, 패닉
 - [llvm.md](internals/llvm.md): LLVM 백엔드, 런타임 호출 방식, C 백엔드와의 성능 비교
 - [performance.md](internals/performance.md): 벤치마크 수치와 최적화 기록
-- [editors.md](internals/editors.md): VS Code 확장, 문법 강조 규칙
+- [editors.md](internals/editors.md): VS Code 확장, tree-sitter 문법, 문법 강조 규칙
 
 ## 진행과 개발
 

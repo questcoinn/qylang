@@ -1,0 +1,243 @@
+================================================================================
+Struct literal in a condition needs parentheses
+================================================================================
+
+fn main() {
+    if p == (Point { x: 1 }) {
+        Point { x: 2 }
+    }
+    while ok { }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (expression_statement
+        (if_expression
+          (binary_expression
+            (identifier)
+            (parenthesized_expression
+              (struct_expression
+                (type_identifier)
+                (field_initializer_list
+                  (field_initializer
+                    (field_identifier)
+                    (integer))))))
+          (block
+            (expression_statement
+              (struct_expression
+                (type_identifier)
+                (field_initializer_list
+                  (field_initializer
+                    (field_identifier)
+                    (integer))))))))
+      (while_statement
+        (identifier)
+        (block)))))
+
+================================================================================
+Numbers, ranges, and method calls on literals
+================================================================================
+
+fn main() {
+    let f = 1.5.to_i32()
+    let n = 1.to_str()
+    for i in 0..n { }
+    for k, v in pairs { }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (let_statement
+        (identifier)
+        (call_expression
+          (field_expression
+            (float)
+            (field_identifier))
+          (arguments)))
+      (let_statement
+        (identifier)
+        (call_expression
+          (field_expression
+            (integer)
+            (field_identifier))
+          (arguments)))
+      (for_statement
+        (identifier)
+        (integer)
+        (identifier)
+        (block))
+      (for_statement
+        (identifier)
+        (identifier)
+        (identifier)
+        (block)))))
+
+================================================================================
+Operator precedence
+================================================================================
+
+fn main() {
+    let x = -a * b + c < d || !e && f
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (let_statement
+        (identifier)
+        (binary_expression
+          (binary_expression
+            (binary_expression
+              (binary_expression
+                (unary_expression
+                  (identifier))
+                (identifier))
+              (identifier))
+            (identifier))
+          (binary_expression
+            (unary_expression
+              (identifier))
+            (identifier)))))))
+
+================================================================================
+Postfix operators, mut arguments, and array fill
+================================================================================
+
+fn main() {
+    let v = m.get(k)?.items[0]
+    bump(mut counts, [0; 3])
+    v[i] += 1
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (let_statement
+        (identifier)
+        (index_expression
+          (field_expression
+            (try_expression
+              (call_expression
+                (field_expression
+                  (identifier)
+                  (field_identifier))
+                (arguments
+                  (argument
+                    (identifier)))))
+            (field_identifier))
+          (integer)))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (argument
+              (mutable_specifier)
+              (identifier))
+            (argument
+              (array_expression
+                (integer)
+                (integer))))))
+      (assignment_statement
+        (index_expression
+          (identifier)
+          (identifier))
+        (integer)))))
+
+================================================================================
+Patterns
+================================================================================
+
+fn main() {
+    match x {
+        0 | -1 => "small"
+        "a" => "a"
+        Some(()) => "unit"
+        Ok(v) if v > 0 => "pos"
+        geo.Shape.Empty => "empty"
+        None => "none"
+        _ => "other"
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (expression_statement
+        (match_expression
+          (identifier)
+          (match_block
+            (match_arm
+              (match_pattern
+                (integer)
+                (negative_literal
+                  (integer)))
+              (string
+                (string_content)))
+            (match_arm
+              (match_pattern
+                (string
+                  (string_content)))
+              (string
+                (string_content)))
+            (match_arm
+              (match_pattern
+                (variant_pattern
+                  (type_identifier)
+                  (pattern_arguments
+                    (match_pattern
+                      (unit_pattern)))))
+              (string
+                (string_content)))
+            (match_arm
+              (match_pattern
+                (variant_pattern
+                  (type_identifier)
+                  (pattern_arguments
+                    (match_pattern
+                      (identifier)))))
+              (binary_expression
+                (identifier)
+                (integer))
+              (string
+                (string_content)))
+            (match_arm
+              (match_pattern
+                (variant_pattern
+                  (pattern_path
+                    (type_identifier)
+                    (type_identifier)
+                    (type_identifier))))
+              (string
+                (string_content)))
+            (match_arm
+              (match_pattern
+                (identifier))
+              (string
+                (string_content)))
+            (match_arm
+              (match_pattern
+                (wildcard_pattern))
+              (string
+                (string_content)))))))))

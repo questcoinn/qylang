@@ -249,9 +249,7 @@ C 코드를 만들려면 변수 타입을 알아야 해서, 3단계에 있던 �
 **할 일:** 아래 순서로 한다. 각 항목의 규칙은 구현하면 명세나 [internals/](internals/)로 옮기고 여기서는 지운다.
 
 - [x] VS Code 확장의 문법 강조 ([internals/editors.md](internals/editors.md))
-- [ ] tree-sitter 문법
-  - Neovim, Helix, Zed 같은 에디터에서 쓴다. `editors/tree-sitter-qylang/`에 둔다
-  - 파서와 따로 관리하는 문법이므로 `examples/`와 `tests/run/`의 모든 파일을 에러 없이 읽는지 테스트한다
+- [x] tree-sitter 문법 ([internals/editors.md](internals/editors.md#tree-sitter-문법-editorstree-sitter-qylang))
 - [ ] LSP 서버 `qylang lsp`
   - 컴파일러에 명령을 하나 더한다. 렉서, 파서, 타입 검사를 그대로 다시 쓴다
   - LSP 클라이언트는 `editors/vscode/` 확장에 넣는다
