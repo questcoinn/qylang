@@ -1,0 +1,82 @@
+// SYNTAX TEST "source.qy" "qylang 문법 강조"
+
+// 주석
+// <- comment.line.double-slash.qy
+
+import std.io
+// <- keyword.control.import.qy
+
+export fn area(r: f64) => f64 {
+// <- storage.modifier.qy
+//     ^^ storage.type.function.qy
+//        ^^^^ entity.name.function.qy
+//                ^^^ support.type.primitive.qy
+//                     ^^ keyword.operator.arrow.qy
+    3.14 * r * r
+//  ^^^^ constant.numeric.float.qy
+//       ^ keyword.operator.arithmetic.qy
+}
+
+struct Point {
+// <- storage.type.struct.qy
+//     ^^^^^ entity.name.type.qy
+    x: int,
+//     ^^^ support.type.primitive.qy
+}
+
+enum Shape {
+// <- storage.type.enum.qy
+//   ^^^^^ entity.name.type.qy
+    Circle(int)
+//  ^^^^^^ entity.name.type.qy
+} impl {
+//^^^^ storage.type.qy
+    fn scale(mut self, k: i32) {
+//           ^^^ storage.modifier.qy
+//               ^^^^ variable.language.self.qy
+    }
+}
+
+fn main() {
+    let mut n = 10
+//  ^^^ storage.type.qy
+//      ^^^ storage.modifier.qy
+//            ^ keyword.operator.assignment.qy
+//              ^^ constant.numeric.integer.qy
+    n += 1
+//    ^^ keyword.operator.assignment.compound.qy
+    for i in 0..n {
+//  ^^^ keyword.control.qy
+//        ^^ keyword.control.qy
+//            ^^ keyword.operator.range.qy
+    }
+    io.print("합: \n\"끝\" \q")
+//    ^ punctuation.accessor.qy
+//     ^^^^^ entity.name.function.call.qy
+//           ^ punctuation.definition.string.begin.qy
+//               ^^ constant.character.escape.qy
+//                 ^^ constant.character.escape.qy
+//                       ^^ invalid.illegal.escape.qy
+    let ok = n >= 2 && !false
+//             ^^ keyword.operator.comparison.qy
+//                  ^^ keyword.operator.logical.qy
+//                     ^ keyword.operator.logical.qy
+//                      ^^^^^ constant.language.boolean.qy
+    let v = parse(s)?
+//          ^^^^^ entity.name.function.call.qy
+//                  ^ keyword.operator.question.qy
+    match v {
+//  ^^^^^ keyword.control.qy
+        Some(x) | None => panic("x")
+//      ^^^^ entity.name.type.qy
+//              ^ keyword.operator.pipe.qy
+//                        ^^^^^ support.function.builtin.qy
+    }
+    let m: map.Map<str, int> = map.new()
+//                 ^^^ support.type.primitive.qy
+    let x = 1.to_f64()
+//          ^ constant.numeric.integer.qy
+//           ^ punctuation.accessor.qy
+    return
+//  ^^^^^^ keyword.control.qy
+}

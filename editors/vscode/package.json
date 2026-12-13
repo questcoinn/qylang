@@ -1,0 +1,44 @@
+{
+  "name": "qylang",
+  "displayName": "qylang",
+  "description": "qylang 문법 강조",
+  "version": "0.1.0",
+  "publisher": "qylang",
+  "license": "UNLICENSED",
+  "private": true,
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "qylang",
+        "aliases": [
+          "qylang"
+        ],
+        "extensions": [
+          ".qy"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "qylang",
+        "scopeName": "source.qy",
+        "path": "./syntaxes/qylang.tmLanguage.json"
+      }
+    ]
+  },
+  "scripts": {
+    "test": "vscode-tmgrammar-test test/*.qy",
+    "package": "vsce package --allow-missing-repository --skip-license"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^3.0.0",
+    "vscode-tmgrammar-test": "^0.1.3"
+  }
+}

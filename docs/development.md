@@ -99,6 +99,27 @@ bench/run.sh
 
 `bench/*.qy`를 컴파일해 출력을 확인하고, 걸린 시간과 최대 메모리를 잰다. 프로그램 설명은 [bench/README.md](../bench/README.md)에, 기준 수치와 최적화 기록은 [internals/performance.md](internals/performance.md)에 있다.
 
+## 에디터 확장
+
+VS Code 확장은 `editors/vscode/`에 있다. 구조와 문법 강조 규칙은 [internals/editors.md](internals/editors.md)에 있다. Node.js가 필요하다.
+
+```bash
+cd editors/vscode
+npm install
+npm test
+```
+
+`npm test`는 `test/grammar.qy`로 문법 강조가 맞는지 확인한다.
+
+VS Code에 설치하려면 확장 파일(`.vsix`)을 만들어 설치한다.
+
+```bash
+npm run package
+code --install-extension qylang-0.1.0.vsix
+```
+
+확장을 고치면서 바로 보려면 VS Code로 `editors/vscode` 폴더를 열고 F5를 누른다. 확장이 켜진 새 창이 뜬다.
+
 ## 폴더 구조
 
 | 폴더 | 내용 |
@@ -109,4 +130,5 @@ bench/run.sh
 | `examples/` | 예제 프로그램 |
 | `tests/` | 테스트 하네스와 테스트 케이스 |
 | `bench/` | 벤치마크 프로그램과 측정 스크립트 |
+| `editors/` | 에디터 확장 ([internals/editors.md](internals/editors.md)) |
 | `docs/` | 문서 ([docs/README.md](README.md)) |
