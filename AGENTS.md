@@ -6,7 +6,7 @@ qylang 컴파일러를 고칠 때 지킬 규칙이다. 빌드와 테스트 방�
 
 - **테스트를 먼저 넣는다.** 기능을 넣기 전에 `tests/`에 그 기능을 쓰는 예제와 기대 출력을 둔다.
 - **에러 메시지도 테스트한다.** 잘못된 입력에 대한 에러 메시지를 `tests/errors/`의 `.expected`에 넣어, 메시지가 바뀌면 바로 알 수 있게 한다.
-- **로드맵 단계를 건너뛰지 않는다.** 단계마다 소스부터 실행 파일까지 전체가 동작해야 다음 단계로 간다([docs/roadmap.md](docs/roadmap.md)).
+- **한 번에 하나씩 끝낸다.** 일을 나눴으면 나눈 일마다 소스부터 실행 파일까지 전체가 동작해야 다음 일로 간다.
 
 ## 검사
 
@@ -25,8 +25,8 @@ qylang 컴파일러를 고칠 때 지킬 규칙이다. 빌드와 테스트 방�
   | 컴파일러 구현 방식을 바꿨다 | [docs/internals/](docs/internals/) |
   | 선택지를 비교한 큰 방향을 정했다 | [docs/decisions/](docs/decisions/)에 결정 문서 ([쓰는 법](docs/decisions/README.md#결정-문서-쓰기)) |
   | 최적화를 넣고 수치를 쟀다 | [docs/internals/performance.md](docs/internals/performance.md) |
-  | 단계를 마쳤다 | [docs/roadmap.md](docs/roadmap.md)의 결과 |
+  | [남은 일](docs/backlog.md)의 항목을 마쳤다 | 그 항목을 지운다 |
   | 빌드·테스트 방법이 바뀌었다 | [docs/development.md](docs/development.md) |
 
 - **이유도 함께 쓴다.** 나중에 "왜 이렇게 했지?"라고 물을 만한 규칙이나 구현 방식은 명세나 internals의 그 내용 바로 옆에 이유를 쓴다.
-- **로드맵의 규칙은 구현하면 명세로 옮긴다.** 구현하기 전에는 로드맵 할 일에 규칙을 적어 두어도 된다. 구현하면 그 규칙을 명세로 옮기고, 로드맵에는 체크와 명세 링크만 남긴다.
+- **남은 일의 규칙은 구현하면 명세로 옮긴다.** 구현하기 전에는 [남은 일](docs/backlog.md)에 규칙을 적어 두어도 된다. 구현하면 그 규칙을 명세나 internals로 옮기고, 남은 일에서는 그 항목을 지운다.

@@ -7,7 +7,7 @@
 | qylang은 어떻게 동작하나? | [spec/](spec/) 언어 명세 |
 | 왜 그렇게 정했나? | [decisions/](decisions/) 큰 방향의 설계 결정. 규칙 하나하나의 이유는 명세와 내부 구조의 그 내용 옆에 있다 |
 | 컴파일러는 어떻게 만들었나? | [internals/](internals/) 컴파일러·런타임 구조, 성능 |
-| 무엇을 어떤 순서로 하나? 어떻게 빌드·테스트하나? | [roadmap.md](roadmap.md), [development.md](development.md) |
+| 무엇이 남았나? 어떻게 빌드·테스트하나? | [backlog.md](backlog.md), [development.md](development.md) |
 
 ## 언어 명세 ([spec/](spec/))
 
@@ -33,5 +33,5 @@
 
 ## 진행과 개발
 
-- [roadmap.md](roadmap.md): 단계별 목표와 할 일, 결과
+- [backlog.md](backlog.md): 남은 일
 - [development.md](development.md): 설치, 빌드, 사용법, 테스트, 벤치마크
