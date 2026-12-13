@@ -46,7 +46,7 @@ void qy_print_str(qy_str value) {
 
 void *qy_arr_at(qy_arr *a, int64_t i, int64_t size, qy_loc loc) {
     if (i < 0 || i >= a->len) {
-        qy_panicf(loc, "인덱스가 범위를 벗어났습니다 (인덱스 %lld, 길이 %lld)", (long long)i, (long long)a->len);
+        qy_panicf(loc, "index out of bounds (index %lld, length %lld)", (long long)i, (long long)a->len);
     }
     return (char *)a->data + i * size;
 }
@@ -67,7 +67,7 @@ void *qy_arr_push(qy_arr *a, int64_t size) {
 }
 
 void *qy_arr_pop(qy_arr *a, int64_t size, qy_loc loc) {
-    if (a->len == 0) qy_panic(loc, "빈 배열에서 pop했습니다");
+    if (a->len == 0) qy_panic(loc, "pop from an empty array");
     return (char *)a->data + (--a->len) * size;
 }
 
@@ -80,7 +80,7 @@ qy_arr qy_arr_from(int64_t n, int64_t size, const void *elems) {
 }
 
 qy_arr qy_arr_fill(int64_t n, int64_t size, const void *elem, qy_loc loc) {
-    if (n < 0) qy_panicf(loc, "배열 크기가 음수입니다 (%lld)", (long long)n);
+    if (n < 0) qy_panicf(loc, "negative array size (%lld)", (long long)n);
     qy_arr a = {0};
     if (n == 0) return a;
     qy_arr_reserve(&a, n, size);
@@ -123,7 +123,7 @@ int qy_str_cmp(qy_str a, qy_str b) {
 
 int64_t qy_str_byte_at(qy_str s, int64_t i, qy_loc loc) {
     if (i < 0 || i >= s.len) {
-        qy_panicf(loc, "인덱스가 범위를 벗어났습니다 (인덱스 %lld, 길이 %lld)", (long long)i, (long long)s.len);
+        qy_panicf(loc, "index out of bounds (index %lld, length %lld)", (long long)i, (long long)s.len);
     }
     return (unsigned char)s.ptr[i];
 }
@@ -135,11 +135,11 @@ static bool qy_is_boundary(qy_str s, int64_t i) {
 
 qy_str qy_str_slice(qy_str s, int64_t a, int64_t b, qy_loc loc) {
     if (a < 0 || b < a || b > s.len) {
-        qy_panicf(loc, "slice 범위가 잘못되었습니다 (%lld..%lld, 길이 %lld)", (long long)a, (long long)b,
+        qy_panicf(loc, "invalid slice range (%lld..%lld, length %lld)", (long long)a, (long long)b,
                   (long long)s.len);
     }
     if (!qy_is_boundary(s, a) || !qy_is_boundary(s, b)) {
-        qy_panicf(loc, "slice가 UTF-8 글자 중간을 자릅니다 (%lld..%lld)", (long long)a, (long long)b);
+        qy_panicf(loc, "slice splits a UTF-8 character (%lld..%lld)", (long long)a, (long long)b);
     }
     return (qy_str){s.ptr + a, b - a};
 }
@@ -147,7 +147,7 @@ qy_str qy_str_slice(qy_str s, int64_t a, int64_t b, qy_loc loc) {
 static void qy_push_str(qy_arr *a, qy_str s) { *(qy_str *)qy_arr_push(a, sizeof(qy_str)) = s; }
 
 qy_arr qy_str_split(qy_str s, qy_str sep, qy_loc loc) {
-    if (sep.len == 0) qy_panic(loc, "split의 구분자가 빈 문자열입니다");
+    if (sep.len == 0) qy_panic(loc, "split separator is an empty string");
     qy_arr out = {0};
     int64_t start = 0;
     for (int64_t i = 0; i + sep.len <= s.len;) {
@@ -326,7 +326,7 @@ qy_str qy_read_file(qy_str path) {
     char *cpath = qy_cstr(path);
     FILE *f = fopen(cpath, "rb");
     if (!f) {
-        qy_set_error("파일을 읽을 수 없습니다", cpath, errno);
+        qy_set_error("cannot read file", cpath, errno);
         return (qy_str){"", 0};
     }
     qy_str text = {"", 0};
@@ -334,7 +334,7 @@ qy_str qy_read_file(qy_str path) {
     int err = errno;
     fclose(f);
     if (!ok) {
-        qy_set_error("파일을 읽는 중 에러가 났습니다", cpath, err);
+        qy_set_error("error while reading file", cpath, err);
         return (qy_str){"", 0};
     }
     return text;
@@ -344,7 +344,7 @@ void qy_write_file(qy_str path, qy_str text) {
     char *cpath = qy_cstr(path);
     FILE *f = fopen(cpath, "wb");
     if (!f) {
-        qy_set_error("파일을 쓸 수 없습니다", cpath, errno);
+        qy_set_error("cannot write file", cpath, errno);
         return;
     }
     size_t n = text.len > 0 ? fwrite(text.ptr, 1, (size_t)text.len, f) : 0;
@@ -354,7 +354,7 @@ void qy_write_file(qy_str path, qy_str text) {
         ok = false;
         err = errno;
     }
-    if (!ok) qy_set_error("파일을 쓰는 중 에러가 났습니다", cpath, err);
+    if (!ok) qy_set_error("error while writing file", cpath, err);
 }
 
 qy_str qy_read_stdin(void) {

@@ -1,4 +1,4 @@
-tests/errors/int_types_too_large.qy:4:18: 에러: 정수가 너무 큽니다 (최대 18446744073709551615)
+tests/errors/int_types_too_large.qy:4:18: error: integer literal is too large (max 18446744073709551615)
  4 |     let d: u64 = 18446744073709551616
    |                  ^^^^^^^^^^^^^^^^^^^^
-에러 1개로 컴파일을 중단했습니다.
+aborting due to 1 error

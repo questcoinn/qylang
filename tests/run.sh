@@ -26,8 +26,8 @@ OUT="$ROOT/tests/.out"
 FILTER="${1:-}"
 
 if [ ! -x "$QYLANG" ]; then
-    echo "컴파일러가 없습니다: $QYLANG"
-    echo "먼저 빌드하세요: cmake -S . -B build && cmake --build build"
+    echo "compiler not found: $QYLANG"
+    echo "build it first: cmake -S . -B build && cmake --build build"
     exit 2
 fi
 
@@ -49,7 +49,7 @@ check_output() {
         echo "UPDATE $1"
         pass=$((pass + 1))
     elif [ ! -f "$2" ]; then
-        report_fail "$1 (기대 출력 파일 없음: ${2#$ROOT/})"
+        report_fail "$1 (missing expected output file: ${2#$ROOT/})"
     elif diff -u "$2" "$3" > "$OUT/$1.diff"; then
         pass=$((pass + 1))
         echo "ok   $1"
@@ -75,7 +75,7 @@ for src in "$ROOT"/tests/run/*.qy; do
     fi
     # 패닉 메시지의 경로가 실행 위치에 따라 달라지지 않도록 저장소 루트 기준 상대 경로로 넘긴다
     if ! (cd "$ROOT" && "$QYLANG" build ${flags[@]+"${flags[@]}"} "${src#$ROOT/}" -o "$exe") 2> "$OUT/$name.build.err"; then
-        report_fail "$name (컴파일 실패)"
+        report_fail "$name (compile failed)"
         sed 's/^/     /' "$OUT/$name.build.err"
         continue
     fi
@@ -98,7 +98,7 @@ for src in "$ROOT"/tests/errors/*.qy; do
     case "$name" in *"$FILTER"*) ;; *) continue ;; esac
     # 에러 메시지의 경로가 실행 위치에 따라 달라지지 않도록 저장소 루트 기준 상대 경로로 넘긴다
     if (cd "$ROOT" && "$QYLANG" build ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} "${src#$ROOT/}" -o "$OUT/$name") 2> "$OUT/$name.actual"; then
-        report_fail "$name (컴파일이 성공했지만 실패해야 함)"
+        report_fail "$name (compiled, but should have failed)"
         continue
     fi
     check_output "$name" "${src%.qy}.expected" "$OUT/$name.actual"
@@ -110,7 +110,7 @@ for src in "$ROOT"/tests/warnings/*.qy; do
     name="warn_$(basename "$src" .qy)"
     case "$name" in *"$FILTER"*) ;; *) continue ;; esac
     if ! (cd "$ROOT" && "$QYLANG" build ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} "${src#$ROOT/}" -o "$OUT/$name") 2> "$OUT/$name.actual"; then
-        report_fail "$name (컴파일 실패)"
+        report_fail "$name (compile failed)"
         sed 's/^/     /' "$OUT/$name.actual"
         continue
     fi
@@ -118,8 +118,8 @@ for src in "$ROOT"/tests/warnings/*.qy; do
 done
 
 echo
-echo "통과 $pass, 실패 $fail"
+echo "passed $pass, failed $fail"
 if [ "$fail" -gt 0 ]; then
-    printf "실패한 테스트:%b\n" "$failed_names"
+    printf "failed tests:%b\n" "$failed_names"
     exit 1
 fi

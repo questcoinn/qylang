@@ -1,7 +1,7 @@
-tests/errors/tail_type_mismatch.qy:2:5: 에러: 함수 끝의 식이 int 값을 만들지만, 함수 'main'에는 반환 타입이 없습니다
+tests/errors/tail_type_mismatch.qy:2:5: error: the expression at the end of function 'main' produces a value of type int, but the function has no return type
  2 |     1 + 2
    |     ^^^^^
-tests/errors/tail_type_mismatch.qy:6:5: 에러: 반환값: int 필요 (현재: bool)
+tests/errors/tail_type_mismatch.qy:6:5: error: return value: expected int, found bool
  6 |     true
    |     ^^^^
-에러 2개로 컴파일을 중단했습니다.
+aborting due to 2 errors

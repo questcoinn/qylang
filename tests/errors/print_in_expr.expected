@@ -1,5 +1,5 @@
-tests/errors/print_in_expr.qy:4:5: 에러: 제약을 만족하지 않는 타입입니다: '()' (함수 'print'의 T: Display)
+tests/errors/print_in_expr.qy:4:5: error: type '()' does not implement Display (required by T of function 'print')
  4 |     io.print(io.print(1))
    |     ^^^^^^^^^^^^^^^^^^^^^
-   = 도움말: 값이 없는 식(타입 ())입니다
-에러 1개로 컴파일을 중단했습니다.
+   = help: this expression has no value (type ())
+aborting due to 1 error

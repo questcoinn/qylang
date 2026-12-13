@@ -10,7 +10,7 @@ export enum Option<T> {
     fn unwrap(self) => T {
         match self {
             Some(v) => v
-            None => panic("None 값에 unwrap()을 불렀습니다")
+            None => panic("called unwrap() on a None value")
         }
     }
 
@@ -43,7 +43,7 @@ export enum Result<T, E> {
     fn unwrap(self) => T {
         match self {
             Ok(v) => v
-            Err(_) => panic("Err 값에 unwrap()을 불렀습니다")
+            Err(_) => panic("called unwrap() on an Err value")
         }
     }
 

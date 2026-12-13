@@ -20,7 +20,7 @@ sudo apt install build-essential cmake libgc-dev
 
 Fedora는 `sudo dnf install gcc cmake gc-devel`, Arch는 `sudo pacman -S base-devel cmake gc`로 설치한다. GC를 다른 경로에 설치했다면 `cmake -S . -B build -DCMAKE_PREFIX_PATH=<설치 경로>`로 알려 준다.
 
-기본 백엔드인 LLVM 백엔드를 쓰려면 LLVM 개발 패키지도 설치한다. 없으면 C 백엔드만 빌드된다. CMake가 찾았는지는 설정할 때 출력하는 `LLVM ...: LLVM 백엔드를 넣습니다` 줄로 알 수 있다.
+기본 백엔드인 LLVM 백엔드를 쓰려면 LLVM 개발 패키지도 설치한다. 없으면 C 백엔드만 빌드된다. CMake가 찾았는지는 설정할 때 출력하는 `LLVM ...: building the LLVM backend` 줄로 알 수 있다.
 
 ```bash
 sudo apt install llvm-dev   # Debian/Ubuntu

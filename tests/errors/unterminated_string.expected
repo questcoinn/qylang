@@ -1,4 +1,4 @@
-tests/errors/unterminated_string.qy:4:14: 에러: 문자열이 같은 줄에서 닫히지 않았습니다
+tests/errors/unterminated_string.qy:4:14: error: unterminated string (strings must close on the same line)
  4 |     io.print("닫히지 않은 문자열)
    |              ^
-에러 1개로 컴파일을 중단했습니다.
+aborting due to 1 error

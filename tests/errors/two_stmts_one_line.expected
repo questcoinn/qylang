@@ -1,4 +1,4 @@
-tests/errors/two_stmts_one_line.qy:4:17: 에러: 문장 뒤에 줄바꿈 필요 (현재: 이름 'io')
+tests/errors/two_stmts_one_line.qy:4:17: error: expected newline after statement, found identifier 'io'
  4 |     io.print(1) io.print(2)
    |                 ^^
-에러 1개로 컴파일을 중단했습니다.
+aborting due to 1 error

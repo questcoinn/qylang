@@ -1,29 +1,29 @@
-tests/errors/trait_errors.qy:17:8: 에러: 타입 자체의 메서드와 트레잇 메서드의 이름이 같습니다: 'show'
+tests/errors/trait_errors.qy:17:8: error: a trait method has the same name as a method of the type: 'show'
  17 |     fn show(self) => str {
     |        ^^^^
-tests/errors/trait_errors.qy:20:8: 에러: 트레잇 'Show'의 선언과 메서드 모양이 다릅니다: 'size'
+tests/errors/trait_errors.qy:20:8: error: method 'size' does not match its declaration in trait 'Show'
  20 |     fn size(self, extra: int) => int {
     |        ^^^^
-    = 도움말: 트레잇 선언: fn size(self) => int
-tests/errors/trait_errors.qy:25:1: 에러: 트레잇 'Show' 구현에 빠진 메서드가 있습니다: size
+    = help: trait declaration: fn size(self) => int
+tests/errors/trait_errors.qy:25:1: error: missing methods in implementation of trait 'Show': size
  25 | impl Show for int {
     | ^^^^^^^^^^^^^^^^^
-tests/errors/trait_errors.qy:31:1: 에러: 이 타입에는 이미 같은 트레잇을 구현했습니다: 'int' (트레잇 'Show')
+tests/errors/trait_errors.qy:31:1: error: trait 'Show' is already implemented for type 'int'
  31 | impl Show for int {
     | ^^^^^^^^^^^^^^^^^
-tests/errors/trait_errors.qy:41:15: 에러: 트레잇은 int, bool, str, 구조체, 열거형에만 구현할 수 있습니다
+tests/errors/trait_errors.qy:41:15: error: traits can only be implemented for int, bool, str, structs, and enums
  41 | impl Show for [int] {
     |               ^^^^^
-tests/errors/trait_errors.qy:47:6: 에러: 기본 제공 트레잇은 직접 구현할 수 없습니다: 'Eq'
+tests/errors/trait_errors.qy:47:6: error: built-in traits cannot be implemented manually: 'Eq'
  47 | impl Eq for P {}
     |      ^^
-tests/errors/trait_errors.qy:49:6: 에러: 알 수 없는 트레잇 'Nope'
+tests/errors/trait_errors.qy:49:6: error: unknown trait 'Nope'
  49 | impl Nope for P {}
     |      ^^^^
-tests/errors/trait_errors.qy:52:8: 에러: 트레잇 메서드는 첫 매개변수로 self를 받아야 합니다
+tests/errors/trait_errors.qy:52:8: error: trait methods must take self as the first parameter
  52 |     fn no_self() => int
     |        ^^^^^^^
-tests/errors/trait_errors.qy:53:16: 에러: 트레잇 메서드에는 타입 매개변수를 둘 수 없습니다
+tests/errors/trait_errors.qy:53:16: error: trait methods cannot have type parameters
  53 |     fn generic<T>(self, x: T)
     |                ^
-에러 9개로 컴파일을 중단했습니다.
+aborting due to 9 errors

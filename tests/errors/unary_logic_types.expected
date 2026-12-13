@@ -1,10 +1,10 @@
-tests/errors/unary_logic_types.qy:4:15: 에러: '-' 연산: int 필요 (현재: bool)
+tests/errors/unary_logic_types.qy:4:15: error: operator '-': expected int, found bool
  4 |     io.print(-true)
    |               ^^^^
-tests/errors/unary_logic_types.qy:5:15: 에러: '!' 연산: bool 필요 (현재: int)
+tests/errors/unary_logic_types.qy:5:15: error: operator '!': expected bool, found int
  5 |     io.print(!1)
    |               ^
-tests/errors/unary_logic_types.qy:6:22: 에러: '&&' 연산: bool 필요 (현재: int)
+tests/errors/unary_logic_types.qy:6:22: error: operator '&&': expected bool, found int
  6 |     io.print(true && 1)
    |                      ^
-에러 3개로 컴파일을 중단했습니다.
+aborting due to 3 errors

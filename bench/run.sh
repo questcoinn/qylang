@@ -25,12 +25,12 @@ RUNS="${RUNS:-5}"
 FILTER="${1:-}"
 
 if [ ! -x "$QYLANG" ]; then
-    echo "컴파일러가 없습니다: $QYLANG"
-    echo "먼저 빌드하세요: cmake -S . -B build && cmake --build build"
+    echo "compiler not found: $QYLANG"
+    echo "build it first: cmake -S . -B build && cmake --build build"
     exit 2
 fi
 if [ ! -x /usr/bin/time ]; then
-    echo "/usr/bin/time 이 없습니다. 최대 메모리를 재는 데 필요합니다."
+    echo "/usr/bin/time not found; it is needed to measure peak memory"
     exit 2
 fi
 
@@ -51,11 +51,11 @@ wall_time() {
     { time "$1" > /dev/null 2>&1; } 2>&1
 }
 
-echo "백엔드: ${BACKEND:-기본}"
-echo "C 컴파일러: ${QY_CC:-cc} ($("${QY_CC:-cc}" --version 2>/dev/null | head -n 1))"
-echo "실행 횟수: $RUNS"
+echo "backend: ${BACKEND:-default}"
+echo "C compiler: ${QY_CC:-cc} ($("${QY_CC:-cc}" --version 2>/dev/null | head -n 1))"
+echo "runs: $RUNS"
 echo
-echo "| 벤치마크 | 중앙값 (초) | 최솟값 (초) | 최대 메모리 (MB) |"
+echo "| benchmark | median (s) | min (s) | peak memory (MB) |"
 echo "|---|---:|---:|---:|"
 
 failed=0
@@ -65,7 +65,7 @@ for src in "$ROOT"/bench/*.qy; do
     exe="$OUT/$name"
 
     if ! "$QYLANG" build ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} "$src" -o "$exe" 2> "$OUT/$name.build.err"; then
-        echo "| $name | 컴파일 실패 | | |"
+        echo "| $name | compile failed | | |"
         sed 's/^/     /' "$OUT/$name.build.err" >&2
         failed=1
         continue
@@ -74,7 +74,7 @@ for src in "$ROOT"/bench/*.qy; do
     # 결과가 틀리면 시간을 잴 의미가 없다
     "$exe" > "$OUT/$name.actual" 2>&1
     if ! diff -u "$ROOT/bench/$name.expected" "$OUT/$name.actual" > "$OUT/$name.diff" 2>&1; then
-        echo "| $name | 출력이 다름 | | |"
+        echo "| $name | wrong output | | |"
         sed 's/^/     /' "$OUT/$name.diff" >&2
         failed=1
         continue

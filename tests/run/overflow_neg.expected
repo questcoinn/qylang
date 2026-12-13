@@ -1,2 +1,2 @@
 127
-panic: 부호를 바꾼 결과가 i8 범위를 벗어났습니다 (tests/run/overflow_neg.qy:7:14)
+panic: negation overflowed i8 (tests/run/overflow_neg.qy:7:14)

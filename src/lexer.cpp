@@ -7,13 +7,13 @@ namespace qy {
 
 std::string describe(TokenKind kind) {
     switch (kind) {
-        case TokenKind::Eof: return "파일 끝";
-        case TokenKind::Error: return "알 수 없는 문자";
-        case TokenKind::Newline: return "줄바꿈";
-        case TokenKind::Int: return "정수";
-        case TokenKind::Float: return "실수";
-        case TokenKind::Str: return "문자열";
-        case TokenKind::Ident: return "이름";
+        case TokenKind::Eof: return "end of file";
+        case TokenKind::Error: return "unknown character";
+        case TokenKind::Newline: return "newline";
+        case TokenKind::Int: return "integer";
+        case TokenKind::Float: return "float";
+        case TokenKind::Str: return "string";
+        case TokenKind::Ident: return "identifier";
         case TokenKind::KwFn: return "'fn'";
         case TokenKind::KwLet: return "'let'";
         case TokenKind::KwMut: return "'mut'";
@@ -78,7 +78,7 @@ std::string describe(const Token& tok) {
     if (tok.kind == TokenKind::Int || tok.kind == TokenKind::Float || tok.kind == TokenKind::Ident) {
         return describe(tok.kind) + " '" + std::string(tok.text) + "'";
     }
-    if (tok.kind == TokenKind::Str) return "문자열 " + std::string(tok.text);
+    if (tok.kind == TokenKind::Str) return "string " + std::string(tok.text);
     return describe(tok.kind);
 }
 
@@ -319,9 +319,9 @@ private:
                     continue;
                 }
                 size_t len = e == '\0' || e == '\n' ? 1 : 1 + utf8_char_len(static_cast<unsigned char>(e));
-                diag_.error(span(i_, i_ + len), "지원하지 않는 이스케이프 '" +
+                diag_.error(span(i_, i_ + len), "unsupported escape '" +
                                                     std::string(s_.substr(i_, len)) +
-                                                    "' (지원: \\n \\t \\r \\\\ \\\")");
+                                                    "' (supported: \\n \\t \\r \\\\ \\\")");
                 ok = false;
                 i_ += len;
                 continue;
@@ -329,7 +329,7 @@ private:
             ++i_;
         }
         if (i_ >= s_.size() || s_[i_] != '"') {
-            diag_.error(span(start, start + 1), "문자열이 같은 줄에서 닫히지 않았습니다");
+            diag_.error(span(start, start + 1), "unterminated string (strings must close on the same line)");
             push(TokenKind::Error, start, i_);
             return;
         }
@@ -344,7 +344,7 @@ private:
         do {
             end = std::min(s_.size(), end + utf8_char_len(static_cast<unsigned char>(s_[end])));
         } while (end < s_.size() && !is_known_start(s_, end));
-        diag_.error(span(start, end), "알 수 없는 문자 '" + std::string(s_.substr(start, end - start)) + "'");
+        diag_.error(span(start, end), "unknown character '" + std::string(s_.substr(start, end - start)) + "'");
         push(TokenKind::Error, start, end);
         i_ = end;
     }

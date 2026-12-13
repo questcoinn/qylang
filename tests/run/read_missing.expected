@@ -1,1 +1,1 @@
-panic: Err 값에 unwrap()을 불렀습니다 (tests/run/read_missing.qy:6:56)
+panic: called unwrap() on an Err value (tests/run/read_missing.qy:6:56)

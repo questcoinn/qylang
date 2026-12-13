@@ -57,17 +57,17 @@ std::string expand_tabs(std::string_view s) {
 
 void Diagnostics::error(Span span, std::string_view message, std::string_view help) {
     ++errors_;
-    pending_.push_back({false, true, span.start, render("에러", span, message, help)});
+    pending_.push_back({false, true, span.start, render("error", span, message, help)});
 }
 
 void Diagnostics::error(std::string_view message) {
     ++errors_;
-    pending_.push_back({false, false, 0, sources_.at(0).path() + ": 에러: " + std::string(message) + "\n"});
+    pending_.push_back({false, false, 0, sources_.at(0).path() + ": error: " + std::string(message) + "\n"});
 }
 
 void Diagnostics::warning(Span span, std::string_view message, std::string_view help) {
     ++warnings_;
-    pending_.push_back({true, true, span.start, render("경고", span, message, help)});
+    pending_.push_back({true, true, span.start, render("warning", span, message, help)});
 }
 
 void Diagnostics::flush() {
@@ -105,7 +105,7 @@ std::string Diagnostics::render(std::string_view kind, Span span, std::string_vi
 
     out += " " + gutter + " | " + shown + "\n";
     out += " " + blank + " | " + std::string(pad, ' ') + std::string(marks, '^') + "\n";
-    if (!help.empty()) out += " " + blank + " = 도움말: " + std::string(help) + "\n";
+    if (!help.empty()) out += " " + blank + " = help: " + std::string(help) + "\n";
     return out;
 }
 

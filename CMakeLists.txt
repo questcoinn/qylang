@@ -20,11 +20,11 @@ find_library(QY_GC_LIBRARY gc
   HINTS /opt/homebrew/opt/bdw-gc/lib /usr/local/opt/bdw-gc/lib)
 if(NOT QY_GC_INCLUDE_DIR OR NOT QY_GC_LIBRARY)
   if(APPLE)
-    message(FATAL_ERROR "Boehm GC를 찾지 못했습니다. brew install bdw-gc 를 실행하세요.")
+    message(FATAL_ERROR "Boehm GC not found. Run: brew install bdw-gc")
   else()
-    message(FATAL_ERROR "Boehm GC를 찾지 못했습니다. "
-      "Debian/Ubuntu는 sudo apt install libgc-dev, Fedora는 sudo dnf install gc-devel, "
-      "Arch는 sudo pacman -S gc 를 실행하세요.")
+    message(FATAL_ERROR "Boehm GC not found. "
+      "Run sudo apt install libgc-dev (Debian/Ubuntu), sudo dnf install gc-devel (Fedora), "
+      "or sudo pacman -S gc (Arch).")
   endif()
 endif()
 get_filename_component(QY_GC_LIB_DIR ${QY_GC_LIBRARY} DIRECTORY)
@@ -46,13 +46,13 @@ add_executable(qylang
 
 # LLVM 백엔드는 선택 사항이다. LLVM을 찾으면 --backend=llvm을 쓸 수 있고, 없으면 C 백엔드만 쓴다.
 # Debian/Ubuntu는 sudo apt install llvm-dev, macOS는 brew install llvm. 다른 곳에 있으면 -DLLVM_DIR=<.../lib/cmake/llvm>.
-option(QY_WITH_LLVM "LLVM 백엔드를 넣는다 (LLVM을 찾았을 때만)" ON)
+option(QY_WITH_LLVM "Build the LLVM backend (only if LLVM is found)" ON)
 if(QY_WITH_LLVM)
   find_package(LLVM CONFIG QUIET
     HINTS /usr/lib/llvm-21/lib/cmake/llvm /opt/homebrew/opt/llvm/lib/cmake/llvm /usr/local/opt/llvm/lib/cmake/llvm)
 endif()
 if(LLVM_FOUND)
-  message(STATUS "LLVM ${LLVM_PACKAGE_VERSION}: LLVM 백엔드를 넣습니다 (${LLVM_DIR})")
+  message(STATUS "LLVM ${LLVM_PACKAGE_VERSION}: building the LLVM backend (${LLVM_DIR})")
   target_sources(qylang PRIVATE src/codegen_llvm.cpp)
   target_include_directories(qylang SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
   separate_arguments(QY_LLVM_DEFS NATIVE_COMMAND ${LLVM_DEFINITIONS})
@@ -64,9 +64,9 @@ if(LLVM_FOUND)
     target_link_libraries(qylang PRIVATE ${QY_LLVM_LIBS})
   endif()
 elseif(QY_WITH_LLVM)
-  message(STATUS "LLVM을 찾지 못했습니다: C 백엔드만 넣습니다")
+  message(STATUS "LLVM not found: building the C backend only")
 else()
-  message(STATUS "QY_WITH_LLVM=OFF: C 백엔드만 넣습니다")
+  message(STATUS "QY_WITH_LLVM=OFF: building the C backend only")
 endif()
 
 target_compile_options(qylang PRIVATE -Wall -Wextra -Wpedantic)

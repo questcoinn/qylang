@@ -13,7 +13,7 @@ void qyl_print_str(const qy_str *s) { qy_print_str(*s); }
 
 _Noreturn void qyl_panic_index(const qy_loc *loc, int64_t i, int64_t len) {
     char msg[128];
-    snprintf(msg, sizeof msg, "인덱스가 범위를 벗어났습니다 (인덱스 %lld, 길이 %lld)", (long long)i, (long long)len);
+    snprintf(msg, sizeof msg, "index out of bounds (index %lld, length %lld)", (long long)i, (long long)len);
     qy_panic(*loc, msg);
 }
 void *qyl_arr_pop(qy_arr *a, int64_t size, const qy_loc *loc) { return qy_arr_pop(a, size, *loc); }

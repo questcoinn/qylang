@@ -1,7 +1,7 @@
-tests/errors/multiple_errors.qy:4:17: 에러: 식 필요 (현재: ')')
+tests/errors/multiple_errors.qy:4:17: error: expected expression, found ')'
  4 |     io.print(1 +)
    |                 ^
-tests/errors/multiple_errors.qy:5:16: 에러: 문장 뒤에 줄바꿈 필요 (현재: ')')
+tests/errors/multiple_errors.qy:5:16: error: expected newline after statement, found ')'
  5 |     io.print(2))
    |                ^
-에러 2개로 컴파일을 중단했습니다.
+aborting due to 2 errors

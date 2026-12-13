@@ -15,18 +15,20 @@
 namespace {
 
 void print_usage() {
-    std::fprintf(stderr,
-                 "사용법:\n"
-                 "  qylang build <파일.qy> [-o <출력 파일>] [-g] [--backend=llvm|c] [--emit-c | --emit-ir | --emit-llvm]\n"
-                 "  qylang --version\n"
-                 "\n"
-                 "  -g               디버그 정보를 넣고 정수 오버플로를 검사한다. 디버거에서 qylang 소스 줄과 변수를 본다 (최적화하지 않음)\n"
-                 "  --backend=llvm   LLVM으로 코드를 만든다 (기본값, LLVM을 넣고 빌드했을 때)\n"
-                 "  --backend=c      C 코드를 만들어 C 컴파일러로 컴파일한다 (LLVM 없이 빌드했을 때의 기본값)\n"
-                 "  --emit-c         실행 파일 대신 생성한 C 코드를 출력한다 (-o가 없으면 표준 출력)\n"
-                 "  --emit-ir        실행 파일 대신 중간 표현(IR)을 출력한다 (-o가 없으면 표준 출력)\n"
-                 "  --emit-llvm      실행 파일 대신 LLVM IR을 출력한다 (-o가 없으면 표준 출력)\n"
-                 "  QY_CC            사용할 C 컴파일러 (기본값: cc)\n");
+    std::fprintf(
+        stderr,
+        "usage:\n"
+        "  qylang build <file.qy> [-o <output>] [-g] [--backend=llvm|c] [--emit-c | --emit-ir | --emit-llvm]\n"
+        "  qylang --version\n"
+        "\n"
+        "  -g               add debug info and check integer overflow; shows qylang lines and variables in a debugger (no optimization)\n"
+        "  --backend=llvm   generate code with LLVM (default when built with LLVM)\n"
+        "  --backend=c      generate C and compile it with a C compiler (default when built without LLVM)\n"
+        "  --emit-c         print the generated C code instead of an executable (stdout without -o)\n"
+        "  --emit-ir        print the intermediate representation (IR) instead of an executable (stdout without -o)\n"
+        "  --emit-llvm      print LLVM IR instead of an executable (stdout without -o)\n"
+        "  QY_CC            C compiler to use (default: cc)\n"
+    );
 }
 
 }  // namespace
@@ -45,7 +47,7 @@ int main(int argc, char** argv) {
     }
 
     if (args[0] != "build") {
-        std::fprintf(stderr, "qylang: 알 수 없는 명령 '%.*s'\n",
+        std::fprintf(stderr, "qylang: unknown command '%.*s'\n",
                      static_cast<int>(args[0].size()), args[0].data());
         print_usage();
         return 2;
@@ -56,7 +58,7 @@ int main(int argc, char** argv) {
     for (size_t i = 1; i < args.size(); ++i) {
         if (args[i] == "-o") {
             if (i + 1 >= args.size()) {
-                std::fprintf(stderr, "qylang: -o 뒤에 출력 파일 이름이 필요합니다\n");
+                std::fprintf(stderr, "qylang: -o requires an output file name\n");
                 return 2;
             }
             opts.output = args[++i];
@@ -76,7 +78,7 @@ int main(int argc, char** argv) {
         } else if (opts.input.empty()) {
             opts.input = args[i];
         } else {
-            std::fprintf(stderr, "qylang: 입력 파일은 하나만 줄 수 있습니다\n");
+            std::fprintf(stderr, "qylang: only one input file can be given\n");
             return 2;
         }
     }
@@ -89,15 +91,15 @@ int main(int argc, char** argv) {
     if (!llvm) llvm = opts.emit_llvm || (qy::have_llvm() && !opts.emit_c);
     opts.llvm = *llvm;
     if (opts.llvm && !qy::have_llvm()) {
-        std::fprintf(stderr, "qylang: 이 qylang은 LLVM 없이 빌드되어 --backend=llvm을 쓸 수 없습니다\n");
+        std::fprintf(stderr, "qylang: --backend=llvm is unavailable because this qylang was built without LLVM\n");
         return 2;
     }
     if (opts.emit_llvm && !opts.llvm) {
-        std::fprintf(stderr, "qylang: --emit-llvm은 --backend=c와 함께 쓸 수 없습니다\n");
+        std::fprintf(stderr, "qylang: --emit-llvm cannot be used with --backend=c\n");
         return 2;
     }
     if (opts.llvm && opts.emit_c) {
-        std::fprintf(stderr, "qylang: --emit-c는 --backend=llvm과 함께 쓸 수 없습니다\n");
+        std::fprintf(stderr, "qylang: --emit-c cannot be used with --backend=llvm\n");
         return 2;
     }
 

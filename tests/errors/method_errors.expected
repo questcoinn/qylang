@@ -1,37 +1,37 @@
-tests/errors/method_errors.qy:5:8: 에러: 필드와 같은 이름의 메서드는 만들 수 없습니다: 'x'
+tests/errors/method_errors.qy:5:8: error: a method cannot have the same name as a field: 'x'
  5 |     fn x(self) => int { self.x }
    |        ^
-tests/errors/method_errors.qy:7:8: 에러: 이미 선언된 메서드 'Point.sum'
+tests/errors/method_errors.qy:7:8: error: method 'Point.sum' is already declared
  7 |     fn sum(self) => int { 0 }
    |        ^^^
-tests/errors/method_errors.qy:9:20: 에러: self를 바꾸려면 메서드를 'mut self'로 선언하세요
+tests/errors/method_errors.qy:9:20: error: declare the method with 'mut self' to modify self
  9 |     fn bad(self) { self.x = 1 }
    |                    ^^^^^^
-tests/errors/method_errors.qy:15:5: 에러: 불변 변수 'p'의 값을 바꿀 수 없습니다. 바꾸려면 'let mut'로 선언하세요 (값을 바꾸는 메서드: 'bump')
+tests/errors/method_errors.qy:15:5: error: cannot modify immutable variable 'p' (method that modifies the value: 'bump'); declare it with 'let mut' to modify it
  15 |     p.bump()
     |     ^
-tests/errors/method_errors.qy:16:5: 에러: 불변 변수 'p'의 값을 바꿀 수 없습니다. 바꾸려면 'let mut'로 선언하세요
+tests/errors/method_errors.qy:16:5: error: cannot modify immutable variable 'p'; declare it with 'let mut' to modify it
  16 |     p.x = 3
     |     ^^^
-tests/errors/method_errors.qy:17:16: 에러: 구조체 'Point'에 'summ' 메서드가 없습니다
+tests/errors/method_errors.qy:17:16: error: struct 'Point' has no method 'summ'
  17 |     io.print(p.summ())
     |                ^^^^
-    = 도움말: 비슷한 이름이 있습니다: 'sum'
-tests/errors/method_errors.qy:18:14: 에러: 메서드 'Point.sum'의 인자 수: 0개 필요 (현재: 1개)
+    = help: a similar name exists: 'sum'
+tests/errors/method_errors.qy:18:14: error: method 'Point.sum': expected 0 arguments, found 1
  18 |     io.print(p.sum(1))
     |              ^^^^^^^^
-tests/errors/method_errors.qy:19:20: 에러: self를 받는 메서드는 구조체 이름으로 부를 수 없습니다: 'sum'
+tests/errors/method_errors.qy:19:20: error: a method that takes self cannot be called on the struct name: 'sum'
  19 |     io.print(Point.sum())
     |                    ^^^
-    = 도움말: 값.메서드(...) 형태로 부르세요 (예: p.sum(...))
-tests/errors/method_errors.qy:20:16: 에러: self가 없는 정적 메서드는 값으로 부를 수 없습니다: 'origin'
+    = help: call it on a value (e.g. p.sum(...))
+tests/errors/method_errors.qy:20:16: error: a static method without self cannot be called on a value: 'origin'
  20 |     io.print(p.origin().x)
     |                ^^^^^^
-    = 도움말: Point.origin(...)처럼 구조체 이름으로 부르세요
-tests/errors/method_errors.qy:21:20: 에러: 구조체 'Point'에 'nothing' 메서드가 없습니다
+    = help: call it on the struct name, like Point.origin(...)
+tests/errors/method_errors.qy:21:20: error: struct 'Point' has no method 'nothing'
  21 |     io.print(Point.nothing())
     |                    ^^^^^^^
-tests/errors/method_errors.qy:22:5: 에러: 임시 값은 바꿀 수 없습니다 (값을 바꾸는 메서드: 'bump')
+tests/errors/method_errors.qy:22:5: error: cannot modify a temporary value (method that modifies the value: 'bump')
  22 |     Point.origin().bump()
     |     ^^^^^^^^^^^^^^
-에러 11개로 컴파일을 중단했습니다.
+aborting due to 11 errors

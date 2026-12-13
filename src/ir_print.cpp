@@ -120,10 +120,10 @@ private:
         if (auto* c = std::get_if<Copy>(&rv)) return "copy " + value(c->value);
         // (검사): -g 빌드에서 오버플로하면 패닉하는 연산
         if (auto* u = std::get_if<Unary>(&rv)) {
-            return (u->op == UnOp::Neg ? "-" : "!") + value(u->operand) + (u->checked ? " (검사)" : "");
+            return (u->op == UnOp::Neg ? "-" : "!") + value(u->operand) + (u->checked ? " (checked)" : "");
         }
         if (auto* b = std::get_if<Binary>(&rv)) {
-            return value(b->lhs) + " " + bin_op_text(b->op) + " " + value(b->rhs) + (b->checked ? " (검사)" : "");
+            return value(b->lhs) + " " + bin_op_text(b->op) + " " + value(b->rhs) + (b->checked ? " (checked)" : "");
         }
         if (auto* c = std::get_if<Call>(&rv)) {
             std::string a;

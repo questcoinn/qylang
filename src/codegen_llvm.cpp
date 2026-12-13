@@ -648,7 +648,7 @@ private:
             if (u->op == ir::UnOp::Not) return b_.CreateNot(x);
             if (u->type.is_float()) return b_.CreateFNeg(x);
             llvm::Value* zero = llvm::ConstantInt::get(x->getType(), 0);
-            if (u->checked) return checked_op(llvm::Intrinsic::ssub_with_overflow, zero, x, u->loc, "부호를 바꾼", u->type);
+            if (u->checked) return checked_op(llvm::Intrinsic::ssub_with_overflow, zero, x, u->loc, "negation", u->type);
             return b_.CreateSub(zero, x);
         }
         if (auto* bin = std::get_if<ir::Binary>(&rv)) return binary(*bin);
@@ -770,11 +770,11 @@ private:
             Type t = bin.operand_type;
             switch (bin.op) {
                 case ir::BinOp::Add:
-                    return checked_op(signed_ ? I::sadd_with_overflow : I::uadd_with_overflow, l, r, bin.loc, "덧셈", t);
+                    return checked_op(signed_ ? I::sadd_with_overflow : I::uadd_with_overflow, l, r, bin.loc, "addition", t);
                 case ir::BinOp::Sub:
-                    return checked_op(signed_ ? I::ssub_with_overflow : I::usub_with_overflow, l, r, bin.loc, "뺄셈", t);
+                    return checked_op(signed_ ? I::ssub_with_overflow : I::usub_with_overflow, l, r, bin.loc, "subtraction", t);
                 case ir::BinOp::Mul:
-                    return checked_op(signed_ ? I::smul_with_overflow : I::umul_with_overflow, l, r, bin.loc, "곱셈", t);
+                    return checked_op(signed_ ? I::smul_with_overflow : I::umul_with_overflow, l, r, bin.loc, "multiplication", t);
                 case ir::BinOp::Div: return div_mod(true, signed_, l, r, bin.loc, t);
                 default: break;
             }
@@ -794,7 +794,7 @@ private:
         }
     }
 
-    // 오버플로 검사가 붙은 연산 (-g 빌드). 결과가 범위를 넘으면 "<what> 결과가 <타입> 범위를 벗어났습니다"로 패닉한다
+    // 오버플로 검사가 붙은 연산 (-g 빌드). 결과가 범위를 넘으면 "<what> overflowed <타입>"으로 패닉한다
     llvm::Value* checked_op(llvm::Intrinsic::ID id, llvm::Value* l, llvm::Value* r, ir::SrcLoc at, const std::string& what,
                             Type t) {
         llvm::Value* pair = b_.CreateBinaryIntrinsic(id, l, r);
@@ -803,7 +803,7 @@ private:
     }
 
     static std::string overflow_message(const std::string& what, Type t) {
-        return what + " 결과가 " + type_name(t) + " 범위를 벗어났습니다";
+        return what + " overflowed " + type_name(t);
     }
 
     // cond가 참이면 패닉한다
@@ -829,7 +829,7 @@ private:
         b_.CreateCondBr(b_.CreateICmpEQ(r, llvm::ConstantInt::get(t, 0)), zero, ok);
         b_.SetInsertPoint(zero);
         b_.CreateCall(rt("qyl_panic", b_.getVoidTy(), {ptr_, ptr_}, true),
-                      {loc(at), cstr(is_div ? "0으로 나누었습니다" : "0으로 나머지 연산을 했습니다")});
+                      {loc(at), cstr(is_div ? "division by zero" : "remainder by zero")});
         b_.CreateUnreachable();
         b_.SetInsertPoint(ok);
         if (!is_signed) return is_div ? b_.CreateUDiv(l, r) : b_.CreateURem(l, r);
@@ -837,7 +837,7 @@ private:
         if (checked_type) {
             auto* it = llvm::cast<llvm::IntegerType>(t);
             llvm::Value* is_min = b_.CreateICmpEQ(l, llvm::ConstantInt::get(it, llvm::APInt::getSignedMinValue(it->getBitWidth())));
-            panic_if(b_.CreateAnd(minus_one, is_min), at, overflow_message("나눗셈", *checked_type));
+            panic_if(b_.CreateAnd(minus_one, is_min), at, overflow_message("division", *checked_type));
         }
         llvm::Value* safe = b_.CreateSelect(minus_one, llvm::ConstantInt::get(t, 1), r);
         if (is_div) return b_.CreateSelect(minus_one, b_.CreateSub(llvm::ConstantInt::get(t, 0), l), b_.CreateSDiv(l, safe));
@@ -1064,7 +1064,7 @@ std::string generate_llvm(const ir::Program& program, const LlvmOptions& opts) {
     llvm::Triple triple(llvm::sys::getDefaultTargetTriple());
     std::string error;
     const llvm::Target* target = llvm::TargetRegistry::lookupTarget(triple, error);
-    if (!target) return "LLVM 대상을 찾지 못했습니다: " + error;
+    if (!target) return "could not find LLVM target: " + error;
     std::unique_ptr<llvm::TargetMachine> tm(
         target->createTargetMachine(triple, "generic", "", llvm::TargetOptions(), llvm::Reloc::PIC_, std::nullopt,
                                     opts.debug ? llvm::CodeGenOptLevel::None : llvm::CodeGenOptLevel::Default));
@@ -1077,19 +1077,19 @@ std::string generate_llvm(const ir::Program& program, const LlvmOptions& opts) {
 
     std::string verify;
     llvm::raw_string_ostream vs(verify);
-    if (llvm::verifyModule(m, &vs)) return "만든 LLVM IR이 올바르지 않습니다 (컴파일러 버그):\n" + verify;
+    if (llvm::verifyModule(m, &vs)) return "generated LLVM IR is invalid (compiler bug):\n" + verify;
     if (opts.optimize) optimize(m, tm.get());
 
     std::error_code ec;
     llvm::raw_fd_ostream out(opts.output, ec, llvm::sys::fs::OF_None);
-    if (ec) return "파일에 쓸 수 없습니다: " + opts.output + ": " + ec.message();
+    if (ec) return "cannot write file: " + opts.output + ": " + ec.message();
     if (opts.emit_ir) {
         m.print(out, nullptr);
         return "";
     }
     llvm::legacy::PassManager pm;
     if (tm->addPassesToEmitFile(pm, out, nullptr, llvm::CodeGenFileType::ObjectFile)) {
-        return "이 대상에서는 오브젝트 파일을 만들 수 없습니다";
+        return "cannot emit object files for this target";
     }
     pm.run(m);
     return "";

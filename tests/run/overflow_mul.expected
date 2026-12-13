@@ -28,4 +28,4 @@
 27 268435456
 28 536870912
 29 1073741824
-panic: 곱셈 결과가 i32 범위를 벗어났습니다 (tests/run/overflow_mul.qy:7:15)
+panic: multiplication overflowed i32 (tests/run/overflow_mul.qy:7:15)

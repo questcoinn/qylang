@@ -1,4 +1,4 @@
-tests/warnings/mut_param.qy:3:14: 경고: 매개변수 'v'의 값을 바꾸지 않으므로 mut가 필요 없습니다
+tests/warnings/mut_param.qy:3:14: warning: parameter 'v' is never modified, so mut is not needed
  3 | fn total(mut v: [int]) => int {
    |              ^
-경고 1개
+1 warning

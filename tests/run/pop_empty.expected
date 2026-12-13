@@ -1,1 +1,1 @@
-panic: 빈 배열에서 pop했습니다 (tests/run/pop_empty.qy:5:14)
+panic: pop from an empty array (tests/run/pop_empty.qy:5:14)

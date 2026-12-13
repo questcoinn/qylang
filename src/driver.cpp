@@ -109,14 +109,14 @@ int run_cc(const std::vector<std::string>& inputs, const std::string& output, bo
     int exit_code = 0;
     int err = spawn_and_wait(args, exit_code);
     if (err != 0) {
-        std::fprintf(stderr, "qylang: C 컴파일러 '%s'를 실행하지 못했습니다: %s\n", cc.c_str(),
+        std::fprintf(stderr, "qylang: failed to run C compiler '%s': %s\n", cc.c_str(),
                      std::strerror(err));
-        std::fprintf(stderr, "        환경 변수 QY_CC로 C 컴파일러 경로를 지정할 수 있습니다.\n");
+        std::fprintf(stderr, "        set the QY_CC environment variable to choose a C compiler\n");
         return 1;
     }
     if (exit_code != 0) {
-        std::fprintf(stderr, "qylang: C 컴파일러가 실패했습니다 (종료 코드 %d).\n", exit_code);
-        if (!keep_on_error.empty()) std::fprintf(stderr, "        생성된 파일을 남겨 둡니다: %s\n", keep_on_error.c_str());
+        std::fprintf(stderr, "qylang: C compiler failed (exit code %d)\n", exit_code);
+        if (!keep_on_error.empty()) std::fprintf(stderr, "        generated file kept at: %s\n", keep_on_error.c_str());
         return 1;
     }
     return 0;
@@ -127,7 +127,7 @@ std::optional<std::string> temp_path(const std::string& suffix) {
     std::string path = (fs::temp_directory_path() / ("qylang-XXXXXX" + suffix)).string();
     int fd = mkstemps(path.data(), static_cast<int>(suffix.size()));
     if (fd < 0) {
-        std::fprintf(stderr, "qylang: 임시 파일을 만들 수 없습니다: %s\n", std::strerror(errno));
+        std::fprintf(stderr, "qylang: cannot create temporary file: %s\n", std::strerror(errno));
         return std::nullopt;
     }
     close(fd);
@@ -138,7 +138,7 @@ int compile_c(const std::string& c_code, const std::string& output, bool debug) 
     std::optional<std::string> c_path = temp_path(".c");
     if (!c_path) return 1;
     if (!write_file(*c_path, c_code)) {
-        std::fprintf(stderr, "qylang: 임시 파일에 쓸 수 없습니다: %s\n", c_path->c_str());
+        std::fprintf(stderr, "qylang: cannot write temporary file: %s\n", c_path->c_str());
         return 1;
     }
     int rc = run_cc({*c_path}, output, debug, *c_path);
@@ -181,7 +181,7 @@ public:
         std::string prelude_path = (fs::path(std_dir()) / "prelude.qy").string();
         std::optional<std::string> prelude = read_file(prelude_path);
         if (!prelude) {
-            std::fprintf(stderr, "qylang: 표준 라이브러리를 찾을 수 없습니다: %s\n", prelude_path.c_str());
+            std::fprintf(stderr, "qylang: cannot find standard library: %s\n", prelude_path.c_str());
             return false;
         }
         int prelude_module = add_module("std.prelude", "std/prelude.qy", *prelude, true);
@@ -220,7 +220,7 @@ private:
                 if (cycle != visiting_.end()) {
                     std::string chain;
                     for (auto c = cycle; c != visiting_.end(); ++c) chain += prog_.modules[*c].path + " → ";
-                    diag_.error(imp.span, "모듈을 서로 가져오는 순환이 있습니다 (" + chain + path + ")");
+                    diag_.error(imp.span, "circular import (" + chain + path + ")");
                 }
                 prog_.modules[module].imports[i].module = it->second;
                 continue;
@@ -228,7 +228,7 @@ private:
 
             bool is_std = imp.path[0] == "std";
             if (is_std && imp.path.size() == 1) {
-                diag_.error(imp.span, "표준 라이브러리 모듈 이름이 필요합니다 (예: import std.fs)");
+                diag_.error(imp.span, "expected a standard library module name (e.g. import std.fs)");
                 continue;
             }
             fs::path file = is_std ? fs::path(std_dir()) : root_;
@@ -236,7 +236,7 @@ private:
             file += ".qy";
             std::optional<std::string> text = read_file(file.string());
             if (!text) {
-                diag_.error(imp.span, "모듈을 찾을 수 없습니다: '" + path + "' (찾아본 파일: " +
+                diag_.error(imp.span, "module not found: '" + path + "' (looked for: " +
                                           (is_std ? "std/" + file.filename().string() : file.string()) + ")");
                 continue;
             }
@@ -263,7 +263,7 @@ int emit_text(const std::string& text, const BuildOptions& opts) {
         return 0;
     }
     if (!write_file(opts.output, text)) {
-        std::fprintf(stderr, "qylang: 파일에 쓸 수 없습니다: %s\n", opts.output.c_str());
+        std::fprintf(stderr, "qylang: cannot write file: %s\n", opts.output.c_str());
         return 1;
     }
     return 0;
@@ -282,7 +282,7 @@ bool have_llvm() {
 int run_build(const BuildOptions& opts) {
     std::optional<std::string> text = read_file(opts.input);
     if (!text) {
-        std::fprintf(stderr, "qylang: 파일을 열 수 없습니다: %s\n", opts.input.c_str());
+        std::fprintf(stderr, "qylang: cannot open file: %s\n", opts.input.c_str());
         return 1;
     }
 
@@ -295,10 +295,12 @@ int run_build(const BuildOptions& opts) {
 
     diag.flush();
     if (diag.has_errors()) {
-        std::fprintf(stderr, "에러 %zu개로 컴파일을 중단했습니다.\n", diag.error_count());
+        std::fprintf(stderr, "aborting due to %zu error%s\n", diag.error_count(), diag.error_count() == 1 ? "" : "s");
         return 1;
     }
-    if (diag.warning_count() > 0) std::fprintf(stderr, "경고 %zu개\n", diag.warning_count());
+    if (diag.warning_count() > 0) {
+        std::fprintf(stderr, "%zu warning%s\n", diag.warning_count(), diag.warning_count() == 1 ? "" : "s");
+    }
 
     ir::Program ir_program = lower(program, sources, /*check_overflow=*/opts.debug);
     if (opts.emit_ir) return emit_text(ir::to_string(ir_program), opts);

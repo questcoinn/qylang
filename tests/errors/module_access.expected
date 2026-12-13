@@ -1,33 +1,33 @@
-tests/errors/module_access.qy:1:1: 에러: 가져온 모듈 이름과 같은 이름의 선언이 있습니다: 'hidden'
+tests/errors/module_access.qy:1:1: error: a declaration has the same name as an imported module: 'hidden'
  1 | import modlib.hidden
    | ^^^^^^^^^^^^^^^^^^^^
-tests/errors/module_access.qy:3:1: 에러: 같은 이름의 모듈을 이미 가져왔습니다: 'fs'
+tests/errors/module_access.qy:3:1: error: a module with this name is already imported: 'fs'
  3 | import std.fs
    | ^^^^^^^^^^^^^
-tests/errors/module_access.qy:10:21: 에러: 공개(export)되지 않은 선언입니다: 'closed'
+tests/errors/module_access.qy:10:21: error: declaration is not exported: 'closed'
  10 |     io.print(hidden.closed())
     |                     ^^^^^^
-    = 도움말: 'modlib.hidden' 모듈에서 선언 앞에 export를 붙이면 쓸 수 있습니다
-tests/errors/module_access.qy:11:13: 에러: 공개(export)되지 않은 선언입니다: 'Secret'
+    = help: add export before the declaration in module 'modlib.hidden' to use it
+tests/errors/module_access.qy:11:13: error: declaration is not exported: 'Secret'
  11 |     let s = hidden.Secret { v: 1 }
     |             ^^^^^^^^^^^^^
-    = 도움말: 'modlib.hidden' 모듈에서 선언 앞에 export를 붙이면 쓸 수 있습니다
-tests/errors/module_access.qy:12:14: 에러: 알 수 없는 이름 'hiddn'
+    = help: add export before the declaration in module 'modlib.hidden' to use it
+tests/errors/module_access.qy:12:14: error: unknown name 'hiddn'
  12 |     io.print(hiddn.open())
     |              ^^^^^
-    = 도움말: 비슷한 이름이 있습니다: 'hidden'
-tests/errors/module_access.qy:13:21: 에러: 모듈 'hidden'에 'opn' 선언이 없습니다
+    = help: a similar name exists: 'hidden'
+tests/errors/module_access.qy:13:21: error: module 'hidden' has no declaration 'opn'
  13 |     io.print(hidden.opn())
     |                     ^^^
-    = 도움말: 비슷한 이름이 있습니다: 'open'
-tests/errors/module_access.qy:14:12: 에러: 공개(export)되지 않은 선언입니다: 'Secret'
+    = help: a similar name exists: 'open'
+tests/errors/module_access.qy:14:12: error: declaration is not exported: 'Secret'
  14 |     let t: hidden.Secret = 1
     |            ^^^^^^^^^^^^^
-    = 도움말: 'modlib.hidden' 모듈에서 선언 앞에 export를 붙이면 쓸 수 있습니다
-tests/errors/module_access.qy:15:12: 에러: 알 수 없는 모듈 'nomod'
+    = help: add export before the declaration in module 'modlib.hidden' to use it
+tests/errors/module_access.qy:15:12: error: unknown module 'nomod'
  15 |     let u: nomod.Thing = 1
     |            ^^^^^^^^^^^
-tests/errors/modlib/hidden.qy:14:4: 에러: main 함수는 처음 컴파일하는 파일에만 둘 수 있습니다
+tests/errors/modlib/hidden.qy:14:4: error: the main function must be in the file being compiled
  14 | fn main() {}
     |    ^^^^
-에러 9개로 컴파일을 중단했습니다.
+aborting due to 9 errors

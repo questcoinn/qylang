@@ -1,2 +1,2 @@
 0
-panic: 나눗셈 결과가 int 범위를 벗어났습니다 (tests/run/overflow_div.qy:8:16)
+panic: division overflowed int (tests/run/overflow_div.qy:8:16)

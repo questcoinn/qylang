@@ -1,7 +1,7 @@
-tests/errors/assign_type.qy:3:9: 에러: 변수 'x': int 필요 (현재: bool)
+tests/errors/assign_type.qy:3:9: error: variable 'x': expected int, found bool
  3 |     x = true
    |         ^^^^
-tests/errors/assign_type.qy:5:8: 에러: '+=' 연산은 숫자나 str에만 쓸 수 있습니다 (현재: bool)
+tests/errors/assign_type.qy:5:8: error: operator '+=' can only be used with numbers or str (found bool)
  5 |     ok += 1
    |        ^^
-에러 2개로 컴파일을 중단했습니다.
+aborting due to 2 errors

@@ -1,44 +1,44 @@
-tests/errors/int_types.qy:8:17: 에러: 정수가 u8 범위를 벗어납니다: 300
+tests/errors/int_types.qy:8:17: error: integer literal out of range for u8: 300
  8 |     let a: u8 = 300
    |                 ^^^
-   = 도움말: u8의 범위는 0 ~ 255입니다
-tests/errors/int_types.qy:9:18: 에러: 정수가 i8 범위를 벗어납니다: -129
+   = help: the range of u8 is 0 to 255
+tests/errors/int_types.qy:9:18: error: integer literal out of range for i8: -129
  9 |     let b: i8 = -129
    |                  ^^^
-   = 도움말: i8의 범위는 -128 ~ 127입니다
-tests/errors/int_types.qy:13:16: 에러: '+' 연산의 양쪽 타입이 다릅니다 (i32, int)
+   = help: the range of i8 is -128 to 127
+tests/errors/int_types.qy:13:16: error: mismatched types for operator '+' (i32, int)
  13 |     io.print(e + f)
     |                ^
-    = 도움말: 한쪽을 변환 메서드로 바꾸세요 (예: x.to_i64())
-tests/errors/int_types.qy:14:16: 에러: '<' 연산의 양쪽 타입이 다릅니다 (i32, int)
+    = help: convert one side with a conversion method (e.g. x.to_i64())
+tests/errors/int_types.qy:14:16: error: mismatched types for operator '<' (i32, int)
  14 |     io.print(e < f)
     |                ^
-    = 도움말: 한쪽을 변환 메서드로 바꾸세요 (예: x.to_i64())
-tests/errors/int_types.qy:16:14: 에러: 부호 없는 정수(u32)에는 단항 '-'를 쓸 수 없습니다
+    = help: convert one side with a conversion method (e.g. x.to_i64())
+tests/errors/int_types.qy:16:14: error: unary '-' cannot be applied to unsigned type u32
  16 |     io.print(-g)
     |              ^^
-tests/errors/int_types.qy:17:23: 에러: 함수 'takes_u8'의 인자 1: u8 필요 (현재: i32)
+tests/errors/int_types.qy:17:23: error: argument 1 of function 'takes_u8': expected u8, found i32
  17 |     io.print(takes_u8(e))
     |                       ^
-tests/errors/int_types.qy:18:23: 에러: 정수가 u8 범위를 벗어납니다: 256
+tests/errors/int_types.qy:18:23: error: integer literal out of range for u8: 256
  18 |     io.print(takes_u8(256))
     |                       ^^^
-    = 도움말: u8의 범위는 0 ~ 255입니다
-tests/errors/int_types.qy:20:9: 에러: 정수가 i8 범위를 벗어납니다: -129
+    = help: the range of u8 is 0 to 255
+tests/errors/int_types.qy:20:9: error: integer literal out of range for i8: -129
  20 |         -129 => io.print("x")
     |         ^^^^
-    = 도움말: i8의 범위는 -128 ~ 127입니다
-tests/errors/int_types.qy:24:10: 에러: '+=' 오른쪽: u16 필요 (현재: int)
+    = help: the range of i8 is -128 to 127
+tests/errors/int_types.qy:24:10: error: right side of '+=': expected u16, found int
  24 |     h += f
     |          ^
-tests/errors/int_types.qy:25:16: 에러: i32 타입에는 'to_float' 메서드가 없습니다
+tests/errors/int_types.qy:25:16: error: type i32 has no method 'to_float'
  25 |     io.print(e.to_float())
     |                ^^^^^^^^
-tests/errors/int_types.qy:26:17: 에러: 부호 없는 정수(u8)에는 단항 '-'를 쓸 수 없습니다
+tests/errors/int_types.qy:26:17: error: unary '-' cannot be applied to unsigned type u8
  26 |     let i: u8 = -1
     |                 ^^
-tests/errors/int_types.qy:27:16: 에러: '+' 연산의 양쪽 타입이 다릅니다 (u8, i8)
+tests/errors/int_types.qy:27:16: error: mismatched types for operator '+' (u8, i8)
  27 |     io.print(a + b + c)
     |                ^
-    = 도움말: 한쪽을 변환 메서드로 바꾸세요 (예: x.to_i8())
-에러 12개로 컴파일을 중단했습니다.
+    = help: convert one side with a conversion method (e.g. x.to_i8())
+aborting due to 12 errors

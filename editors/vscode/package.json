@@ -1,7 +1,7 @@
 {
   "name": "qylang",
   "displayName": "qylang",
-  "description": "qylang 문법 강조",
+  "description": "qylang syntax highlighting",
   "version": "0.1.0",
   "publisher": "qylang",
   "license": "UNLICENSED",

@@ -206,7 +206,7 @@ std::string type_name(Type t) {
         case Type::Kind::Str: return "str";
         case Type::Kind::Unit: return "()";
         case Type::Kind::Never: return "!";
-        case Type::Kind::Error: return "<에러>";
+        case Type::Kind::Error: return "<error>";
         case Type::Kind::Struct: return with_args(tt.sdef(t).name, tt.inst(t).args);
         case Type::Kind::Enum: return with_args(tt.edef(t).name, tt.inst(t).args);
         case Type::Kind::Array: return "[" + type_name(tt.elem(t)) + "]";
