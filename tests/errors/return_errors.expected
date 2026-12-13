@@ -1,10 +1,10 @@
 tests/errors/return_errors.qy:2:12: error: return value: expected int, found bool
  2 |     return true
    |            ^^^^
-tests/errors/return_errors.qy:6:5: error: a function without a return type can only use return without a value
- 6 |     return 1
+tests/errors/return_errors.qy:7:5: error: a function without a return type can only use return without a value
+ 7 |     return 1
    |     ^^^^^^^^
-tests/errors/return_errors.qy:10:5: error: return needs a value of type bool
- 10 |     return
+tests/errors/return_errors.qy:11:5: error: return needs a value of type bool
+ 11 |     return
     |     ^^^^^^
 aborting due to 3 errors

@@ -2,7 +2,8 @@ fn a() => int {
     return true
 }
 
-fn b() {
+// 공개 함수는 반환 타입을 추론하지 않는다
+export fn b() {
     return 1
 }
 

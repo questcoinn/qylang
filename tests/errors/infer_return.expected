@@ -1,0 +1,31 @@
+tests/errors/infer_return.qy:4:4: error: cannot infer the return type of function 'fib' because it calls itself (directly or through other functions)
+ 4 | fn fib(n: int) {
+   |    ^^^
+   = help: write the return type after the parameters (e.g. => int)
+tests/errors/infer_return.qy:12:4: error: cannot infer the return type of function 'is_even' because it calls itself (directly or through other functions)
+ 12 | fn is_even(n: int) {
+    |    ^^^^^^^
+    = help: write the return type after the parameters (e.g. => int)
+tests/errors/infer_return.qy:19:4: error: cannot infer the return type of function 'is_odd' because it calls itself (directly or through other functions)
+ 19 | fn is_odd(n: int) {
+    |    ^^^^^^
+    = help: write the return type after the parameters (e.g. => int)
+tests/errors/infer_return.qy:28:5: error: the expression at the end of function 'add' produces a value of type int, but the function has no return type
+ 28 |     x + y
+    |     ^^^^^
+    = help: exported functions need a written return type; write it after the parameters: => int
+tests/errors/infer_return.qy:36:9: error: the expression at the end of function 'Counter.get' produces a value of type int, but the function has no return type
+ 36 |         self.n
+    |         ^^^^^^
+    = help: methods need a written return type; write it after the parameters: => int
+tests/errors/infer_return.qy:45:5: error: return value: expected int, found str
+ 45 |     "하나"
+    |     ^^^^^^
+tests/errors/infer_return.qy:53:1: error: function 'partial' must return a value of type int, but its body ends without one
+ 53 | }
+    | ^
+tests/errors/infer_return.qy:57:5: error: cannot infer the element type of an empty array
+ 57 |     []
+    |     ^^
+    = help: add a type annotation (e.g. let v: [int] = [])
+aborting due to 8 errors

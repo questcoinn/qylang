@@ -159,8 +159,10 @@ public:
         collect_signatures();
         check_impls();
         check_main();
+        // 반환 타입을 추론하는 함수는 부르는 함수보다 먼저 검사한다
+        for (FnId f : inference_order()) check_fn(prog_.fns[f]);
         for (size_t i = 0; i < prog_.fns.size(); ++i) {
-            if (prog_.fns[i].has_body) check_fn(prog_.fns[i]);
+            if (prog_.fns[i].has_body && !prog_.fns[i].infer_ret) check_fn(prog_.fns[i]);
         }
     }
 
@@ -453,6 +455,10 @@ private:
                 fn.param_types.push_back(is_self ? self_type : resolve_type(fn.params[p].type));
             }
             fn.ret_type = fn.ret ? resolve_type(*fn.ret) : Type::Unit;
+            // 공개하지 않은 함수는 반환 타입을 적지 않으면 본문에서 추론한다. 메서드와 main은 빼고,
+            // 공개 함수는 모듈 밖에 보이는 약속이라 적게 한다 (docs/spec/control-flow.md#함수)
+            fn.infer_ret = !fn.ret && !fn.exported && fn.owner_kind == OwnerKind::None && fn.has_body &&
+                           !(fn.name == "main" && fn.module == 0);
             ctx_ = nullptr;
 
             switch (fn.owner_kind) {
@@ -1236,16 +1242,26 @@ private:
             bool is_mut = (i == 0 && fn.self_kind == SelfKind::Mut) || p.is_mut;
             declare(p.name, p.name_span, fn.param_types[i], is_mut, /*is_param=*/true);
         }
+        // 추론할 반환 타입은 return 값, ?, 마지막 식과 맞춰 가며 정한다
+        bool infer = fn.infer_ret && fn.ret_type != Type::Error;
+        // 출처(origin)를 남기지 않는다. 정해지지 않으면 그 원인이 된 식([], None 등)이 에러를 낸다
+        if (infer) fn.ret_type = tt_.new_var();
 
         // 함수 본문은 매개변수와 같은 범위다. 매개변수와 같은 이름으로 다시 선언하면 에러다.
         Type body = shallow(check_block(fn.body, /*new_scope=*/false, fn.ret_type));
         Span end = fn.body.tail ? fn.body.tail->span : fn.body.rbrace;
+        if (infer && shallow(fn.ret_type).is_var()) {
+            // return 값이 없었다: 마지막 식의 타입이다. 모든 경로가 빠져나가면 ()
+            unify(fn.ret_type, body == Type::Never || body == Type::Error ? Type::Unit : body);
+        }
+        if (infer) fn.ret_type = shallow(fn.ret_type);
 
         if (!(body == Type::Never || body == Type::Error || fn.ret_type == Type::Error)) {
             if (fn.ret_type == Type::Unit) {
                 if (body != Type::Unit) {
                     diag_.error(end, "the expression at the end of function '" + fn.display_name() + "' produces a value of type " + type_name(body) +
-                                         ", but the function has no return type");
+                                         ", but the function has no return type",
+                                no_return_type_help(fn, body));
                 }
             } else if (body == Type::Unit) {
                 diag_.error(fn.body.rbrace, "function '" + fn.display_name() + "' must return a value of type " + type_name(fn.ret_type) +
@@ -1255,8 +1271,135 @@ private:
             }
         }
         finish_inference(fn);
+        if (infer) fn.ret_type = tt_.zonk(fn.ret_type);
         warn_unused_locals(fn);
         ctx_ = nullptr;
+    }
+
+    std::string no_return_type_help(const FnDecl& fn, Type body) const {
+        if (fn.name == "main" && fn.module == 0 && !fn.is_method()) return {};  // main은 값을 돌려줄 수 없다
+        std::string why = fn.exported         ? "exported functions need a written return type; "
+                          : fn.is_method()    ? "methods need a written return type; "
+                                              : "";
+        return why + "write it after the parameters: => " + type_name(body);
+    }
+
+    // 반환 타입을 추론하는 함수를 검사할 순서: 부르는 함수보다 불리는 함수가 먼저다.
+    // 공개하지 않은 함수는 같은 모듈에서 이름으로만 부를 수 있으므로 본문의 호출 이름만 보면 된다.
+    // 자기 자신이나 서로를 부르면 반환 타입을 알기 전에 써야 하므로 에러로 하고 Error 타입으로 둔다.
+    std::vector<FnId> inference_order() {
+        std::vector<FnId> order;
+        std::vector<int> state(prog_.fns.size(), 0);  // 0: 아직, 1: 보는 중, 2: 끝
+        std::vector<FnId> stack;
+        std::function<void(FnId)> visit = [&](FnId f) {
+            state[f] = 1;
+            stack.push_back(f);
+            std::vector<std::string> names;
+            collect_calls(prog_.fns[f].body, names);
+            for (const std::string& name : names) {
+                auto it = items_[prog_.fns[f].module].find(name);
+                if (it == items_[prog_.fns[f].module].end() || it->second.kind != Item::Kind::Fn) continue;
+                FnId g = it->second.id;
+                if (!prog_.fns[g].infer_ret) continue;
+                if (state[g] == 1) {
+                    // 순환에 든 함수 모두
+                    for (auto it = std::find(stack.begin(), stack.end(), g); it != stack.end(); ++it) report_recursive(*it);
+                } else if (state[g] == 0) {
+                    visit(g);
+                }
+            }
+            stack.pop_back();
+            state[f] = 2;
+            order.push_back(f);
+        };
+        for (size_t i = 0; i < prog_.fns.size(); ++i) {
+            if (prog_.fns[i].infer_ret && state[i] == 0) visit(static_cast<FnId>(i));
+        }
+        return order;
+    }
+
+    void report_recursive(FnId f) {
+        FnDecl& fn = prog_.fns[f];
+        if (fn.ret_type == Type::Error) return;
+        fn.ret_type = Type::Error;
+        diag_.error(fn.name_span, "cannot infer the return type of function '" + fn.name + "' because it calls itself (directly or through other functions)",
+                    "write the return type after the parameters (e.g. => int)");
+    }
+
+    static void collect_calls(const Block& b, std::vector<std::string>& out) {
+        for (const Stmt& s : b.stmts) collect_calls(s, out);
+        if (b.tail) collect_calls(*b.tail, out);
+    }
+
+    static void collect_calls(const Stmt& s, std::vector<std::string>& out) {
+        std::visit(
+            [&](const auto& k) {
+                using K = std::decay_t<decltype(k)>;
+                if constexpr (std::is_same_v<K, ExprStmt>) {
+                    collect_calls(*k.expr, out);
+                } else if constexpr (std::is_same_v<K, LetStmt>) {
+                    if (k.init) collect_calls(*k.init, out);
+                } else if constexpr (std::is_same_v<K, AssignStmt>) {
+                    collect_calls(*k.target, out);
+                    collect_calls(*k.value, out);
+                } else if constexpr (std::is_same_v<K, ReturnStmt>) {
+                    if (k.value) collect_calls(*k.value, out);
+                } else if constexpr (std::is_same_v<K, WhileStmt>) {
+                    collect_calls(*k.cond, out);
+                    collect_calls(k.body, out);
+                } else if constexpr (std::is_same_v<K, ForStmt>) {
+                    collect_calls(*k.iter, out);
+                    if (k.range_end) collect_calls(*k.range_end, out);
+                    collect_calls(k.body, out);
+                }
+            },
+            s.kind);
+    }
+
+    static void collect_calls(const Expr& e, std::vector<std::string>& out) {
+        std::visit(
+            [&](const auto& k) {
+                using K = std::decay_t<decltype(k)>;
+                if constexpr (std::is_same_v<K, UnaryExpr>) {
+                    collect_calls(*k.operand, out);
+                } else if constexpr (std::is_same_v<K, BinaryExpr>) {
+                    collect_calls(*k.lhs, out);
+                    collect_calls(*k.rhs, out);
+                } else if constexpr (std::is_same_v<K, CallExpr>) {
+                    if (auto* n = std::get_if<NameExpr>(&k.callee->kind)) out.push_back(n->name);
+                    collect_calls(*k.callee, out);
+                    for (const ExprPtr& a : k.args) collect_calls(*a, out);
+                } else if constexpr (std::is_same_v<K, FieldExpr>) {
+                    collect_calls(*k.base, out);
+                } else if constexpr (std::is_same_v<K, IndexExpr>) {
+                    collect_calls(*k.base, out);
+                    collect_calls(*k.index, out);
+                } else if constexpr (std::is_same_v<K, StructLit>) {
+                    for (const StructLitField& f : k.fields) collect_calls(*f.value, out);
+                } else if constexpr (std::is_same_v<K, EnumLit>) {
+                    for (const ExprPtr& a : k.args) collect_calls(*a, out);
+                } else if constexpr (std::is_same_v<K, ArrayLit>) {
+                    for (const ExprPtr& a : k.elems) collect_calls(*a, out);
+                } else if constexpr (std::is_same_v<K, ArrayFill>) {
+                    collect_calls(*k.elem, out);
+                    collect_calls(*k.count, out);
+                } else if constexpr (std::is_same_v<K, IfExpr>) {
+                    collect_calls(*k.cond, out);
+                    collect_calls(k.then_block, out);
+                    if (k.else_expr) collect_calls(*k.else_expr, out);
+                } else if constexpr (std::is_same_v<K, BlockExpr>) {
+                    collect_calls(k.block, out);
+                } else if constexpr (std::is_same_v<K, MatchExpr>) {
+                    collect_calls(*k.scrutinee, out);
+                    for (const MatchArm& arm : k.arms) {
+                        if (arm.guard) collect_calls(*arm.guard, out);
+                        collect_calls(*arm.body, out);
+                    }
+                } else if constexpr (std::is_same_v<K, TryExpr>) {
+                    collect_calls(*k.inner, out);
+                }
+            },
+            e.kind);
     }
 
     // 함수 검사가 끝나면 추론 변수를 실제 타입으로 바꾼다. 정해지지 않은 변수는 에러다.
@@ -1690,6 +1833,8 @@ private:
             } else if (!fits(value, ret)) {
                 diag_.error(s.value->span, "return value: " + need(ret, value));
             }
+        } else if (shallow(ret).is_var()) {
+            unify(ret, Type::Unit);  // 반환 타입을 추론하는 함수의 값 없는 return
         } else if (ret != Type::Unit && ret != Type::Error) {
             diag_.error(stmt.span, "return needs a value of type " + type_name(ret));
         }
@@ -2723,6 +2868,13 @@ private:
         }
         int want = is_result ? prog_.result_enum : prog_.option_enum;
         const char* kind = is_result ? "Result" : "Option";
+        if (ret.is_var()) {
+            // 반환 타입을 추론하는 함수: ?가 처음 정한다. Result면 에러 타입이 같아야 한다
+            std::vector<Type> args = {fresh(e.span, "return type of function '" + fn_->name + "'")};
+            if (is_result) args.push_back(tt_.inst(inner).args[1]);
+            unify(ret, tt_.enum_of(want, args));
+            ret = shallow(ret);
+        }
         bool ret_ok = ret.is_enum() && tt_.inst(ret).decl == want;
         if (!ret_ok) {
             diag_.error(e.span, "? on a " + std::string(kind) + " value can only be used in a function that returns " + kind + " (function '" +

@@ -383,6 +383,7 @@ struct FnDecl {
     std::vector<TypeParamInfo> type_params;
     std::vector<Type> param_types;
     Type ret_type = Type::Unit;
+    bool infer_ret = false;  // 반환 타입을 적지 않아 본문에서 추론한다 (공개하지 않은 함수)
     Type self_type = Type::Error;   // 메서드면 붙은 타입
     std::vector<LocalInfo> locals;  // 앞쪽 params.size()개가 매개변수
 

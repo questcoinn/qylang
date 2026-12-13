@@ -1,0 +1,88 @@
+// 공개하지 않은 함수는 반환 타입을 적지 않으면 본문에서 추론한다
+import std.io
+
+// 부르는 함수가 먼저 와도 된다
+fn total(xs: [int]) {
+    let mut sum = 0
+    for x in xs {
+        sum += twice(x)
+    }
+    sum
+}
+
+fn twice(x: int) {
+    x * 2
+}
+
+// 정수 리터럴만 있으면 int
+fn one() {
+    1
+}
+
+// 변수의 타입을 그대로 돌려준다
+fn small() {
+    let b: u8 = 200
+    b
+}
+
+// return과 마지막 식이 같은 타입이다
+fn sign(n: int) {
+    if n < 0 {
+        return -1
+    }
+    if n == 0 {
+        return 0
+    }
+    1
+}
+
+// 제네릭 함수
+fn first<T>(xs: [T]) {
+    xs[0]
+}
+
+struct Point {
+    x: int,
+    y: int,
+}
+
+fn origin() {
+    Point { x: 0, y: 0 }
+}
+
+fn find(xs: [str], want: str) {
+    for i, x in xs {
+        if x == want {
+            return Some(i)
+        }
+    }
+    None
+}
+
+// ?를 쓰면 반환 타입이 Option이 된다
+fn double_text(s: str) {
+    let n = s.to_int()?
+    Some(n * 2)
+}
+
+// 마지막 식이 없으면 ()
+fn greet(name: str) {
+    io.print("안녕, " + name)
+}
+
+fn main() {
+    io.print(total([1, 2, 3]))
+    io.print(one())
+    io.print(small())
+    io.print(sign(-5).to_str() + " " + sign(0).to_str() + " " + sign(7).to_str())
+    io.print(first(["가", "나"]))
+    let p = origin()
+    io.print(p.x + p.y)
+    match find(["a", "b"], "b") {
+        Some(i) => io.print(i)
+        None => io.print("없음")
+    }
+    io.print(double_text("21").unwrap_or(0))
+    io.print(double_text("x").unwrap_or(-1))
+    greet("qylang")
+}

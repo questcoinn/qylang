@@ -1,0 +1,66 @@
+import std.io
+
+// 재귀 함수는 반환 타입을 적어야 한다
+fn fib(n: int) {
+    if n < 2 {
+        return n
+    }
+    fib(n - 1) + fib(n - 2)
+}
+
+// 서로 부르는 함수도 마찬가지다
+fn is_even(n: int) {
+    if n == 0 {
+        return true
+    }
+    is_odd(n - 1)
+}
+
+fn is_odd(n: int) {
+    if n == 0 {
+        return false
+    }
+    is_even(n - 1)
+}
+
+// 공개 함수는 추론하지 않는다
+export fn add(x: int, y: int) {
+    x + y
+}
+
+struct Counter {
+    n: int,
+} impl {
+    // 메서드도 추론하지 않는다
+    fn get(self) {
+        self.n
+    }
+}
+
+// return 값과 마지막 식의 타입이 다르다
+fn mixed(b: bool) {
+    if b {
+        return 1
+    }
+    "하나"
+}
+
+// 값을 돌려주는 경로와 안 돌려주는 경로가 섞였다
+fn partial(b: bool) {
+    if b {
+        return 1
+    }
+}
+
+// 원소 타입을 알 수 없다
+fn empty() {
+    []
+}
+
+fn main() {
+    io.print(fib(10))
+    io.print(is_even(4))
+    io.print(mixed(true))
+    io.print(partial(true))
+    let _e = empty()
+}
