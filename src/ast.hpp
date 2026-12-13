@@ -460,6 +460,17 @@ struct Module {
     uint32_t source_base = 0;  // 드라이버가 채움. 이 모듈 파일의 첫 바이트의 전체 오프셋 (SourceFile::base)
 };
 
+// 자동 완성: 에디터가 커서 위치의 낱말을 이 이름으로 바꿔 검사를 부탁하면, 의미 분석은 이 이름을 만난
+// 자리에서 쓸 수 있는 이름을 Program::completions에 모은다 (docs/internals/lsp.md).
+inline constexpr const char* kCompletionName = "__qy_complete";
+
+struct Completion {
+    enum class Kind { Variable, Function, Method, Field, Struct, Enum, Trait, Variant, Module, TypeParam, Type, Keyword };
+    std::string label;
+    Kind kind;
+    std::string detail;  // 타입이나 시그니처
+};
+
 // 이름을 쓴 곳과 그 이름이 가리키는 선언의 이름 위치. 에디터의 정의로 이동에 쓴다 (docs/internals/lsp.md).
 // 모듈 이름이면 def는 모듈 파일의 처음(길이 0)이다.
 struct NameRef {
@@ -480,6 +491,8 @@ struct Program {
     int result_enum = -1;
     FnId main_fn = kNoFn;
     std::vector<NameRef> name_refs;
+    bool completion_found = false;  // 의미 분석이 kCompletionName을 만났는가
+    std::vector<Completion> completions;
 };
 
 }  // namespace qy

@@ -150,20 +150,21 @@ bool ends_statement(TokenKind k) {
     }
 }
 
+const std::pair<std::string_view, TokenKind> kKeywords[] = {
+    {"fn", TokenKind::KwFn},       {"let", TokenKind::KwLet},
+    {"mut", TokenKind::KwMut},     {"if", TokenKind::KwIf},
+    {"else", TokenKind::KwElse},   {"while", TokenKind::KwWhile},
+    {"break", TokenKind::KwBreak}, {"continue", TokenKind::KwContinue},
+    {"return", TokenKind::KwReturn}, {"true", TokenKind::KwTrue},
+    {"false", TokenKind::KwFalse},   {"struct", TokenKind::KwStruct},
+    {"impl", TokenKind::KwImpl},     {"self", TokenKind::KwSelf},
+    {"for", TokenKind::KwFor},       {"in", TokenKind::KwIn},
+    {"enum", TokenKind::KwEnum},     {"match", TokenKind::KwMatch},
+    {"trait", TokenKind::KwTrait},   {"import", TokenKind::KwImport},
+    {"export", TokenKind::KwExport},
+};
+
 TokenKind keyword_or_ident(std::string_view word) {
-    static const std::pair<std::string_view, TokenKind> kKeywords[] = {
-        {"fn", TokenKind::KwFn},       {"let", TokenKind::KwLet},
-        {"mut", TokenKind::KwMut},     {"if", TokenKind::KwIf},
-        {"else", TokenKind::KwElse},   {"while", TokenKind::KwWhile},
-        {"break", TokenKind::KwBreak}, {"continue", TokenKind::KwContinue},
-        {"return", TokenKind::KwReturn}, {"true", TokenKind::KwTrue},
-        {"false", TokenKind::KwFalse},   {"struct", TokenKind::KwStruct},
-        {"impl", TokenKind::KwImpl},     {"self", TokenKind::KwSelf},
-        {"for", TokenKind::KwFor},       {"in", TokenKind::KwIn},
-        {"enum", TokenKind::KwEnum},     {"match", TokenKind::KwMatch},
-        {"trait", TokenKind::KwTrait},   {"import", TokenKind::KwImport},
-        {"export", TokenKind::KwExport},
-    };
     for (const auto& [kw, kind] : kKeywords) {
         if (word == kw) return kind;
     }
@@ -360,5 +361,11 @@ private:
 }  // namespace
 
 std::vector<Token> lex(const SourceFile& src, Diagnostics& diag) { return Lexer(src, diag).run(); }
+
+std::vector<std::string_view> keyword_names() {
+    std::vector<std::string_view> names;
+    for (const auto& [kw, kind] : kKeywords) names.push_back(kw);
+    return names;
+}
 
 }  // namespace qy

@@ -1,0 +1,13 @@
+// 치는 중: p. 뒤에 아직 아무것도 없다
+struct Point {
+    x: int,
+} impl {
+    fn get(self) => int {
+        self.x
+    }
+}
+
+fn main() {
+    let p = Point { x: 1 }
+    p.
+}

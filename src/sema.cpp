@@ -1,6 +1,7 @@
 #include <cmath>
 #include <cstdlib>
 #include "sema.hpp"
+#include "lexer.hpp"
 
 #include <algorithm>
 #include <functional>
@@ -579,6 +580,203 @@ private:
         if (!main_fn.generics.empty()) diag_.error(main_fn.generics[0].span, "main cannot have type parameters");
     }
 
+    // ================= 자동 완성 =================
+
+    // 사는 동안 타입 매개변수를 T0 대신 선언한 이름(T, K)으로 출력한다
+    struct ParamNames {
+        ParamNames(TypeTable& tt, const std::vector<TypeParamInfo>* names) : tt_(tt), saved_(tt.param_names) {
+            tt.param_names = names;
+        }
+        ~ParamNames() { tt_.param_names = saved_; }
+        TypeTable& tt_;
+        const std::vector<TypeParamInfo>* saved_;
+    };
+    // 에디터가 커서 위치의 낱말을 kCompletionName으로 바꿔 보낸다. 그 이름을 만난 자리에서 쓸 수 있는
+    // 이름을 모은다 (docs/internals/lsp.md#자동-완성)
+
+    void add_completion(const std::string& label, Completion::Kind kind, std::string detail = {}) {
+        if (label == kCompletionName || label.rfind("__qy_", 0) == 0) return;
+        prog_.completions.push_back({label, kind, std::move(detail)});
+    }
+
+    // fn(a: int, b: str) => int. self는 이름만 쓴다
+    std::string fn_detail(const FnDecl& fn) const {
+        ParamNames names(tt_, &fn.type_params);
+        std::string out = "fn(";
+        for (size_t i = 0; i < fn.params.size(); ++i) {
+            if (i) out += ", ";
+            bool is_self = i == 0 && fn.self_kind != SelfKind::None;
+            if (fn.params[i].is_mut || (is_self && fn.self_kind == SelfKind::Mut)) out += "mut ";
+            out += fn.params[i].name;
+            if (!is_self && i < fn.param_types.size()) out += ": " + type_name(fn.param_types[i]);
+        }
+        out += ")";
+        if (fn.ret_type != Type::Unit) out += " => " + type_name(fn.ret_type);
+        return out;
+    }
+
+    std::string variant_detail(int enum_decl, int variant) const {
+        const EnumDef& def = tt_.enums[enum_decl];
+        ParamNames names(tt_, &def.generics);
+        std::string out = def.name + "." + def.variants[variant].name;
+        const std::vector<Type>& payload = def.variants[variant].payload;
+        if (payload.empty()) return out;
+        out += "(";
+        for (size_t i = 0; i < payload.size(); ++i) out += (i ? ", " : "") + type_name(payload[i]);
+        return out + ")";
+    }
+
+    void add_item(const std::string& name, const Item& item) {
+        switch (item.kind) {
+            case Item::Kind::Struct: add_completion(name, Completion::Kind::Struct, "struct"); break;
+            case Item::Kind::Enum: add_completion(name, Completion::Kind::Enum, "enum"); break;
+            case Item::Kind::Trait: add_completion(name, Completion::Kind::Trait, "trait"); break;
+            case Item::Kind::Fn: add_completion(name, Completion::Kind::Function, fn_detail(prog_.fns[item.id])); break;
+        }
+    }
+
+    // 식 자리의 이름: 변수, 이 모듈의 선언, 가져온 이름과 모듈, prelude, 내장 함수
+    void complete_names() {
+        prog_.completion_found = true;
+        for (auto scope = scopes_.rbegin(); scope != scopes_.rend(); ++scope) {
+            for (const auto& [name, id] : *scope) {
+                add_completion(name, Completion::Kind::Variable, type_name(shallow(fn_->locals[id].type)));
+            }
+        }
+        for (const auto* table : {&items_[module_], &imported_[module_], &prelude_}) {
+            for (const auto& [name, item] : *table) {
+                if (item.kind != Item::Kind::Trait) add_item(name, item);  // 트레잇 이름은 식에 쓸 수 없다
+            }
+        }
+        for (const auto& [alias, m] : imports_[module_]) add_completion(alias, Completion::Kind::Module, prog_.modules[m].path);
+        for (const auto& [name, v] : bare_variants_) {
+            add_completion(name, Completion::Kind::Variant, variant_detail(v.first, v.second));
+        }
+        for (const std::string& name : kBuiltinFns) add_completion(name, Completion::Kind::Function, "fn(message: str)");
+        for (std::string_view kw : keyword_names()) add_completion(std::string(kw), Completion::Kind::Keyword);
+    }
+
+    // 타입 자리: 기본 타입, 타입 매개변수, 구조체와 열거형, 모듈. qual이 있으면 그 모듈의 공개 타입
+    void complete_types(const std::string& qual) {
+        prog_.completion_found = true;
+        auto add_types = [&](const std::unordered_map<std::string, Item>& table, bool exported_only) {
+            for (const auto& [name, item] : table) {
+                if ((item.kind == Item::Kind::Struct || item.kind == Item::Kind::Enum) &&
+                    (!exported_only || item_exported(item))) {
+                    add_item(name, item);
+                }
+            }
+        };
+        if (!qual.empty()) {
+            if (auto m = find_module(qual)) add_types(items_[*m], true);
+            return;
+        }
+        for (const char* name : {"int", "bool", "str", "f32", "f64"}) add_completion(name, Completion::Kind::Type);
+        for (const IntTypeName& n : kIntTypes) add_completion(n.name, Completion::Kind::Type);
+        if (ctx_) {
+            for (const TypeParamInfo& p : *ctx_) add_completion(p.name, Completion::Kind::TypeParam);
+        }
+        for (const auto* table : {&items_[module_], &imported_[module_], &prelude_}) add_types(*table, false);
+        for (const auto& [alias, m] : imports_[module_]) add_completion(alias, Completion::Kind::Module, prog_.modules[m].path);
+    }
+
+    void complete_traits(const std::string& qual) {
+        prog_.completion_found = true;
+        auto add_traits = [&](const std::unordered_map<std::string, Item>& table, bool exported_only) {
+            for (const auto& [name, item] : table) {
+                if (item.kind == Item::Kind::Trait && (!exported_only || item_exported(item))) add_item(name, item);
+            }
+        };
+        if (!qual.empty()) {
+            if (auto m = find_module(qual)) add_traits(items_[*m], true);
+            return;
+        }
+        add_completion("Eq", Completion::Kind::Trait, "trait");
+        add_completion("Hash", Completion::Kind::Trait, "trait");
+        for (const auto* table : {&items_[module_], &imported_[module_], &prelude_}) add_traits(*table, false);
+    }
+
+    // 점 뒤: 앞이 경로(모듈, 타입 이름)면 complete_path, 값이면 그 타입의 필드와 메서드
+    void complete_after_dot(FieldExpr& f) {
+        if (std::optional<PathRes> base = resolve_path(*f.base)) {
+            complete_path(*base);
+            return;
+        }
+        prog_.completion_found = true;
+        complete_members(default_int(check_expr(*f.base)));
+    }
+
+    // 경로 뒤의 점: 모듈이면 공개 선언, 열거형이면 변형과 정적 메서드, 구조체면 정적 메서드
+    void complete_path(const PathRes& base) {
+        prog_.completion_found = true;
+        auto add_static = [&](const std::unordered_map<std::string, int>& methods) {
+            for (const auto& [name, fn] : methods) {
+                if (prog_.fns[fn].self_kind == SelfKind::None) {
+                    add_completion(name, Completion::Kind::Method, fn_detail(prog_.fns[fn]));
+                }
+            }
+        };
+        switch (base.kind) {
+            case PathRes::Kind::Module:
+                for (const auto& [name, item] : items_[base.id]) {
+                    if (item_exported(item)) add_item(name, item);
+                }
+                break;
+            case PathRes::Kind::Enum: {
+                const EnumDef& def = tt_.enums[base.id];
+                for (size_t v = 0; v < def.variants.size(); ++v) {
+                    add_completion(def.variants[v].name, Completion::Kind::Variant,
+                                   variant_detail(base.id, static_cast<int>(v)));
+                }
+                add_static(def.methods);
+                break;
+            }
+            case PathRes::Kind::Struct: add_static(tt_.structs[base.id].methods); break;
+            default: break;
+        }
+    }
+
+    void complete_members(Type t) {
+        t = shallow(t);
+        if (t.is_param() && ctx_) {
+            for (int trait : (*ctx_)[t.id].bounds) {
+                for (const auto& [name, fn] : tt_.traits[trait].methods) {
+                    add_completion(name, Completion::Kind::Method, fn >= 0 ? fn_detail(prog_.fns[fn]) : "fn(self) => int");
+                }
+            }
+            return;
+        }
+        if (t.is_struct()) {
+            const StructDef& def = tt_.sdef(t);
+            for (size_t i = 0; i < def.fields.size(); ++i) {
+                add_completion(def.fields[i].name, Completion::Kind::Field,
+                               type_name(tt_.field_type(t, static_cast<int>(i))));
+            }
+        }
+        if (t.is_adt()) {
+            const auto& methods = t.is_enum() ? tt_.edef(t).methods : tt_.sdef(t).methods;
+            for (const auto& [name, fn] : methods) {
+                if (prog_.fns[fn].self_kind != SelfKind::None) {
+                    add_completion(name, Completion::Kind::Method, fn_detail(prog_.fns[fn]));
+                }
+            }
+        }
+        for (const ImplDef& impl : tt_.impls) {
+            if (!(impl.target == t)) continue;
+            for (const auto& [name, fn] : impl.methods) add_completion(name, Completion::Kind::Method, fn_detail(prog_.fns[fn]));
+        }
+        for (const std::string& name : builtin_method_names(t)) {
+            std::string detail;
+            if (auto sig = builtin_method(t, name)) {
+                detail = "fn(self";
+                for (Type p : sig->params) detail += ", " + type_name(p);
+                detail += ")";
+                if (sig->ret != Type::Unit) detail += " => " + type_name(sig->ret);
+            }
+            add_completion(name, Completion::Kind::Method, detail);
+        }
+    }
+
     // ================= 이름 해석 =================
 
     // 이름을 쓴 곳과 그 선언을 기록한다 (Program::name_refs). 같은 곳을 여러 번 기록해도 된다
@@ -650,6 +848,10 @@ private:
 
     // 트레잇 이름 → 트레잇 번호. 없으면 에러를 보고하고 -1
     int resolve_trait(const TypeExpr& t) {
+        if (t.name == kCompletionName) {
+            complete_traits(t.qual);
+            return -1;
+        }
         if (t.qual.empty() && t.name == "Eq") return kEqTrait;
         if (t.qual.empty() && t.name == "Hash") return kHashTrait;
         std::optional<Item> item;
@@ -683,6 +885,10 @@ private:
     }
 
     Type resolve_type(const TypeExpr& t) {
+        if (t.name == kCompletionName) {
+            complete_types(t.qual);
+            return Type::Error;
+        }
         if (t.is_unit) return Type::Unit;
         if (t.elem) {
             Type elem = resolve_type(*t.elem);
@@ -793,6 +999,10 @@ private:
         std::optional<PathRes> base = resolve_path(*f->base);
         if (!base) return std::nullopt;
         if (base->kind == PathRes::Kind::Error) return base;
+        if (f->name == kCompletionName) {  // shapes.|Shape.Circle(1)처럼 경로 가운데를 완성한다
+            complete_path(*base);
+            return PathRes{PathRes::Kind::Error, -1, -1, ""};
+        }
         if (base->kind == PathRes::Kind::Module) {
             std::optional<Item> item = module_item(base->id, f->name, f->name_span);
             if (!item) return PathRes{PathRes::Kind::Error, -1, -1, ""};
@@ -1587,6 +1797,10 @@ private:
     Type check(Expr&, UnitLit&) { return Type::Unit; }
 
     Type check(Expr& e, NameExpr& name) {
+        if (name.name == kCompletionName) {
+            complete_names();
+            return Type::Error;
+        }
         LocalId id = lookup(name.name);
         if (id != kNoLocal) {
             name.local = id;
@@ -1809,6 +2023,16 @@ private:
     // ---- 호출 ----
 
     Type check(Expr& e, CallExpr& call) {
+        if (auto* callee = std::get_if<NameExpr>(&call.callee->kind); callee && callee->name == kCompletionName) {
+            complete_names();
+            check_args_loose(call);
+            return Type::Error;
+        }
+        if (auto* field = std::get_if<FieldExpr>(&call.callee->kind); field && field->name == kCompletionName) {
+            complete_after_dot(*field);
+            check_args_loose(call);
+            return Type::Error;
+        }
         if (auto* callee = std::get_if<NameExpr>(&call.callee->kind)) return check_name_call(e, call, *callee);
         if (auto* field = std::get_if<FieldExpr>(&call.callee->kind)) {
             std::optional<PathRes> path = resolve_path(*call.callee);
@@ -2257,6 +2481,10 @@ private:
     // ---- 필드, 인덱스, 리터럴 ----
 
     Type check(Expr& e, FieldExpr& f) {
+        if (f.name == kCompletionName) {
+            complete_after_dot(f);
+            return Type::Error;
+        }
         if (std::optional<PathRes> path = resolve_path(e)) return path_value(e, *path);
         if (auto base_path = resolve_path(*f.base)) {
             if (base_path->kind == PathRes::Kind::Error) return Type::Error;

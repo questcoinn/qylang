@@ -1,4 +1,4 @@
-{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"textDocumentSync":{"openClose":true,"change":1,"save":{"includeText":false}},"definitionProvider":true},"serverInfo":{"name":"qylang"}}}
+{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"textDocumentSync":{"openClose":true,"change":1,"save":{"includeText":false}},"definitionProvider":true,"completionProvider":{"triggerCharacters":["."]}},"serverInfo":{"name":"qylang"}}}
 {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy","diagnostics":[]}}
 {"jsonrpc":"2.0","id":10,"result":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy","range":{"start":{"line":5,"character":7},"end":{"line":5,"character":12}}}}
 {"jsonrpc":"2.0","id":11,"result":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy","range":{"start":{"line":5,"character":7},"end":{"line":5,"character":12}}}}

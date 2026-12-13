@@ -1,7 +1,10 @@
 #include "lsp.hpp"
 
 #include <cstdio>
+#include <algorithm>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <map>
 #include <optional>
 #include <set>
@@ -12,6 +15,7 @@
 #include "diagnostic.hpp"
 #include "driver.hpp"
 #include "json.hpp"
+#include "lexer.hpp"
 #include "source.hpp"
 
 namespace qy {
@@ -205,13 +209,19 @@ private:
             Value save = Value::object().set("includeText", false);
             // change 1: 고칠 때마다 파일 전체 내용을 받는다. 진단은 열 때와 저장할 때만 보낸다
             Value sync = Value::object().set("openClose", true).set("change", 1).set("save", std::move(save));
-            Value capabilities =
-                Value::object().set("textDocumentSync", std::move(sync)).set("definitionProvider", true);
+            // 점을 치면 에디터가 바로 자동 완성을 요청한다
+            Value completion = Value::object().set("triggerCharacters", Value::array().push("."));
+            Value capabilities = Value::object()
+                                     .set("textDocumentSync", std::move(sync))
+                                     .set("definitionProvider", true)
+                                     .set("completionProvider", std::move(completion));
             respond(id, Value::object()
                             .set("capabilities", std::move(capabilities))
                             .set("serverInfo", Value::object().set("name", "qylang")));
         } else if (method == "textDocument/definition") {
             respond(id, definition(params));
+        } else if (method == "textDocument/completion") {
+            respond(id, completion(params));
         } else if (method == "shutdown") {
             shutdown_ = true;
             respond(id, Value());
@@ -324,6 +334,81 @@ private:
                           .set("start", position(def_file, best->def.start))
                           .set("end", position(def_file, best->def.end));
         return Value::object().set("uri", std::move(def_uri)).set("range", std::move(range));
+    }
+
+    // 커서 위치에서 쓸 수 있는 이름. 낱말을 kCompletionName으로 바꿔 검사하고 의미 분석이 모은 것을 쓴다.
+    // 의미 분석이 그 자리까지 가지 못했으면(문법 에러 등) 키워드만 준다
+    Value completion(const Value& params) {
+        const Value* doc = params.get("textDocument");
+        const std::string* uri = doc && doc->get("uri") ? doc->get("uri")->as_string() : nullptr;
+        const Value* pos = params.get("position");
+        std::optional<std::string> path = uri ? doc_path(*uri) : std::nullopt;
+        if (!path || !pos) return Value();
+
+        std::string text;
+        if (auto it = open_files_.find(*path); it != open_files_.end()) {
+            text = it->second;
+        } else {
+            std::ifstream in(*path, std::ios::binary);
+            if (!in) return Value();
+            std::ostringstream ss;
+            ss << in.rdbuf();
+            text = ss.str();
+        }
+        std::optional<uint32_t> offset = offset_at(SourceFile(*path, text), *pos);
+        if (!offset) return Value();
+
+        // 커서가 걸친 낱말 전체를 바꾼다. 커서 뒤의 글자를 남기면 다른 이름이 되기 때문이다
+        auto is_word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+        size_t start = *offset;
+        size_t end = *offset;
+        while (start > 0 && is_word(text[start - 1])) --start;
+        while (end < text.size() && is_word(text[end])) ++end;
+        OpenFiles files = open_files_;
+        files[*path] = text.substr(0, start) + kCompletionName + text.substr(end);
+
+        SourceMap sources;
+        Diagnostics diag(sources);
+        Program program;
+        std::string error;
+        bool loaded = check_program(*path, files, sources, diag, program, error);
+        diag.take();
+
+        std::vector<Completion> items = std::move(program.completions);
+        if (!loaded || !program.completion_found) {
+            items.clear();
+            for (std::string_view kw : keyword_names()) items.push_back({std::string(kw), Completion::Kind::Keyword, {}});
+        }
+        // 같은 이름은 먼저 넣은 것(안쪽 변수가 바깥 선언보다 앞)만 남기고 이름 순으로 보낸다
+        std::stable_sort(items.begin(), items.end(),
+                         [](const Completion& a, const Completion& b) { return a.label < b.label; });
+        Value list = Value::array();
+        for (size_t i = 0; i < items.size(); ++i) {
+            if (i > 0 && items[i].label == items[i - 1].label) continue;
+            Value item = Value::object().set("label", items[i].label).set("kind", completion_kind(items[i].kind));
+            if (!items[i].detail.empty()) item.set("detail", items[i].detail);
+            list.push(std::move(item));
+        }
+        return list;
+    }
+
+    static int completion_kind(Completion::Kind kind) {
+        // LSP CompletionItemKind 번호
+        switch (kind) {
+            case Completion::Kind::Variable: return 6;
+            case Completion::Kind::Function: return 3;
+            case Completion::Kind::Method: return 2;
+            case Completion::Kind::Field: return 5;
+            case Completion::Kind::Struct: return 22;
+            case Completion::Kind::Enum: return 13;
+            case Completion::Kind::Trait: return 8;  // Interface
+            case Completion::Kind::Variant: return 20;  // EnumMember
+            case Completion::Kind::Module: return 9;
+            case Completion::Kind::TypeParam: return 25;
+            case Completion::Kind::Type: return 7;  // Class
+            case Completion::Kind::Keyword: return 14;
+        }
+        return 1;
     }
 
     // 닫은 파일과 그 파일을 검사해서 메시지를 보낸 다른 파일의 메시지를 지운다

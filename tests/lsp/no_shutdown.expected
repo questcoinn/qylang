@@ -1,2 +1,2 @@
-{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"textDocumentSync":{"openClose":true,"change":1,"save":{"includeText":false}},"definitionProvider":true},"serverInfo":{"name":"qylang"}}}
+{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"textDocumentSync":{"openClose":true,"change":1,"save":{"includeText":false}},"definitionProvider":true,"completionProvider":{"triggerCharacters":["."]}},"serverInfo":{"name":"qylang"}}}
 exit code 1

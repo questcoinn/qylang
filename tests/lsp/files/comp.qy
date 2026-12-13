@@ -1,0 +1,32 @@
+// 자동 완성 테스트
+import std.io
+import shapes
+
+struct Point {
+    x: int,
+    y: int,
+} impl {
+    fn new(x: int) => Point {
+        Point { x: x, y: 0 }
+    }
+
+    fn sum(self) => int {
+        self.x + self.y
+    }
+}
+
+fn helper(a: int, b: str) => int {
+    a + b.len()
+}
+
+fn main() {
+    let p = Point.new(1)
+    let count = 3
+    let s = "abc"
+    io.print(p.sum())
+    io.print(s.len())
+    io.print(helper(count, s))
+    let shape = shapes.Shape.Circle(1)
+    let q: Point = p
+    io.print(q.x + shapes.area(shape))
+}

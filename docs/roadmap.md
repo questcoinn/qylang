@@ -250,10 +250,10 @@ C 코드를 만들려면 변수 타입을 알아야 해서, 3단계에 있던 �
 
 - [x] VS Code 확장의 문법 강조 ([internals/editors.md](internals/editors.md))
 - [x] tree-sitter 문법 ([internals/editors.md](internals/editors.md#tree-sitter-문법-editorstree-sitter-qylang))
-- LSP 서버 `qylang lsp` ([internals/lsp.md](internals/lsp.md)). 아래 순서로 하나씩 넣는다.
+- [x] LSP 서버 `qylang lsp` ([internals/lsp.md](internals/lsp.md))
   - [x] 진단 ([internals/lsp.md](internals/lsp.md#진단))
   - [x] 정의로 이동 ([internals/lsp.md](internals/lsp.md#정의로-이동))
-  - [ ] 자동 완성
+  - [x] 자동 완성 ([internals/lsp.md](internals/lsp.md#자동-완성))
 - [ ] 튜토리얼 (명세는 [spec/](spec/)에 있다. 튜토리얼은 아직 없다)
 - [ ] (선택) 컴파일러를 qylang 자신으로 다시 짜기(self-hosting). 다른 항목을 다 끝낸 뒤 할지 정한다
 

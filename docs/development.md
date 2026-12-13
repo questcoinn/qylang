@@ -121,7 +121,7 @@ npm run package
 code --install-extension qylang-0.1.0.vsix
 ```
 
-확장은 `.qy` 파일을 열면 `qylang lsp`를 띄워 에러와 경고를 보여 주고, F12(정의로 이동)를 지원한다. 에러는 파일을 열 때와 저장할 때 바뀐다. `qylang`이 `PATH`에 없으면 VS Code 설정 `qylang.server.path`에 컴파일러 경로(예: `/home/me/qylang/build/qylang`)를 넣고 창을 다시 연다(`Developer: Reload Window`).
+확장은 `.qy` 파일을 열면 `qylang lsp`를 띄워 에러와 경고를 보여 주고, F12(정의로 이동)와 자동 완성을 지원한다. 에러는 파일을 열 때와 저장할 때 바뀐다. `qylang`이 `PATH`에 없으면 VS Code 설정 `qylang.server.path`에 컴파일러 경로(예: `/home/me/qylang/build/qylang`)를 넣고 창을 다시 연다(`Developer: Reload Window`).
 
 `npm run package`는 먼저 `npm run build`로 코드를 `dist/extension.js` 하나로 묶는다. 확장을 고치면서 바로 보려면 `npm run build`를 실행한 뒤 VS Code로 `editors/vscode` 폴더를 열고 F5를 누른다. 확장이 켜진 새 창이 뜬다.
 
