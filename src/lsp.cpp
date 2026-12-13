@@ -1,6 +1,7 @@
 #include "lsp.hpp"
 
 #include <cstdio>
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <set>
@@ -112,6 +113,30 @@ std::string path_to_uri(std::string_view path) {
     return uri;
 }
 
+// 열린 파일 표를 찾을 때 쓰는 경로. 같은 파일이 늘 같은 문자열이 되도록 정규화한다
+std::optional<std::string> doc_path(std::string_view uri) {
+    std::optional<std::string> path = uri_to_path(uri);
+    if (!path) return std::nullopt;
+    return std::filesystem::path(*path).lexically_normal().string();
+}
+
+// LSP 위치를 전체 오프셋으로 바꾼다. 줄이 파일 밖이면 nullopt. 열이 줄보다 길면 줄 끝이다.
+std::optional<uint32_t> offset_at(const SourceFile& file, const Value& pos) {
+    std::optional<double> line = pos.get("line") ? pos.get("line")->as_number() : std::nullopt;
+    std::optional<double> character = pos.get("character") ? pos.get("character")->as_number() : std::nullopt;
+    if (!line || !character || *line < 0 || *line >= file.line_count()) return std::nullopt;
+    uint32_t offset = file.line_start(static_cast<uint32_t>(*line) + 1);
+    std::string_view text = file.text().substr(offset - file.base());
+    double units = 0;
+    size_t i = 0;
+    while (i < text.size() && text[i] != '\n' && units < *character) {
+        auto c = static_cast<unsigned char>(text[i]);
+        units += c >= 0xF0 ? 2 : 1;
+        i += utf8_char_len(c);
+    }
+    return offset + static_cast<uint32_t>(std::min(i, text.size()));
+}
+
 // ================= 진단 =================
 
 // 전체 오프셋을 LSP 위치로 바꾼다. LSP의 줄과 열은 0부터 세고, 열은 UTF-16 코드 단위로 센다.
@@ -178,12 +203,15 @@ private:
             respond_error(id, kInvalidRequest, "server is shutting down");
         } else if (method == "initialize") {
             Value save = Value::object().set("includeText", false);
-            // change 0: 고치는 중의 내용은 받지 않는다. 열 때와 저장할 때 디스크의 파일을 읽는다
-            Value sync = Value::object().set("openClose", true).set("change", 0).set("save", std::move(save));
-            Value capabilities = Value::object().set("textDocumentSync", std::move(sync));
+            // change 1: 고칠 때마다 파일 전체 내용을 받는다. 진단은 열 때와 저장할 때만 보낸다
+            Value sync = Value::object().set("openClose", true).set("change", 1).set("save", std::move(save));
+            Value capabilities =
+                Value::object().set("textDocumentSync", std::move(sync)).set("definitionProvider", true);
             respond(id, Value::object()
                             .set("capabilities", std::move(capabilities))
                             .set("serverInfo", Value::object().set("name", "qylang")));
+        } else if (method == "textDocument/definition") {
+            respond(id, definition(params));
         } else if (method == "shutdown") {
             shutdown_ = true;
             respond(id, Value());
@@ -196,9 +224,21 @@ private:
         const Value* doc = params.get("textDocument");
         const std::string* uri = doc && doc->get("uri") ? doc->get("uri")->as_string() : nullptr;
         if (!uri) return;
-        if (method == "textDocument/didOpen" || method == "textDocument/didSave") {
+        std::optional<std::string> path = doc_path(*uri);
+        if (method == "textDocument/didOpen") {
+            const std::string* text = doc->get("text") ? doc->get("text")->as_string() : nullptr;
+            if (path && text) open_files_[*path] = *text;
+            check(*uri);
+        } else if (method == "textDocument/didChange") {
+            // 전체 내용을 받기로 했으므로 마지막 변경이 새 내용이다
+            const Value* changes = params.get("contentChanges");
+            const Value* last = changes ? changes->last() : nullptr;
+            const std::string* text = last && last->get("text") ? last->get("text")->as_string() : nullptr;
+            if (path && text) open_files_[*path] = *text;
+        } else if (method == "textDocument/didSave") {
             check(*uri);
         } else if (method == "textDocument/didClose") {
+            if (path) open_files_.erase(*path);
             clear(*uri);
         }
         // 그 밖의 알림(initialized, $/setTrace 등)은 할 일이 없다
@@ -206,13 +246,14 @@ private:
 
     // uri 파일을 시작 파일로 검사하고, 메시지를 파일마다 나눠 보낸다
     void check(const std::string& uri) {
-        std::optional<std::string> path = uri_to_path(uri);
+        std::optional<std::string> path = doc_path(uri);
         if (!path) return;
 
         SourceMap sources;
         Diagnostics diag(sources);
+        Program program;
         std::string error;
-        bool loaded = check_program(*path, sources, diag, error);
+        bool loaded = check_program(*path, open_files_, sources, diag, program, error);
         std::vector<Diagnostics::Message> messages = diag.take();
         if (!loaded) {
             std::fprintf(stderr, "qylang lsp: %s\n", error.c_str());
@@ -250,6 +291,41 @@ private:
         for (auto& [file_uri, list] : out) publish(file_uri, std::move(list));
     }
 
+    // 커서 위치의 이름이 가리키는 선언. 없으면 null
+    Value definition(const Value& params) {
+        const Value* doc = params.get("textDocument");
+        const std::string* uri = doc && doc->get("uri") ? doc->get("uri")->as_string() : nullptr;
+        const Value* pos = params.get("position");
+        std::optional<std::string> path = uri ? doc_path(*uri) : std::nullopt;
+        if (!path || !pos) return Value();
+
+        SourceMap sources;
+        Diagnostics diag(sources);
+        Program program;
+        std::string error;
+        if (!check_program(*path, open_files_, sources, diag, program, error)) return Value();
+        diag.take();  // 에러는 여기서 보내지 않는다
+        std::optional<uint32_t> offset = offset_at(sources.at(0), *pos);
+        if (!offset) return Value();
+
+        // 커서를 품은 이름 중 가장 짧은 것. 커서가 이름 바로 뒤에 있어도 그 이름으로 본다
+        const NameRef* best = nullptr;
+        for (const NameRef& r : program.name_refs) {
+            if (r.use.start <= *offset && *offset <= r.use.end && sources.index_of(r.use.start) == 0 &&
+                (!best || r.use.end - r.use.start < best->use.end - best->use.start)) {
+                best = &r;
+            }
+        }
+        if (!best) return Value();
+        int file = sources.index_of(best->def.start);
+        const SourceFile& def_file = sources.at(file);
+        std::string def_uri = file == 0 ? *uri : path_to_uri(disk_path(def_file.path()));
+        Value range = Value::object()
+                          .set("start", position(def_file, best->def.start))
+                          .set("end", position(def_file, best->def.end));
+        return Value::object().set("uri", std::move(def_uri)).set("range", std::move(range));
+    }
+
     // 닫은 파일과 그 파일을 검사해서 메시지를 보낸 다른 파일의 메시지를 지운다
     void clear(const std::string& uri) {
         publish(uri, Value::array());
@@ -265,6 +341,7 @@ private:
     }
 
     bool shutdown_ = false;
+    OpenFiles open_files_;
     // 시작 파일 URI → 그 파일을 검사해서 메시지를 보낸 다른 파일의 URI
     std::map<std::string, std::set<std::string>> published_;
 };

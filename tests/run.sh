@@ -7,7 +7,9 @@
 # tests/errors/*.qy  컴파일이 실패해야 하고, 컴파일러의 표준 에러를 .expected 와 비교한다
 # tests/warnings/*.qy 컴파일이 성공해야 하고, 컴파일러의 표준 에러(경고)를 .expected 와 비교한다
 # tests/lsp/*.jsonl  한 줄에 하나씩 쓴 LSP 메시지를 qylang lsp에 보내고, 받은 메시지(한 줄에 하나)와
-#                     끝날 때의 종료 코드를 .expected 와 비교한다. {{ROOT}}는 저장소 경로로 바꾼다
+#                     끝날 때의 종료 코드를 .expected 와 비교한다. #으로 시작하는 줄은 주석이다.
+#                     {{ROOT}}는 저장소 경로로, {{FILE:경로}}는 그 파일 내용을 JSON 문자열 안에 넣을 수
+#                     있게 이스케이프한 것으로 바꾼다
 #
 # 사용법:
 #   tests/run.sh            전체 실행
@@ -119,6 +121,11 @@ for src in "$ROOT"/tests/warnings/*.qy; do
     check_output "$name" "${src%.qy}.expected" "$OUT/$name.actual"
 done
 
+# 파일 내용을 JSON 문자열 안에 넣을 수 있게 이스케이프한다 (\\, ", 탭, 줄바꿈)
+json_text() {
+    sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\t/\\t/g' "$1" | awk '{ printf "%s\\n", $0 }'
+}
+
 # LSP 테스트. 메시지마다 Content-Length 헤더를 붙여 보내고, 받은 메시지에서는 헤더를 지운다
 for src in "$ROOT"/tests/lsp/*.jsonl; do
     [ -e "$src" ] || continue
@@ -127,6 +134,12 @@ for src in "$ROOT"/tests/lsp/*.jsonl; do
     # ${#line}이 글자 수가 아니라 바이트 수가 되도록 LC_ALL=C로 센다
     (export LC_ALL=C
      while IFS= read -r line; do
+        case "$line" in '#'*) continue ;; esac
+        while [[ "$line" =~ \{\{FILE:([^}]*)\}\} ]]; do
+            file="${BASH_REMATCH[1]}"
+            text="$(json_text "$ROOT/$file")"
+            line="${line//"{{FILE:$file}}"/"$text"}"
+        done
         line="${line//\{\{ROOT\}\}/$ROOT}"
         printf 'Content-Length: %d\r\n\r\n%s' "${#line}" "$line"
      done < "$src") | "$QYLANG" lsp > "$OUT/$name.raw" 2> "$OUT/$name.stderr"

@@ -36,6 +36,7 @@ public:
     // 아래 함수의 오프셋은 모두 전체 오프셋이다
     LineCol line_col(uint32_t offset) const;
     uint32_t line_start(uint32_t line) const { return base_ + line_starts_[line - 1]; }
+    uint32_t line_count() const { return static_cast<uint32_t>(line_starts_.size()); }
     // 줄 끝의 '\n', '\r\n'은 빼고 돌려준다
     std::string_view line_text(uint32_t line) const;
 

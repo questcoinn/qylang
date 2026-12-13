@@ -29,7 +29,7 @@
 - [llvm.md](internals/llvm.md): LLVM 백엔드, 런타임 호출 방식, C 백엔드와의 성능 비교
 - [performance.md](internals/performance.md): 벤치마크 수치와 최적화 기록
 - [editors.md](internals/editors.md): VS Code 확장, tree-sitter 문법, 문법 강조 규칙
-- [lsp.md](internals/lsp.md): 언어 서버, 진단을 보내는 규칙
+- [lsp.md](internals/lsp.md): 언어 서버, 진단과 정의로 이동
 
 ## 진행과 개발
 

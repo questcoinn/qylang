@@ -87,7 +87,7 @@ tests/run.sh
 - `tests/run/*.qy`: 컴파일·실행한 출력을 같은 이름의 `.expected`와 비교한다. 같은 이름의 `.stdin`은 표준 입력으로, `.args`는 한 줄에 하나씩 명령행 인자로 넘긴다. `.flags`가 있으면 그 내용(예: `-g`, `#` 뒤는 주석)을 빌드 옵션으로 쓰고 `DEBUG=1`을 따르지 않는다. 오버플로를 감싸는지, 패닉하는지 보는 테스트가 쓴다. 테스트 프로그램은 저장소 루트에서 실행된다.
 - `tests/errors/*.qy`: 컴파일이 실패해야 하며, 에러 메시지를 `.expected`와 비교한다.
 - `tests/warnings/*.qy`: 컴파일이 성공해야 하며, 경고 메시지를 `.expected`와 비교한다.
-- `tests/lsp/*.jsonl`: 한 줄에 하나씩 쓴 LSP 메시지를 `qylang lsp`에 보내고, 받은 메시지와 종료 코드를 `.expected`와 비교한다. `{{ROOT}}`는 저장소 경로로 바뀐다. 백엔드와 상관없다.
+- `tests/lsp/*.jsonl`: 한 줄에 하나씩 쓴 LSP 메시지를 `qylang lsp`에 보내고, 받은 메시지와 종료 코드를 `.expected`와 비교한다. `#`으로 시작하는 줄은 주석이다. `{{ROOT}}`는 저장소 경로로, `{{FILE:경로}}`는 그 파일의 내용(JSON 문자열 안에 넣을 수 있게 이스케이프한 것)으로 바뀐다. 백엔드와 상관없다.
 - `tests/run.sh fib`처럼 이름 일부를 주면 해당 테스트만 실행한다.
 - `UPDATE=1 tests/run.sh`는 실제 출력으로 `.expected`를 덮어쓴다.
 - `BACKEND=c tests/run.sh`로 C 백엔드로 돌린다.
@@ -121,7 +121,7 @@ npm run package
 code --install-extension qylang-0.1.0.vsix
 ```
 
-확장은 `.qy` 파일을 열면 `qylang lsp`를 띄워 에러와 경고를 보여 준다. 에러는 파일을 열 때와 저장할 때 바뀐다. `qylang`이 `PATH`에 없으면 VS Code 설정 `qylang.server.path`에 컴파일러 경로(예: `/home/me/qylang/build/qylang`)를 넣고 창을 다시 연다(`Developer: Reload Window`).
+확장은 `.qy` 파일을 열면 `qylang lsp`를 띄워 에러와 경고를 보여 주고, F12(정의로 이동)를 지원한다. 에러는 파일을 열 때와 저장할 때 바뀐다. `qylang`이 `PATH`에 없으면 VS Code 설정 `qylang.server.path`에 컴파일러 경로(예: `/home/me/qylang/build/qylang`)를 넣고 창을 다시 연다(`Developer: Reload Window`).
 
 `npm run package`는 먼저 `npm run build`로 코드를 `dist/extension.js` 하나로 묶는다. 확장을 고치면서 바로 보려면 `npm run build`를 실행한 뒤 VS Code로 `editors/vscode` 폴더를 열고 F5를 누른다. 확장이 켜진 새 창이 뜬다.
 

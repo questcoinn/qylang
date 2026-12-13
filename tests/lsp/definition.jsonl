@@ -1,0 +1,82 @@
+# 정의로 이동. 응답의 위치는 선언의 이름이다
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy","languageId":"qylang","version":1,"text":"{{FILE:tests/lsp/files/defs.qy}}"}}}
+# 타입 표기의 구조체 이름
+{"jsonrpc":"2.0","id":10,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":9,"character":24}}}
+# 구조체 리터럴의 이름
+{"jsonrpc":"2.0","id":11,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":10,"character":10}}}
+# 구조체 리터럴의 필드 이름
+{"jsonrpc":"2.0","id":12,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":10,"character":16}}}
+# 구조체 리터럴의 필드 값 → 매개변수
+{"jsonrpc":"2.0","id":13,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":10,"character":19}}}
+# self → 매개변수 self
+{"jsonrpc":"2.0","id":14,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":14,"character":10}}}
+# 필드 접근
+{"jsonrpc":"2.0","id":15,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":14,"character":22}}}
+# impl의 트레잇 이름
+{"jsonrpc":"2.0","id":16,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":22,"character":7}}}
+# impl의 대상 타입
+{"jsonrpc":"2.0","id":17,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":22,"character":16}}}
+# 타입 매개변수
+{"jsonrpc":"2.0","id":18,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":28,"character":21}}}
+# 타입 매개변수의 제약 트레잇
+{"jsonrpc":"2.0","id":19,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":28,"character":14}}}
+# 타입 매개변수 값의 트레잇 메서드 → 트레잇의 메서드 선언
+{"jsonrpc":"2.0","id":20,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":29,"character":8}}}
+# 매개변수
+{"jsonrpc":"2.0","id":21,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":29,"character":4}}}
+# 정적 메서드
+{"jsonrpc":"2.0","id":22,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":33,"character":19}}}
+# 정적 메서드 앞의 구조체 이름
+{"jsonrpc":"2.0","id":23,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":33,"character":14}}}
+# 모듈 이름 → 모듈 파일의 처음
+{"jsonrpc":"2.0","id":24,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":34,"character":15}}}
+# 다른 모듈의 열거형
+{"jsonrpc":"2.0","id":25,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":34,"character":21}}}
+# 다른 모듈의 열거형 변형
+{"jsonrpc":"2.0","id":26,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":34,"character":28}}}
+# 패턴의 변형
+{"jsonrpc":"2.0","id":27,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":36,"character":24}}}
+# 패턴이 묶은 변수
+{"jsonrpc":"2.0","id":28,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":36,"character":43}}}
+# 표준 라이브러리 모듈
+{"jsonrpc":"2.0","id":29,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":37,"character":14}}}
+# 표준 라이브러리 함수
+{"jsonrpc":"2.0","id":30,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":37,"character":18}}}
+# 이름으로 가져온 함수
+{"jsonrpc":"2.0","id":31,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":37,"character":24}}}
+# import 목록의 이름
+{"jsonrpc":"2.0","id":32,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":3,"character":17}}}
+# import의 모듈 경로
+{"jsonrpc":"2.0","id":33,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":3,"character":10}}}
+# prelude의 열거형
+{"jsonrpc":"2.0","id":34,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":39,"character":14}}}
+# prelude의 변형
+{"jsonrpc":"2.0","id":35,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":39,"character":27}}}
+# 메서드
+{"jsonrpc":"2.0","id":36,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":39,"character":33}}}
+# 함수
+{"jsonrpc":"2.0","id":37,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":40,"character":15}}}
+# 트레잇 구현의 메서드
+{"jsonrpc":"2.0","id":38,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":41,"character":17}}}
+# 패턴의 prelude 변형
+{"jsonrpc":"2.0","id":39,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":44,"character":10}}}
+# 다른 파일의 타입 표기
+{"jsonrpc":"2.0","id":40,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/shapes.qy"},"position":{"line":6,"character":20}}}
+# 이름이 아닌 곳(키워드)은 null
+{"jsonrpc":"2.0","id":41,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":32,"character":1}}}
+# 저장하지 않은 편집: 위에 두 줄을 넣으면 선언도 두 줄 아래에 있다
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy","version":2},"contentChanges":[{"text":"// 1\n// 2\n{{FILE:tests/lsp/files/defs.qy}}"}]}}
+# 편집한 파일 안의 함수
+{"jsonrpc":"2.0","id":42,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":42,"character":15}}}
+# 가져온 모듈을 열고 고치면 디스크 대신 고친 내용을 쓴다
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/shapes.qy","languageId":"qylang","version":1,"text":"// 1\n{{FILE:tests/lsp/files/shapes.qy}}"}}}
+# 편집한 모듈의 함수
+{"jsonrpc":"2.0","id":43,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":39,"character":24}}}
+# 모듈을 닫으면 다시 디스크의 내용을 쓴다
+{"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/shapes.qy"}}}
+# 닫은 모듈의 함수
+{"jsonrpc":"2.0","id":44,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":39,"character":24}}}
+{"jsonrpc":"2.0","id":99,"method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}

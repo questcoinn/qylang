@@ -172,8 +172,8 @@ std::string std_dir() {
 // import를 따라가며 모듈 파일을 모두 읽고 파싱한다 (docs/internals/pipeline.md#모듈-읽기).
 class ModuleLoader {
 public:
-    ModuleLoader(SourceMap& sources, Diagnostics& diag, Program& program)
-        : sources_(sources), diag_(diag), prog_(program) {}
+    ModuleLoader(SourceMap& sources, Diagnostics& diag, Program& program, const OpenFiles* open_files = nullptr)
+        : sources_(sources), diag_(diag), prog_(program), open_files_(open_files) {}
 
     bool load_program(const std::string& entry_path, const std::string& entry_text) {
         std::string error;
@@ -186,7 +186,7 @@ public:
         root_ = fs::path(entry_path).parent_path();
         int main_module = add_module("main", entry_path, entry_text, false);
         std::string prelude_path = (fs::path(std_dir()) / "prelude.qy").string();
-        std::optional<std::string> prelude = read_file(prelude_path);
+        std::optional<std::string> prelude = read(prelude_path);
         if (!prelude) {
             error = "cannot find standard library: " + prelude_path;
             return false;
@@ -209,6 +209,7 @@ private:
         prog_.modules.push_back(std::move(m));
         by_path_[module_path] = id;
         const SourceFile& src = sources_.add(display_path, text);
+        prog_.modules[id].source_base = src.base();
         std::vector<Token> tokens = lex(src, diag_);
         parse_module(tokens, src, diag_, prog_, id);
         return id;
@@ -241,7 +242,7 @@ private:
             fs::path file = is_std ? fs::path(std_dir()) : root_;
             for (size_t k = is_std ? 1 : 0; k < imp.path.size(); ++k) file /= imp.path[k];
             file += ".qy";
-            std::optional<std::string> text = read_file(file.string());
+            std::optional<std::string> text = read(file.string());
             if (!text) {
                 diag_.error(imp.span, "module not found: '" + path + "' (looked for: " +
                                           (is_std ? "std/" + file.filename().string() : file.string()) + ")");
@@ -255,9 +256,19 @@ private:
         visiting_.pop_back();
     }
 
+    // 에디터에 열린 파일이면 그 내용을, 아니면 디스크의 내용을 읽는다
+    std::optional<std::string> read(const std::string& path) const {
+        if (open_files_) {
+            auto it = open_files_->find(fs::absolute(path).lexically_normal().string());
+            if (it != open_files_->end()) return it->second;
+        }
+        return read_file(path);
+    }
+
     SourceMap& sources_;
     Diagnostics& diag_;
     Program& prog_;
+    const OpenFiles* open_files_;
     fs::path root_;
     std::map<std::string, int> by_path_;
     std::vector<int> visiting_;
@@ -286,14 +297,19 @@ bool have_llvm() {
 #endif
 }
 
-bool check_program(const std::string& path, SourceMap& sources, Diagnostics& diag, std::string& error) {
-    std::optional<std::string> text = read_file(path);
+bool check_program(const std::string& path, const OpenFiles& open_files, SourceMap& sources, Diagnostics& diag,
+                   Program& program, std::string& error) {
+    std::optional<std::string> text;
+    if (auto it = open_files.find(path); it != open_files.end()) {
+        text = it->second;
+    } else {
+        text = read_file(path);
+    }
     if (!text) {
         error = "cannot open file: " + path;
         return false;
     }
-    Program program;
-    if (!ModuleLoader(sources, diag, program).load_program(path, *text, error)) return false;
+    if (!ModuleLoader(sources, diag, program, &open_files).load_program(path, *text, error)) return false;
     if (!diag.has_errors()) analyze(program, diag, /*require_main=*/false);
     return true;
 }

@@ -1,0 +1,12 @@
+// defs.qy가 가져오는 모듈
+export enum Shape {
+    Circle(int),
+    Square(int),
+}
+
+export fn area(s: Shape) => int {
+    match s {
+        Shape.Circle(r) => r * r * 3
+        Shape.Square(w) => w * w
+    }
+}

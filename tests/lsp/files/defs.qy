@@ -1,0 +1,47 @@
+// 정의로 이동 테스트
+import std.io
+import shapes
+import shapes.{area}
+
+struct Point {
+    x: int,
+    y: int,
+} impl {
+    fn new(x: int) => Point {
+        Point { x: x, y: 0 }
+    }
+
+    fn sum(self) => int {
+        self.x + self.y
+    }
+}
+
+trait Show {
+    fn show(self) => str
+}
+
+impl Show for Point {
+    fn show(self) => str {
+        self.x.to_str()
+    }
+}
+
+fn twice<T: Show>(v: T) => str {
+    v.show() + v.show()
+}
+
+fn main() {
+    let p = Point.new(1)
+    let s = shapes.Shape.Circle(2)
+    match s {
+        shapes.Shape.Circle(r) => io.print(r)
+        _ => io.print(area(s))
+    }
+    let o: Option<int> = Some(p.sum())
+    io.print(twice(p))
+    io.print(p.show())
+    match o {
+        Some(n) => io.print(n)
+        None => io.print(0)
+    }
+}

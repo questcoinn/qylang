@@ -31,8 +31,12 @@ public:
 
     // 종류가 다르면 nullptr
     const std::string* as_string() const { return kind_ == Kind::String ? &string_ : nullptr; }
+    std::optional<double> as_number() const { return kind_ == Kind::Number ? std::optional(number_) : std::nullopt; }
     // 객체의 필드. 객체가 아니거나 필드가 없으면 nullptr
     const Value* get(std::string_view key) const;
+
+    // 배열의 마지막 원소. 배열이 아니거나 비었으면 nullptr
+    const Value* last() const { return kind_ == Kind::Array && !items_.empty() ? &items_.back() : nullptr; }
 
     // 배열에 덧붙인다
     Value& push(Value v);

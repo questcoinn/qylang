@@ -457,6 +457,14 @@ struct Module {
     bool is_std = false;
     bool is_prelude = false;
     std::vector<ImportDecl> imports;
+    uint32_t source_base = 0;  // 드라이버가 채움. 이 모듈 파일의 첫 바이트의 전체 오프셋 (SourceFile::base)
+};
+
+// 이름을 쓴 곳과 그 이름이 가리키는 선언의 이름 위치. 에디터의 정의로 이동에 쓴다 (docs/internals/lsp.md).
+// 모듈 이름이면 def는 모듈 파일의 처음(길이 0)이다.
+struct NameRef {
+    Span use;
+    Span def;
 };
 
 struct Program {
@@ -471,6 +479,7 @@ struct Program {
     int option_enum = -1;  // prelude의 Option, Result 열거형 번호
     int result_enum = -1;
     FnId main_fn = kNoFn;
+    std::vector<NameRef> name_refs;
 };
 
 }  // namespace qy

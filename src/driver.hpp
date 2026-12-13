@@ -2,8 +2,10 @@
 //   읽기 → lexer → 파서 → 의미 분석 → IR 변환 → C 코드 생성 → C 컴파일러 호출
 #pragma once
 
+#include <map>
 #include <string>
 
+#include "ast.hpp"
 #include "diagnostic.hpp"
 #include "source.hpp"
 
@@ -23,10 +25,14 @@ struct BuildOptions {
 // LLVM 백엔드를 넣고 빌드했는가
 bool have_llvm();
 
-// 에디터(LSP)용 검사. path 파일과 그 파일이 가져오는 모듈을 디스크에서 읽어 의미 분석까지 하고,
-// 메시지는 diag에 남긴다. main 함수가 없어도 에러로 보지 않는다.
-// 파일이나 표준 라이브러리를 읽지 못하면 false. 이유는 error에 넣는다.
-bool check_program(const std::string& path, SourceMap& sources, Diagnostics& diag, std::string& error);
+// 에디터에 열린 파일: 디스크 경로 → 저장하지 않은 내용
+using OpenFiles = std::map<std::string, std::string>;
+
+// 에디터(LSP)용 검사. path 파일과 그 파일이 가져오는 모듈을 읽어 의미 분석까지 하고, 결과는 program에,
+// 메시지는 diag에 남긴다. open_files에 있는 파일은 디스크 대신 그 내용을 읽는다. main 함수가 없어도
+// 에러로 보지 않는다. 파일이나 표준 라이브러리를 읽지 못하면 false. 이유는 error에 넣는다.
+bool check_program(const std::string& path, const OpenFiles& open_files, SourceMap& sources, Diagnostics& diag,
+                   Program& program, std::string& error);
 
 // SourceMap에 넣은 파일 경로를 디스크의 경로로 바꾼다. 표준 라이브러리 모듈은 에러 메시지에서
 // std/x.qy로 보이도록 줄인 경로로 넣기 때문이다.

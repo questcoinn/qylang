@@ -254,12 +254,16 @@ private:
                 }
                 imports_[m][alias] = imp.module;
             }
+            for (const ImportDecl& imp : prog_.modules[m].imports) {
+                if (imp.module >= 0) note_ref(imp.span, path_def({PathRes::Kind::Module, imp.module, -1, ""}));
+            }
             // import a.b.{x, Y}: 이름을 하나씩 가져온다. 모듈 이름을 모두 정한 뒤에 검사한다
             for (const ImportDecl& imp : prog_.modules[m].imports) {
                 if (imp.module < 0 || !imp.has_names) continue;
                 for (const ImportedName& n : imp.names) {
                     std::optional<Item> item = module_item(imp.module, n.name, n.span);
                     if (!item) continue;
+                    note_ref(n.span, item_def(*item));
                     if (imported_[m].count(n.name)) {
                         diag_.error(n.span, "this name is already imported: '" + n.name + "'");
                     } else if (items_[m].count(n.name)) {
@@ -577,6 +581,32 @@ private:
 
     // ================= 이름 해석 =================
 
+    // 이름을 쓴 곳과 그 선언을 기록한다 (Program::name_refs). 같은 곳을 여러 번 기록해도 된다
+    void note_ref(Span use, std::optional<Span> def) {
+        if (def && use.end > use.start) prog_.name_refs.push_back({use, *def});
+    }
+
+    // 선언의 이름 위치. 기본 제공 트레잇(Eq, Hash)처럼 소스에 없으면 nullopt
+    std::optional<Span> path_def(const PathRes& p) const {
+        switch (p.kind) {
+            case PathRes::Kind::Module: {
+                uint32_t base = prog_.modules[p.id].source_base;
+                return Span{base, base};
+            }
+            case PathRes::Kind::Struct: return tt_.structs[p.id].name_span;
+            case PathRes::Kind::Enum: return tt_.enums[p.id].name_span;
+            case PathRes::Kind::Trait:
+                if (tt_.traits[p.id].module < 0) return std::nullopt;
+                return tt_.traits[p.id].name_span;
+            case PathRes::Kind::Fn: return prog_.fns[p.id].name_span;
+            case PathRes::Kind::Variant: return tt_.enums[p.id].variants[p.variant].span;
+            case PathRes::Kind::Error: return std::nullopt;
+        }
+        return std::nullopt;
+    }
+
+    std::optional<Span> item_def(const Item& item) { return path_def(item_path(item, "")); }
+
     // 지금 모듈에서 보이는 최상위 이름: 자기 모듈, 이름으로 가져온 선언, 그다음 prelude
     const Item* find_item(const std::string& name) const {
         if (auto it = items_[module_].find(name); it != items_[module_].end()) return &it->second;
@@ -648,6 +678,7 @@ private:
             diag_.error(t.span, "not a trait: '" + t.name + "'");
             return -1;
         }
+        note_ref(t.span, item_def(*item));
         return item->id;
     }
 
@@ -664,7 +695,10 @@ private:
         if (t.qual.empty()) {
             if (ctx_) {
                 for (size_t i = 0; i < ctx_->size(); ++i) {
-                    if ((*ctx_)[i].name == t.name) return no_args(Type(Type::Kind::Param, static_cast<int32_t>(i)));
+                    if ((*ctx_)[i].name == t.name) {
+                        note_ref(t.span, (*ctx_)[i].span);
+                        return no_args(Type(Type::Kind::Param, static_cast<int32_t>(i)));
+                    }
                 }
             }
             if (t.name == "int") return no_args(Type::Int);
@@ -710,6 +744,7 @@ private:
                         "use it as a type parameter bound (e.g. fn f<T: " + t.name + ">(x: T))");
             return Type::Error;
         }
+        note_ref(t.span, item_def(*item));
         bool is_enum = item->kind == Item::Kind::Enum;
         const std::vector<TypeParamInfo>& generics =
             is_enum ? tt_.enums[item->id].generics : tt_.structs[item->id].generics;
@@ -742,12 +777,16 @@ private:
     std::optional<PathRes> resolve_path(const Expr& e) {
         if (auto* n = std::get_if<NameExpr>(&e.kind)) {
             if (n->name == "self" || lookup(n->name) != kNoLocal) return std::nullopt;
-            if (auto m = find_module(n->name)) return PathRes{PathRes::Kind::Module, *m, -1, n->name};
-            if (const Item* item = find_item(n->name)) return item_path(*item, n->name);
-            if (auto it = bare_variants_.find(n->name); it != bare_variants_.end()) {
-                return PathRes{PathRes::Kind::Variant, it->second.first, it->second.second, n->name};
+            std::optional<PathRes> res;
+            if (auto m = find_module(n->name)) {
+                res = PathRes{PathRes::Kind::Module, *m, -1, n->name};
+            } else if (const Item* item = find_item(n->name)) {
+                res = item_path(*item, n->name);
+            } else if (auto it = bare_variants_.find(n->name); it != bare_variants_.end()) {
+                res = PathRes{PathRes::Kind::Variant, it->second.first, it->second.second, n->name};
             }
-            return std::nullopt;
+            if (res) note_ref(e.span, path_def(*res));
+            return res;
         }
         auto* f = std::get_if<FieldExpr>(&e.kind);
         if (!f) return std::nullopt;
@@ -757,12 +796,16 @@ private:
         if (base->kind == PathRes::Kind::Module) {
             std::optional<Item> item = module_item(base->id, f->name, f->name_span);
             if (!item) return PathRes{PathRes::Kind::Error, -1, -1, ""};
-            return item_path(*item, f->name);
+            PathRes res = item_path(*item, f->name);
+            note_ref(f->name_span, path_def(res));
+            return res;
         }
         if (base->kind == PathRes::Kind::Enum) {
             const EnumDef& def = tt_.enums[base->id];
             if (auto it = def.variant_index.find(f->name); it != def.variant_index.end()) {
-                return PathRes{PathRes::Kind::Variant, base->id, it->second, def.name + "." + f->name};
+                PathRes res{PathRes::Kind::Variant, base->id, it->second, def.name + "." + f->name};
+                note_ref(f->name_span, path_def(res));
+                return res;
             }
         }
         return std::nullopt;
@@ -1374,6 +1417,7 @@ private:
                 return e.type;
             }
             n->local = id;
+            note_ref(e.span, fn_->locals[id].span);
             e.type = fn_->locals[id].type;
             return e.type;
         }
@@ -1546,6 +1590,7 @@ private:
         LocalId id = lookup(name.name);
         if (id != kNoLocal) {
             name.local = id;
+            note_ref(e.span, fn_->locals[id].span);
             fn_->locals[id].used = true;
             return fn_->locals[id].type;
         }
@@ -1937,6 +1982,7 @@ private:
             return Type::Error;
         }
         call.fn = it->second;
+        note_ref(field.name_span, target.name_span);
         std::vector<Type> targs = fresh_args(target.type_params, e.span, "method '" + target.display_name() + "'");
         return finish_call(e, call, targs, false, "method '" + target.display_name() + "'");
     }
@@ -1966,6 +2012,7 @@ private:
                 if (it == trait.methods.end()) continue;
                 call.trait = t;
                 call.trait_method = field.name;
+                if (it->second >= 0) note_ref(field.name_span, prog_.fns[it->second].name_span);
                 if (t == kHashTrait) return check_args(e, call, {}, "method 'hash'") ? Type::Never : Type::Int;
                 const FnDecl& decl = prog_.fns[it->second];
                 call.mut_receiver = decl.self_kind == SelfKind::Mut;
@@ -1997,6 +2044,7 @@ private:
                     return Type::Error;
                 }
                 call.fn = it->second;
+                note_ref(field.name_span, target.name_span);
                 call.mut_receiver = target.self_kind == SelfKind::Mut;
                 if (call.mut_receiver) require_mutable(*field.base, field.name);
                 std::vector<Type> targs = tt_.inst(recv).args;
@@ -2015,6 +2063,7 @@ private:
             if (it == impl.methods.end()) continue;
             const FnDecl& target = prog_.fns[it->second];
             call.fn = it->second;
+            note_ref(field.name_span, target.name_span);
             call.mut_receiver = target.self_kind == SelfKind::Mut;
             if (call.mut_receiver) require_mutable(*field.base, field.name);
             return finish_call(e, call, {}, true, "method '" + target.display_name() + "'");
@@ -2238,6 +2287,7 @@ private:
             auto it = def.field_index.find(f.name);
             if (it != def.field_index.end()) {
                 f.field = it->second;
+                note_ref(f.name_span, def.fields[it->second].span);
                 return tt_.field_type(base, it->second);
             }
             if (def.methods.count(f.name)) {
@@ -2314,6 +2364,7 @@ private:
             return Type::Error;
         }
         const StructDef& def = tt_.structs[item->id];
+        note_ref(lit.name_span, def.name_span);
         std::vector<Type> targs = fresh_args(def.generics, e.span, "struct '" + def.name + "'");
         Type result = tt_.struct_of(item->id, targs);
         if (shallow(hint_).is_struct() && tt_.inst(shallow(hint_)).decl == item->id) unify(result, hint_);
@@ -2339,6 +2390,7 @@ private:
             }
             given[fi->second] = true;
             lit.field_index[i] = fi->second;
+            note_ref(f.name_span, def.fields[fi->second].span);
             expect_type(*f.value, expected, "field '" + f.name + "'");
         }
         std::string missing;
@@ -2530,6 +2582,7 @@ private:
                 } else if constexpr (std::is_same_v<K, IdentPat>) {
                     if (auto it = bare_variants_.find(k.name); it != bare_variants_.end()) {
                         const VariantDef& v = tt_.enums[it->second.first].variants[it->second.second];
+                        note_ref(p.span, v.span);
                         if (!v.payload.empty()) {
                             diag_.error(p.span, "the pattern must list the values of variant '" + k.name + "' (e.g. " + k.name + "(_))");
                             return;
@@ -2653,6 +2706,7 @@ private:
                 }
             }
         }
+        if (enum_decl >= 0) note_ref(vp.path_span, tt_.enums[enum_decl].variants[variant].span);
         if (enum_decl < 0 || !match_enum_type(p, t, enum_decl)) {
             for (Pattern& a : vp.args) check_pattern(a, Type::Error);
             return;
