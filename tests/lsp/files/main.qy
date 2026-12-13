@@ -1,0 +1,8 @@
+// 진단 테스트: main.qy와 그 파일이 가져오는 lib.qy의 에러와 경고
+import std.io
+import lib
+
+fn main() {
+    let unused = 1
+    io.print("가나" + lib.twice(1))
+}

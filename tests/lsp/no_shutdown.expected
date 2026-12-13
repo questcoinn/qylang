@@ -1,0 +1,2 @@
+{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"textDocumentSync":{"openClose":true,"change":0,"save":{"includeText":false}}},"serverInfo":{"name":"qylang"}}}
+exit code 1

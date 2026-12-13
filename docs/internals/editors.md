@@ -4,7 +4,10 @@
 
 ## VS Code 확장 (`editors/vscode/`)
 
-- `package.json`: 확장 정보. `.qy` 파일을 `qylang` 언어로 등록한다.
+- `package.json`: 확장 정보. `.qy` 파일을 `qylang` 언어로 등록하고, 설정 `qylang.server.path`(언어 서버로 쓸 컴파일러 경로, 기본값 `qylang`)를 둔다.
+- `extension.js`: `.qy` 파일을 열면 `qylang lsp`를 띄워 연결한다([lsp.md](lsp.md)). `vscode-languageclient` 패키지를 쓴다. 컴파일 단계를 늘리지 않도록 TypeScript 대신 JavaScript로 쓴다.
+- `npm run build`: esbuild로 `extension.js`와 `vscode-languageclient`를 `dist/extension.js` 한 파일로 묶는다. 묶지 않으면 확장 파일에 라이브러리의 JavaScript 파일 160여 개가 들어가고, VS Code가 확장을 켤 때 그 파일을 하나씩 읽는다. `vscode` 모듈은 VS Code가 넣어 주므로 묶지 않는다.
+- `.vscodeignore`: 확장 파일(`.vsix`)에 넣을 파일만 남긴다. `dist/extension.js`, `package.json`, 언어 설정, 문법 파일이다.
 - `syntaxes/qylang.tmLanguage.json`: 문법 강조 규칙(TextMate 문법).
 - `language-configuration.json`: 주석(`//`), 괄호 짝, 자동으로 닫는 괄호와 따옴표, 들여쓰기.
 - `test/grammar.qy`: 문법 강조 테스트. 줄마다 아래 주석의 `^`가 가리키는 글자에 어떤 이름(scope)이 붙는지 확인한다.

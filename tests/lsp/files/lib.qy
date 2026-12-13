@@ -1,0 +1,4 @@
+// main이 없는 모듈. LSP는 main이 없다는 에러를 내지 않는다
+export fn twice(n: int) => int {
+    n * "2"
+}

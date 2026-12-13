@@ -142,7 +142,8 @@ struct Ctor {
 
 class Sema {
 public:
-    Sema(Program& program, Diagnostics& diag) : prog_(program), diag_(diag), tt_(type_table()) {}
+    Sema(Program& program, Diagnostics& diag, bool require_main)
+        : prog_(program), diag_(diag), tt_(type_table()), require_main_(require_main) {}
 
     void run() {
         tt_.clear();
@@ -562,7 +563,7 @@ private:
     void check_main() {
         auto it = items_[0].find("main");
         if (it == items_[0].end() || it->second.kind != Item::Kind::Fn) {
-            diag_.error("no main function");
+            if (require_main_) diag_.error("no main function");
             return;
         }
         prog_.main_fn = it->second.id;
@@ -2884,6 +2885,7 @@ private:
     Program& prog_;
     Diagnostics& diag_;
     TypeTable& tt_;
+    bool require_main_;
 
     std::vector<std::unordered_map<std::string, Item>> items_;  // 모듈별 최상위 이름
     std::unordered_map<std::string, Item> prelude_;             // prelude에서 export한 이름
@@ -2919,6 +2921,6 @@ private:
 
 }  // namespace
 
-void analyze(Program& program, Diagnostics& diag) { Sema(program, diag).run(); }
+void analyze(Program& program, Diagnostics& diag, bool require_main) { Sema(program, diag, require_main).run(); }
 
 }  // namespace qy

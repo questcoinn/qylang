@@ -176,12 +176,19 @@ public:
         : sources_(sources), diag_(diag), prog_(program) {}
 
     bool load_program(const std::string& entry_path, const std::string& entry_text) {
+        std::string error;
+        if (load_program(entry_path, entry_text, error)) return true;
+        std::fprintf(stderr, "qylang: %s\n", error.c_str());
+        return false;
+    }
+
+    bool load_program(const std::string& entry_path, const std::string& entry_text, std::string& error) {
         root_ = fs::path(entry_path).parent_path();
         int main_module = add_module("main", entry_path, entry_text, false);
         std::string prelude_path = (fs::path(std_dir()) / "prelude.qy").string();
         std::optional<std::string> prelude = read_file(prelude_path);
         if (!prelude) {
-            std::fprintf(stderr, "qylang: cannot find standard library: %s\n", prelude_path.c_str());
+            error = "cannot find standard library: " + prelude_path;
             return false;
         }
         int prelude_module = add_module("std.prelude", "std/prelude.qy", *prelude, true);
@@ -277,6 +284,27 @@ bool have_llvm() {
 #else
     return false;
 #endif
+}
+
+bool check_program(const std::string& path, SourceMap& sources, Diagnostics& diag, std::string& error) {
+    std::optional<std::string> text = read_file(path);
+    if (!text) {
+        error = "cannot open file: " + path;
+        return false;
+    }
+    Program program;
+    if (!ModuleLoader(sources, diag, program).load_program(path, *text, error)) return false;
+    if (!diag.has_errors()) analyze(program, diag, /*require_main=*/false);
+    return true;
+}
+
+std::string disk_path(const std::string& source_path) {
+    // 사용자 모듈은 시작 파일의 폴더를 앞에 붙인 경로 그대로 넣는다. 시작 파일을 절대 경로로 주면
+    // "std/"로 시작할 수 없다
+    if (source_path.rfind("std/", 0) == 0) {
+        return fs::absolute(fs::path(std_dir()) / source_path.substr(4)).lexically_normal().string();
+    }
+    return source_path;
 }
 
 int run_build(const BuildOptions& opts) {

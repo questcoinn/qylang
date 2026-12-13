@@ -53,6 +53,8 @@ cmake --build build
 | `QY_CC` | 생성한 C 코드를 컴파일할 C 컴파일러 (기본값 `cc`) |
 | `QY_STD` | 표준 라이브러리 폴더 (기본값은 빌드할 때 정한 저장소의 `std/`) |
 
+`qylang lsp`는 에디터가 띄우는 언어 서버다([internals/lsp.md](internals/lsp.md)). 직접 실행할 일은 없다.
+
 ### 디버거로 보기
 
 `-g`로 빌드하면 gdb에서 qylang 파일과 줄, 함수 이름으로 중단점을 걸고 호출 스택과 변수를 볼 수 있다.
@@ -85,6 +87,7 @@ tests/run.sh
 - `tests/run/*.qy`: 컴파일·실행한 출력을 같은 이름의 `.expected`와 비교한다. 같은 이름의 `.stdin`은 표준 입력으로, `.args`는 한 줄에 하나씩 명령행 인자로 넘긴다. `.flags`가 있으면 그 내용(예: `-g`, `#` 뒤는 주석)을 빌드 옵션으로 쓰고 `DEBUG=1`을 따르지 않는다. 오버플로를 감싸는지, 패닉하는지 보는 테스트가 쓴다. 테스트 프로그램은 저장소 루트에서 실행된다.
 - `tests/errors/*.qy`: 컴파일이 실패해야 하며, 에러 메시지를 `.expected`와 비교한다.
 - `tests/warnings/*.qy`: 컴파일이 성공해야 하며, 경고 메시지를 `.expected`와 비교한다.
+- `tests/lsp/*.jsonl`: 한 줄에 하나씩 쓴 LSP 메시지를 `qylang lsp`에 보내고, 받은 메시지와 종료 코드를 `.expected`와 비교한다. `{{ROOT}}`는 저장소 경로로 바뀐다. 백엔드와 상관없다.
 - `tests/run.sh fib`처럼 이름 일부를 주면 해당 테스트만 실행한다.
 - `UPDATE=1 tests/run.sh`는 실제 출력으로 `.expected`를 덮어쓴다.
 - `BACKEND=c tests/run.sh`로 C 백엔드로 돌린다.
@@ -118,7 +121,9 @@ npm run package
 code --install-extension qylang-0.1.0.vsix
 ```
 
-확장을 고치면서 바로 보려면 VS Code로 `editors/vscode` 폴더를 열고 F5를 누른다. 확장이 켜진 새 창이 뜬다.
+확장은 `.qy` 파일을 열면 `qylang lsp`를 띄워 에러와 경고를 보여 준다. 에러는 파일을 열 때와 저장할 때 바뀐다. `qylang`이 `PATH`에 없으면 VS Code 설정 `qylang.server.path`에 컴파일러 경로(예: `/home/me/qylang/build/qylang`)를 넣고 창을 다시 연다(`Developer: Reload Window`).
+
+`npm run package`는 먼저 `npm run build`로 코드를 `dist/extension.js` 하나로 묶는다. 확장을 고치면서 바로 보려면 `npm run build`를 실행한 뒤 VS Code로 `editors/vscode` 폴더를 열고 F5를 누른다. 확장이 켜진 새 창이 뜬다.
 
 tree-sitter 문법은 `editors/tree-sitter-qylang/`에 있다. tree-sitter CLI는 `npm install`이 그 폴더에만 설치한다.
 

@@ -57,36 +57,51 @@ std::string expand_tabs(std::string_view s) {
 
 void Diagnostics::error(Span span, std::string_view message, std::string_view help) {
     ++errors_;
-    pending_.push_back({false, true, span.start, render("error", span, message, help)});
+    pending_.push_back({false, true, span, std::string(message), std::string(help)});
 }
 
 void Diagnostics::error(std::string_view message) {
     ++errors_;
-    pending_.push_back({false, false, 0, sources_.at(0).path() + ": error: " + std::string(message) + "\n"});
+    pending_.push_back({false, false, {}, std::string(message), {}});
 }
 
 void Diagnostics::warning(Span span, std::string_view message, std::string_view help) {
     ++warnings_;
-    pending_.push_back({true, true, span.start, render("warning", span, message, help)});
+    pending_.push_back({true, true, span, std::string(message), std::string(help)});
+}
+
+void Diagnostics::sort_pending() {
+    // 같은 위치의 에러는 보고한 순서를 유지한다. 위치가 없는 에러는 뒤로 보낸다
+    std::stable_sort(pending_.begin(), pending_.end(), [](const Message& a, const Message& b) {
+        if (a.has_loc != b.has_loc) return a.has_loc;
+        return a.span.start < b.span.start;
+    });
 }
 
 void Diagnostics::flush() {
-    // 같은 위치의 에러는 보고한 순서를 유지한다
-    std::stable_sort(pending_.begin(), pending_.end(), [](const Entry& a, const Entry& b) {
-        if (a.has_loc != b.has_loc) return a.has_loc;
-        return a.offset < b.offset;
-    });
-    for (const Entry& e : pending_) {
+    sort_pending();
+    for (const Message& m : pending_) {
         // 에러가 있으면 경고는 보여 주지 않는다. 에러를 고치는 동안 출력이 길어지지 않게 하고,
         // 에러 때문에 생긴 엉뚱한 경고가 섞이지 않게 하기 위해서다.
-        if (e.is_warning && has_errors()) continue;
-        std::fputs(e.text.c_str(), stderr);
+        if (m.is_warning && has_errors()) continue;
+        std::fputs(render(m).c_str(), stderr);
     }
     pending_.clear();
 }
 
-std::string Diagnostics::render(std::string_view kind, Span span, std::string_view message,
-                                 std::string_view help) const {
+std::vector<Diagnostics::Message> Diagnostics::take() {
+    sort_pending();
+    std::vector<Message> out = std::move(pending_);
+    pending_.clear();
+    return out;
+}
+
+std::string Diagnostics::render(const Message& m) const {
+    if (!m.has_loc) return sources_.at(0).path() + ": error: " + m.message + "\n";
+    std::string_view kind = m.is_warning ? "warning" : "error";
+    std::string_view message = m.message;
+    std::string_view help = m.help;
+    Span span = m.span;
     const SourceFile& src_ = sources_.find(span.start);
     auto [line, col] = src_.line_col(span.start);
     std::string out = src_.path() + ":" + std::to_string(line) + ":" + std::to_string(col) + ": " +

@@ -6,6 +6,8 @@
 #                     .flags 가 있으면 그 내용을 빌드 옵션으로 쓴다 (# 뒤는 주석). 이때는 DEBUG=1 을 따르지 않는다
 # tests/errors/*.qy  컴파일이 실패해야 하고, 컴파일러의 표준 에러를 .expected 와 비교한다
 # tests/warnings/*.qy 컴파일이 성공해야 하고, 컴파일러의 표준 에러(경고)를 .expected 와 비교한다
+# tests/lsp/*.jsonl  한 줄에 하나씩 쓴 LSP 메시지를 qylang lsp에 보내고, 받은 메시지(한 줄에 하나)와
+#                     끝날 때의 종료 코드를 .expected 와 비교한다. {{ROOT}}는 저장소 경로로 바꾼다
 #
 # 사용법:
 #   tests/run.sh            전체 실행
@@ -115,6 +117,23 @@ for src in "$ROOT"/tests/warnings/*.qy; do
         continue
     fi
     check_output "$name" "${src%.qy}.expected" "$OUT/$name.actual"
+done
+
+# LSP 테스트. 메시지마다 Content-Length 헤더를 붙여 보내고, 받은 메시지에서는 헤더를 지운다
+for src in "$ROOT"/tests/lsp/*.jsonl; do
+    [ -e "$src" ] || continue
+    name="lsp_$(basename "$src" .jsonl)"
+    case "$name" in *"$FILTER"*) ;; *) continue ;; esac
+    # ${#line}이 글자 수가 아니라 바이트 수가 되도록 LC_ALL=C로 센다
+    (export LC_ALL=C
+     while IFS= read -r line; do
+        line="${line//\{\{ROOT\}\}/$ROOT}"
+        printf 'Content-Length: %d\r\n\r\n%s' "${#line}" "$line"
+     done < "$src") | "$QYLANG" lsp > "$OUT/$name.raw" 2> "$OUT/$name.stderr"
+    code=$?
+    { LC_ALL=C sed -e 's/Content-Length: [0-9]*\r$//' -e '/^\r\{0,1\}$/d' "$OUT/$name.raw" |
+        sed -e "s|$ROOT|{{ROOT}}|g" -e '$a\'; echo "exit code $code"; } > "$OUT/$name.actual"
+    check_output "$name" "${src%.jsonl}.expected" "$OUT/$name.actual"
 done
 
 echo

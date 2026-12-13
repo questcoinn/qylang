@@ -1,17 +1,18 @@
 {
   "name": "qylang",
   "displayName": "qylang",
-  "description": "qylang syntax highlighting",
+  "description": "qylang syntax highlighting and diagnostics",
   "version": "0.1.0",
   "publisher": "qylang",
   "license": "UNLICENSED",
   "private": true,
   "engines": {
-    "vscode": "^1.80.0"
+    "vscode": "^1.82.0"
   },
   "categories": [
     "Programming Languages"
   ],
+  "main": "./dist/extension.js",
   "contributes": {
     "languages": [
       {
@@ -31,14 +32,30 @@
         "scopeName": "source.qy",
         "path": "./syntaxes/qylang.tmLanguage.json"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "qylang",
+      "properties": {
+        "qylang.server.path": {
+          "type": "string",
+          "default": "qylang",
+          "description": "Path to the qylang compiler used as the language server (runs `<path> lsp`). Reload the window after changing it."
+        }
+      }
+    }
   },
   "scripts": {
+    "build": "esbuild extension.js --bundle --outfile=dist/extension.js --platform=node --format=cjs --external:vscode --minify",
+    "vscode:prepublish": "npm run build",
     "test": "vscode-tmgrammar-test test/*.qy",
     "package": "vsce package --allow-missing-repository --skip-license"
   },
   "devDependencies": {
-    "@vscode/vsce": "^3.0.0",
+    "@vscode/vsce": "^4.0.0",
+    "esbuild": "^0.28.2",
     "vscode-tmgrammar-test": "^0.1.3"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
   }
 }

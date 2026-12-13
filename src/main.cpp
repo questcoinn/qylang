@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "driver.hpp"
+#include "lsp.hpp"
 
 #ifndef QY_VERSION
 #define QY_VERSION  "x.x.x"
@@ -19,6 +20,7 @@ void print_usage() {
         stderr,
         "usage:\n"
         "  qylang build <file.qy> [-o <output>] [-g] [--backend=llvm|c] [--emit-c | --emit-ir | --emit-llvm]\n"
+        "  qylang lsp\n"
         "  qylang --version\n"
         "\n"
         "  -g               add debug info and check integer overflow; shows qylang lines and variables in a debugger (no optimization)\n"
@@ -28,6 +30,8 @@ void print_usage() {
         "  --emit-ir        print the intermediate representation (IR) instead of an executable (stdout without -o)\n"
         "  --emit-llvm      print LLVM IR instead of an executable (stdout without -o)\n"
         "  QY_CC            C compiler to use (default: cc)\n"
+        "\n"
+        "  lsp              run a language server for editors over stdin/stdout\n"
     );
 }
 
@@ -44,6 +48,14 @@ int main(int argc, char** argv) {
     if (args[0] == "--version") {
         std::printf("qylang %s\n", QY_VERSION);
         return 0;
+    }
+
+    if (args[0] == "lsp") {
+        if (args.size() > 1) {
+            std::fprintf(stderr, "qylang: lsp takes no arguments\n");
+            return 2;
+        }
+        return qy::run_lsp();
     }
 
     if (args[0] != "build") {

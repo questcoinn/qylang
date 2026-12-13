@@ -4,6 +4,9 @@
 
 #include <string>
 
+#include "diagnostic.hpp"
+#include "source.hpp"
+
 namespace qy {
 
 struct BuildOptions {
@@ -19,6 +22,15 @@ struct BuildOptions {
 
 // LLVM 백엔드를 넣고 빌드했는가
 bool have_llvm();
+
+// 에디터(LSP)용 검사. path 파일과 그 파일이 가져오는 모듈을 디스크에서 읽어 의미 분석까지 하고,
+// 메시지는 diag에 남긴다. main 함수가 없어도 에러로 보지 않는다.
+// 파일이나 표준 라이브러리를 읽지 못하면 false. 이유는 error에 넣는다.
+bool check_program(const std::string& path, SourceMap& sources, Diagnostics& diag, std::string& error);
+
+// SourceMap에 넣은 파일 경로를 디스크의 경로로 바꾼다. 표준 라이브러리 모듈은 에러 메시지에서
+// std/x.qy로 보이도록 줄인 경로로 넣기 때문이다.
+std::string disk_path(const std::string& source_path);
 
 // 성공하면 0, 실패하면 1. C 컴파일러 선택 (docs/internals/pipeline.md#드라이버)
 int run_build(const BuildOptions& opts);

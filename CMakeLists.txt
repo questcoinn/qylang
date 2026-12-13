@@ -42,6 +42,8 @@ add_executable(qylang
   src/lower.cpp
   src/ir_print.cpp
   src/codegen_c.cpp
+  src/json.cpp
+  src/lsp.cpp
 )
 
 # LLVM 백엔드는 선택 사항이다. LLVM을 찾으면 --backend=llvm을 쓸 수 있고, 없으면 C 백엔드만 쓴다.

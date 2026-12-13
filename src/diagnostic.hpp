@@ -14,6 +14,15 @@ namespace qy {
 // lexer 에러와 파서 에러가 섞여도 파일 위에서 아래 순서로 보이게 하기 위해서다.
 class Diagnostics {
 public:
+    // 보고된 메시지 하나. 위치가 없는 에러는 has_loc이 false다.
+    struct Message {
+        bool is_warning;
+        bool has_loc;
+        Span span;
+        std::string message;
+        std::string help;
+    };
+
     explicit Diagnostics(const SourceMap& sources) : sources_(sources) {}
     ~Diagnostics() { flush(); }
 
@@ -32,22 +41,20 @@ public:
     // 모아 둔 메시지를 표준 에러에 출력하고 비운다. 개수는 유지한다.
     void flush();
 
+    // 모아 둔 메시지를 출력하지 않고 소스 위치 순으로 돌려준 뒤 비운다. 에러가 있어도 경고를 빼지 않는다.
+    // 에디터(LSP)가 메시지를 직접 보여 줄 때 쓴다.
+    std::vector<Message> take();
+
     size_t error_count() const { return errors_; }
     size_t warning_count() const { return warnings_; }
     bool has_errors() const { return errors_ > 0; }
 
 private:
-    struct Entry {
-        bool is_warning;
-        bool has_loc;
-        uint32_t offset;
-        std::string text;
-    };
-
-    std::string render(std::string_view kind, Span span, std::string_view message, std::string_view help) const;
+    void sort_pending();
+    std::string render(const Message& m) const;
 
     const SourceMap& sources_;
-    std::vector<Entry> pending_;
+    std::vector<Message> pending_;
     size_t errors_ = 0;
     size_t warnings_ = 0;
 };
