@@ -614,9 +614,14 @@ private:
             case Builtin::StrContains: return "qy_str_contains(" + arg(0) + ", " + arg(1) + ")";
             case Builtin::StrStartsWith: return "qy_str_starts_with(" + arg(0) + ", " + arg(1) + ")";
             case Builtin::StrParseOk:
+                if (in.ret.is_float()) return "qy_str_parse_float_ok(" + arg(0) + ")";
                 return "qy_str_parse_ok(" + arg(0) + ", " + std::to_string(in.ret.bits()) + ", " +
                        (in.ret.is_signed() ? "true" : "false") + ")";
-            case Builtin::StrParseValue: return "(" + c_type(in.ret) + ")qy_str_parse_value(" + arg(0) + ")";
+            case Builtin::StrParseValue:
+                if (in.ret.is_float()) {
+                    return "(" + c_type(in.ret) + ")qy_str_parse_float(" + arg(0) + ", " + (in.ret == Type::F32 ? "true" : "false") + ")";
+                }
+                return "(" + c_type(in.ret) + ")qy_str_parse_value(" + arg(0) + ")";
             case Builtin::IntConv:
                 if (in.elem.is_float() && in.ret.is_integer()) {
                     // 실수 → 정수: 0 쪽으로 버리고 범위를 넘으면 끝값, NaN은 0 (C의 미정의 동작을 피한다)

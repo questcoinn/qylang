@@ -2425,10 +2425,16 @@ private:
             if (name == "to_int" && prog_.option_enum >= 0) {
                 return BuiltinSig{Builtin::StrToInt, {}, tt_.enum_of(prog_.option_enum, {Type::Int})};
             }
+            // to_i8() ~ to_u64(), to_f32(), to_f64(): 그 타입으로 읽는다
+            auto parse = [&](const IntTypeName& n) -> std::optional<BuiltinSig> {
+                if (name != std::string("to_") + n.name || prog_.option_enum < 0) return std::nullopt;
+                return BuiltinSig{Builtin::StrToInt, {}, tt_.enum_of(prog_.option_enum, {n.type})};
+            };
             for (const IntTypeName& n : kIntTypes) {
-                if (name == std::string("to_") + n.name && prog_.option_enum >= 0) {
-                    return BuiltinSig{Builtin::StrToInt, {}, tt_.enum_of(prog_.option_enum, {n.type})};
-                }
+                if (auto sig = parse(n)) return sig;
+            }
+            for (const IntTypeName& n : kFloatTypes) {
+                if (auto sig = parse(n)) return sig;
             }
             return std::nullopt;
         }
@@ -2465,6 +2471,7 @@ private:
             std::vector<std::string> names = {"len",  "byte_at",  "slice",       "split", "split_whitespace", "lines",
                                               "trim", "contains", "starts_with", "hash",  "to_int"};
             names.insert(names.end(), convs.begin(), convs.end());
+            names.insert(names.end(), {"to_f32", "to_f64"});
             return names;
         }
         convs.insert(convs.end(), {"to_f32", "to_f64"});

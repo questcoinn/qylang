@@ -54,9 +54,9 @@ enum class Builtin {
     StrTrim,
     StrContains,
     StrStartsWith,
-    StrToInt,       // Option<int>을 돌려준다. lowering이 아래 둘로 풀어서 만든다
-    StrParseOk,     // 정수로 읽을 수 있는가
-    StrParseValue,  // 읽은 정수
+    StrToInt,       // Option<정수나 실수>를 돌려준다. lowering이 아래 둘로 풀어서 만든다
+    StrParseOk,     // 그 타입으로 읽을 수 있는가
+    StrParseValue,  // 읽은 값
     // 변환
     IntConv,   // 숫자 타입끼리: x.to_u8(), n.to_f64(). 정수끼리는 감싸고, 실수→정수는 끝값으로 고정한다
     WrapAdd,   // a.wrapping_add(b): -g에서도 늘 감싼다. lowering이 Binary로 바꾼다

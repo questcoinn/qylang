@@ -892,10 +892,16 @@ private:
             case Builtin::StrStartsWith:
                 return truthy(b_.CreateCall(rt("qyl_str_starts_with", i64_, {ptr_, ptr_}), {sarg(0), sarg(1)}));
             case Builtin::StrParseOk:
+                if (in.ret.is_float()) return truthy(b_.CreateCall(rt("qyl_str_parse_float_ok", i64_, {ptr_}), {sarg(0)}));
                 return truthy(b_.CreateCall(rt("qyl_str_parse_ok", i64_, {ptr_, i64_, i64_}),
                                             {sarg(0), llvm::ConstantInt::get(i64_, static_cast<uint64_t>(in.ret.bits())),
                                              llvm::ConstantInt::get(i64_, in.ret.is_signed() ? 1 : 0)}));
             case Builtin::StrParseValue:
+                if (in.ret.is_float()) {
+                    llvm::Value* d = b_.CreateCall(rt("qyl_str_parse_float", b_.getDoubleTy(), {ptr_, i64_}),
+                                                   {sarg(0), llvm::ConstantInt::get(i64_, in.ret == Type::F32 ? 1 : 0)});
+                    return in.ret == Type::F32 ? b_.CreateFPTrunc(d, ty(in.ret)) : d;
+                }
                 return b_.CreateTrunc(b_.CreateCall(rt("qyl_str_parse_value", i64_, {ptr_}), {sarg(0)}), ty(in.ret));
             case Builtin::IntConv: return num_conv(arg(0), in.elem, in.ret);
             case Builtin::FloatToStr:

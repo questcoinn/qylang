@@ -86,6 +86,9 @@ qy_str qy_bool_to_str(bool v);
 bool qy_str_parse_ok(qy_str s, int64_t bits, bool is_signed);
 /* qy_str_parse_ok가 참일 때 읽은 값 (2의 보수 비트) */
 int64_t qy_str_parse_value(qy_str s);
+/* 실수로 읽을 수 있는가, 읽은 값 (to_f64, to_f32) */
+bool qy_str_parse_float_ok(qy_str s);
+double qy_str_parse_float(qy_str s, bool is_f32);
 
 /* Hash 트레잇 */
 int64_t qy_hash_int(int64_t v);

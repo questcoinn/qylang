@@ -44,6 +44,8 @@ int64_t qyl_str_parse_ok(const qy_str *s, int64_t bits, int64_t is_signed) {
     return qy_str_parse_ok(*s, bits, is_signed != 0);
 }
 int64_t qyl_str_parse_value(const qy_str *s) { return qy_str_parse_value(*s); }
+int64_t qyl_str_parse_float_ok(const qy_str *s) { return qy_str_parse_float_ok(*s); }
+double qyl_str_parse_float(const qy_str *s, int64_t is_f32) { return qy_str_parse_float(*s, is_f32 != 0); }
 int64_t qyl_hash_str(const qy_str *s) { return qy_hash_str(*s); }
 
 void qyl_args(qy_arr *out) { *out = qy_args(); }

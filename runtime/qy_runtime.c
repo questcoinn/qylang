@@ -413,6 +413,43 @@ int64_t qy_str_parse_value(qy_str s) {
     return neg ? (int64_t)(0 - v) : (int64_t)v;
 }
 
+/* 실수 표기인가: [+-]? 숫자+ (. 숫자+)? ([eE] [+-]? 숫자+)?, [+-]?inf, NaN.
+   실수의 to_str()이 쓰는 표기를 모두 받는다 (docs/spec/data.md#문자열) */
+bool qy_str_parse_float_ok(qy_str s) {
+    int64_t i = 0, n = s.len;
+    const char *p = s.ptr;
+    if (n == 3 && memcmp(p, "NaN", 3) == 0) return true;
+    if (i < n && (p[i] == '+' || p[i] == '-')) i++;
+    if (n - i == 3 && memcmp(p + i, "inf", 3) == 0) return true;
+    int64_t start = i;
+    while (i < n && p[i] >= '0' && p[i] <= '9') i++;
+    if (i == start) return false;
+    if (i < n && p[i] == '.') {
+        start = ++i;
+        while (i < n && p[i] >= '0' && p[i] <= '9') i++;
+        if (i == start) return false;
+    }
+    if (i < n && (p[i] == 'e' || p[i] == 'E')) {
+        i++;
+        if (i < n && (p[i] == '+' || p[i] == '-')) i++;
+        start = i;
+        while (i < n && p[i] >= '0' && p[i] <= '9') i++;
+        if (i == start) return false;
+    }
+    return i == n;
+}
+
+/* qy_str_parse_float_ok가 참일 때 읽은 값. 범위를 넘으면 inf다. f32는 f32에서 가장 가까운 값으로 읽는다
+   (double로 읽고 다시 줄이면 두 번 반올림해 틀릴 수 있다) */
+double qy_str_parse_float(qy_str s, bool is_f32) {
+    if (s.len == 3 && memcmp(s.ptr, "NaN", 3) == 0) return NAN;
+    char small[64];
+    char *buf = s.len < (int64_t)sizeof small ? small : qy_alloc_bytes(s.len + 1);
+    memcpy(buf, s.ptr, (size_t)s.len);
+    buf[s.len] = 0;
+    return is_f32 ? (double)strtof(buf, NULL) : strtod(buf, NULL);
+}
+
 /* splitmix64의 섞는 단계. 비슷한 정수도 고르게 흩어진다 */
 int64_t qy_hash_int(int64_t v) {
     uint64_t x = (uint64_t)v + 0x9E3779B97F4A7C15ULL;
