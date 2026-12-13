@@ -17,15 +17,19 @@ tests/errors/infer_return.qy:28:5: error: the expression at the end of function 
 tests/errors/infer_return.qy:36:9: error: the expression at the end of function 'Counter.get' produces a value of type int, but the function has no return type
  36 |         self.n
     |         ^^^^^^
-    = help: methods need a written return type; write it after the parameters: => int
-tests/errors/infer_return.qy:45:5: error: return value: expected int, found str
- 45 |     "하나"
+    = help: methods of exported types need a written return type; write it after the parameters: => int
+tests/errors/infer_return.qy:44:8: error: cannot infer the return type of method 'Node.deepest' because it calls itself (directly or through other functions)
+ 44 |     fn deepest(self) {
+    |        ^^^^^^^
+    = help: write the return type after the parameters (e.g. => int)
+tests/errors/infer_return.qy:57:5: error: return value: expected int, found str
+ 57 |     "하나"
     |     ^^^^^^
-tests/errors/infer_return.qy:53:1: error: function 'partial' must return a value of type int, but its body ends without one
- 53 | }
+tests/errors/infer_return.qy:65:1: error: function 'partial' must return a value of type int, but its body ends without one
+ 65 | }
     | ^
-tests/errors/infer_return.qy:57:5: error: cannot infer the element type of an empty array
- 57 |     []
+tests/errors/infer_return.qy:69:5: error: cannot infer the element type of an empty array
+ 69 |     []
     |     ^^
     = help: add a type annotation (e.g. let v: [int] = [])
-aborting due to 8 errors
+aborting due to 9 errors

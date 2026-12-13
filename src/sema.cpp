@@ -159,10 +159,10 @@ public:
         collect_signatures();
         check_impls();
         check_main();
-        // 반환 타입을 추론하는 함수는 부르는 함수보다 먼저 검사한다
-        for (FnId f : inference_order()) check_fn(prog_.fns[f]);
+        // 반환 타입을 추론하는 함수는 처음 불릴 때 먼저 검사한다(need_ret_type). 이미 검사했으면 건너뛴다
+        fn_check_.assign(prog_.fns.size(), FnCheck::NotYet);
         for (size_t i = 0; i < prog_.fns.size(); ++i) {
-            if (prog_.fns[i].has_body && !prog_.fns[i].infer_ret) check_fn(prog_.fns[i]);
+            if (prog_.fns[i].has_body && fn_check_[i] == FnCheck::NotYet) check_fn(prog_.fns[i]);
         }
     }
 
@@ -455,10 +455,12 @@ private:
                 fn.param_types.push_back(is_self ? self_type : resolve_type(fn.params[p].type));
             }
             fn.ret_type = fn.ret ? resolve_type(*fn.ret) : Type::Unit;
-            // 공개하지 않은 함수는 반환 타입을 적지 않으면 본문에서 추론한다. 메서드와 main은 빼고,
-            // 공개 함수는 모듈 밖에 보이는 약속이라 적게 한다 (docs/spec/control-flow.md#함수)
-            fn.infer_ret = !fn.ret && !fn.exported && fn.owner_kind == OwnerKind::None && fn.has_body &&
-                           !(fn.name == "main" && fn.module == 0);
+            // 공개하지 않은 함수와 공개하지 않은 타입의 메서드는 반환 타입을 적지 않으면 본문에서 추론한다.
+            // 공개한 것은 모듈 밖에 보이는 약속이라 적게 한다 (docs/spec/control-flow.md#함수)
+            bool private_owner = (fn.owner_kind == OwnerKind::None && !fn.exported) ||
+                                 (fn.owner_kind == OwnerKind::Struct && !prog_.structs[fn.owner_decl].exported) ||
+                                 (fn.owner_kind == OwnerKind::Enum && !prog_.enums[fn.owner_decl].exported);
+            fn.infer_ret = !fn.ret && fn.has_body && private_owner && !(fn.name == "main" && fn.module == 0 && !fn.is_method());
             ctx_ = nullptr;
 
             switch (fn.owner_kind) {
@@ -617,7 +619,8 @@ private:
             if (!is_self && i < fn.param_types.size()) out += ": " + type_name(fn.param_types[i]);
         }
         out += ")";
-        if (fn.ret_type != Type::Unit) out += " => " + type_name(fn.ret_type);
+        // 아직 추론하지 않은 반환 타입은 보여 주지 않는다
+        if (fn.ret_type != Type::Unit && !shallow(fn.ret_type).is_var()) out += " => " + type_name(fn.ret_type);
         return out;
     }
 
@@ -1221,6 +1224,10 @@ private:
     // ================= 함수 검사 =================
 
     void check_fn(FnDecl& fn) {
+        auto id = static_cast<FnId>(&fn - prog_.fns.data());
+        fn_check_[id] = FnCheck::InProgress;
+        checking_.push_back(id);
+        var_base_ = tt_.var_count();
         fn_ = &fn;
         module_ = fn.module;
         ctx_ = &fn.type_params;
@@ -1243,7 +1250,7 @@ private:
             declare(p.name, p.name_span, fn.param_types[i], is_mut, /*is_param=*/true);
         }
         // 추론할 반환 타입은 return 값, ?, 마지막 식과 맞춰 가며 정한다
-        bool infer = fn.infer_ret && fn.ret_type != Type::Error;
+        bool infer = fn.infer_ret;
         // 출처(origin)를 남기지 않는다. 정해지지 않으면 그 원인이 된 식([], None 등)이 에러를 낸다
         if (infer) fn.ret_type = tt_.new_var();
 
@@ -1255,6 +1262,7 @@ private:
             unify(fn.ret_type, body == Type::Never || body == Type::Error ? Type::Unit : body);
         }
         if (infer) fn.ret_type = shallow(fn.ret_type);
+        if (recursive_.count(id)) fn.ret_type = Type::Error;  // 이미 에러를 냈다
 
         if (!(body == Type::Never || body == Type::Error || fn.ret_type == Type::Error)) {
             if (fn.ret_type == Type::Unit) {
@@ -1274,138 +1282,50 @@ private:
         if (infer) fn.ret_type = tt_.zonk(fn.ret_type);
         warn_unused_locals(fn);
         ctx_ = nullptr;
+        checking_.pop_back();
+        fn_check_[id] = FnCheck::Done;
     }
 
     std::string no_return_type_help(const FnDecl& fn, Type body) const {
         if (fn.name == "main" && fn.module == 0 && !fn.is_method()) return {};  // main은 값을 돌려줄 수 없다
-        std::string why = fn.exported         ? "exported functions need a written return type; "
-                          : fn.is_method()    ? "methods need a written return type; "
-                                              : "";
+        std::string why = fn.owner_kind == OwnerKind::TraitImpl ? "methods that implement a trait need a written return type; "
+                          : fn.is_method()                       ? "methods of exported types need a written return type; "
+                          : fn.exported                          ? "exported functions need a written return type; "
+                                                                 : "";
         return why + "write it after the parameters: => " + type_name(body);
     }
 
-    // 반환 타입을 추론하는 함수를 검사할 순서: 부르는 함수보다 불리는 함수가 먼저다.
-    // 공개하지 않은 함수는 같은 모듈에서 이름으로만 부를 수 있으므로 본문의 호출 이름만 보면 된다.
-    // 자기 자신이나 서로를 부르면 반환 타입을 알기 전에 써야 하므로 에러로 하고 Error 타입으로 둔다.
-    std::vector<FnId> inference_order() {
-        std::vector<FnId> order;
-        std::vector<int> state(prog_.fns.size(), 0);  // 0: 아직, 1: 보는 중, 2: 끝
-        std::vector<FnId> stack;
-        std::function<void(FnId)> visit = [&](FnId f) {
-            state[f] = 1;
-            stack.push_back(f);
-            std::vector<std::string> names;
-            collect_calls(prog_.fns[f].body, names);
-            for (const std::string& name : names) {
-                auto it = items_[prog_.fns[f].module].find(name);
-                if (it == items_[prog_.fns[f].module].end() || it->second.kind != Item::Kind::Fn) continue;
-                FnId g = it->second.id;
-                if (!prog_.fns[g].infer_ret) continue;
-                if (state[g] == 1) {
-                    // 순환에 든 함수 모두
-                    for (auto it = std::find(stack.begin(), stack.end(), g); it != stack.end(); ++it) report_recursive(*it);
-                } else if (state[g] == 0) {
-                    visit(g);
-                }
+    // 반환 타입을 쓰기 전에 부른다. 반환 타입을 추론하는 함수를 아직 검사하지 않았으면 지금 검사한다.
+    // 검사하는 중인 함수를 다시 만나면 자기 자신이나 서로를 부르는 것이다. 반환 타입을 알기 전에 써야
+    // 하므로 그 순환의 함수마다 에러를 낸다
+    void need_ret_type(FnId f) {
+        if (!prog_.fns[f].infer_ret || fn_check_[f] == FnCheck::Done) return;
+        if (fn_check_[f] == FnCheck::InProgress) {
+            for (auto it = std::find(checking_.begin(), checking_.end(), f); it != checking_.end(); ++it) {
+                report_recursive(*it);
             }
-            stack.pop_back();
-            state[f] = 2;
-            order.push_back(f);
-        };
-        for (size_t i = 0; i < prog_.fns.size(); ++i) {
-            if (prog_.fns[i].infer_ret && state[i] == 0) visit(static_cast<FnId>(i));
+            return;
         }
-        return order;
+        SavedFnState saved = save_fn_state();
+        check_fn(prog_.fns[f]);
+        restore_fn_state(std::move(saved));
     }
 
     void report_recursive(FnId f) {
-        FnDecl& fn = prog_.fns[f];
-        if (fn.ret_type == Type::Error) return;
-        fn.ret_type = Type::Error;
-        diag_.error(fn.name_span, "cannot infer the return type of function '" + fn.name + "' because it calls itself (directly or through other functions)",
+        if (recursive_.count(f)) return;
+        recursive_.insert(f);
+        const FnDecl& fn = prog_.fns[f];
+        diag_.error(fn.name_span, "cannot infer the return type of " + std::string(fn.is_method() ? "method" : "function") + " '" +
+                                      fn.display_name() + "' because it calls itself (directly or through other functions)",
                     "write the return type after the parameters (e.g. => int)");
     }
 
-    static void collect_calls(const Block& b, std::vector<std::string>& out) {
-        for (const Stmt& s : b.stmts) collect_calls(s, out);
-        if (b.tail) collect_calls(*b.tail, out);
-    }
-
-    static void collect_calls(const Stmt& s, std::vector<std::string>& out) {
-        std::visit(
-            [&](const auto& k) {
-                using K = std::decay_t<decltype(k)>;
-                if constexpr (std::is_same_v<K, ExprStmt>) {
-                    collect_calls(*k.expr, out);
-                } else if constexpr (std::is_same_v<K, LetStmt>) {
-                    if (k.init) collect_calls(*k.init, out);
-                } else if constexpr (std::is_same_v<K, AssignStmt>) {
-                    collect_calls(*k.target, out);
-                    collect_calls(*k.value, out);
-                } else if constexpr (std::is_same_v<K, ReturnStmt>) {
-                    if (k.value) collect_calls(*k.value, out);
-                } else if constexpr (std::is_same_v<K, WhileStmt>) {
-                    collect_calls(*k.cond, out);
-                    collect_calls(k.body, out);
-                } else if constexpr (std::is_same_v<K, ForStmt>) {
-                    collect_calls(*k.iter, out);
-                    if (k.range_end) collect_calls(*k.range_end, out);
-                    collect_calls(k.body, out);
-                }
-            },
-            s.kind);
-    }
-
-    static void collect_calls(const Expr& e, std::vector<std::string>& out) {
-        std::visit(
-            [&](const auto& k) {
-                using K = std::decay_t<decltype(k)>;
-                if constexpr (std::is_same_v<K, UnaryExpr>) {
-                    collect_calls(*k.operand, out);
-                } else if constexpr (std::is_same_v<K, BinaryExpr>) {
-                    collect_calls(*k.lhs, out);
-                    collect_calls(*k.rhs, out);
-                } else if constexpr (std::is_same_v<K, CallExpr>) {
-                    if (auto* n = std::get_if<NameExpr>(&k.callee->kind)) out.push_back(n->name);
-                    collect_calls(*k.callee, out);
-                    for (const ExprPtr& a : k.args) collect_calls(*a, out);
-                } else if constexpr (std::is_same_v<K, FieldExpr>) {
-                    collect_calls(*k.base, out);
-                } else if constexpr (std::is_same_v<K, IndexExpr>) {
-                    collect_calls(*k.base, out);
-                    collect_calls(*k.index, out);
-                } else if constexpr (std::is_same_v<K, StructLit>) {
-                    for (const StructLitField& f : k.fields) collect_calls(*f.value, out);
-                } else if constexpr (std::is_same_v<K, EnumLit>) {
-                    for (const ExprPtr& a : k.args) collect_calls(*a, out);
-                } else if constexpr (std::is_same_v<K, ArrayLit>) {
-                    for (const ExprPtr& a : k.elems) collect_calls(*a, out);
-                } else if constexpr (std::is_same_v<K, ArrayFill>) {
-                    collect_calls(*k.elem, out);
-                    collect_calls(*k.count, out);
-                } else if constexpr (std::is_same_v<K, IfExpr>) {
-                    collect_calls(*k.cond, out);
-                    collect_calls(k.then_block, out);
-                    if (k.else_expr) collect_calls(*k.else_expr, out);
-                } else if constexpr (std::is_same_v<K, BlockExpr>) {
-                    collect_calls(k.block, out);
-                } else if constexpr (std::is_same_v<K, MatchExpr>) {
-                    collect_calls(*k.scrutinee, out);
-                    for (const MatchArm& arm : k.arms) {
-                        if (arm.guard) collect_calls(*arm.guard, out);
-                        collect_calls(*arm.body, out);
-                    }
-                } else if constexpr (std::is_same_v<K, TryExpr>) {
-                    collect_calls(*k.inner, out);
-                }
-            },
-            e.kind);
-    }
 
     // 함수 검사가 끝나면 추론 변수를 실제 타입으로 바꾼다. 정해지지 않은 변수는 에러다.
     void finish_inference(FnDecl& fn) {
         // 정해지지 않은 정수 리터럴은 int다
         for (auto [v, kind] : tt_.num_vars()) {
+            if (v.id < var_base_) continue;  // 먼저 검사하던 함수의 변수 (그 함수가 끝날 때 정한다)
             Type t = shallow(v);
             if (t.is_var()) tt_.bind(t, kind == TypeTable::NumVar::Int ? Type::Int : Type::F64);
         }
@@ -2187,6 +2107,8 @@ private:
                 return Type::Error;
             }
             std::optional<PathRes> base = resolve_path(*field->base);
+            // Light.Red.name(): 값이 없는 변형은 값이므로 메서드를 부를 수 있다
+            if (base && base->kind == PathRes::Kind::Variant) return check_method_call(e, call, *field);
             if (base) {
                 if (base->kind == PathRes::Kind::Struct || base->kind == PathRes::Kind::Enum) {
                     return check_static_call(e, call, *field, *base);
@@ -2306,12 +2228,14 @@ private:
 
     // call.fn이 정해진 호출을 마무리한다. targs: 함수의 타입 매개변수에 넣을 타입
     Type finish_call(Expr& e, CallExpr& call, const std::vector<Type>& targs, bool receiver, const std::string& what) {
+        need_ret_type(call.fn);
         const FnDecl& target = prog_.fns[call.fn];
         std::vector<Type> params;
         for (size_t i = receiver ? 1 : 0; i < target.param_types.size(); ++i) {
             params.push_back(tt_.subst(target.param_types[i], targs));
         }
-        Type ret = tt_.subst(target.ret_type, targs);
+        // 반환 타입을 추론하는 중인 함수(재귀)는 에러 타입으로 본다
+        Type ret = fn_check_[call.fn] == FnCheck::InProgress && target.infer_ret ? Type::Error : tt_.subst(target.ret_type, targs);
         // 결과가 들어갈 자리의 타입을 먼저 맞춰 보면 인자의 타입을 더 잘 정할 수 있다 (예: let v: [int] = empty())
         if (shallow(hint_) != Type::Error && !targs.empty()) unify(ret, hint_);
         call.type_args = targs;
@@ -3332,6 +3256,13 @@ private:
     int module_ = 0;                                  // 지금 보고 있는 모듈
     const std::vector<TypeParamInfo>* ctx_ = nullptr;  // 지금 보이는 타입 매개변수
 
+    // 함수 검사 상태 (반환 타입 추론용)
+    enum class FnCheck : uint8_t { NotYet, InProgress, Done };
+    std::vector<FnCheck> fn_check_;
+    std::vector<FnId> checking_;           // 검사 중인 함수들. 바깥 것이 앞이다
+    std::unordered_set<FnId> recursive_;   // 반환 타입을 추론하다 순환을 만나 에러를 낸 함수
+    int var_base_ = 0;                     // 지금 함수에서 처음 만든 추론 변수 번호
+
     // 지금 검사 중인 함수
     FnDecl* fn_ = nullptr;
     std::vector<std::unordered_map<std::string, LocalId>> scopes_;
@@ -3351,6 +3282,58 @@ private:
     BindMode bind_mode_ = BindMode::Declare;
     std::unordered_map<std::string, LocalId>* pat_bindings_ = nullptr;
     std::unordered_set<std::string> rebound_;
+
+    // 검사 중인 함수의 상태. 다른 함수를 먼저 검사할 때 저장했다가 되돌린다
+    struct SavedFnState {
+        FnDecl* fn;
+        int module;
+        const std::vector<TypeParamInfo>* ctx;
+        const std::vector<TypeParamInfo>* param_names;
+        std::vector<std::unordered_map<std::string, LocalId>> scopes;
+        int loop_depth;
+        Type hint;
+        std::vector<VarOrigin> origins;
+        std::vector<Obligation> obligations;
+        std::unordered_set<int> never_vars;
+        std::vector<Expr*> int_lits;
+        std::vector<Pattern*> int_pats;
+        std::vector<Expr*> float_lits;
+        std::vector<Expr*> negs;
+        std::unordered_set<LocalId> pattern_locals;
+        BindMode bind_mode;
+        std::unordered_map<std::string, LocalId>* pat_bindings;
+        std::unordered_set<std::string> rebound;
+        int var_base;
+    };
+
+    SavedFnState save_fn_state() {
+        return {fn_, module_, ctx_, tt_.param_names, std::move(scopes_), loop_depth_, hint_, std::move(origins_),
+                std::move(obligations_), std::move(never_vars_), std::move(int_lits_), std::move(int_pats_),
+                std::move(float_lits_), std::move(negs_), std::move(pattern_locals_), bind_mode_, pat_bindings_,
+                std::move(rebound_), var_base_};
+    }
+
+    void restore_fn_state(SavedFnState&& s) {
+        fn_ = s.fn;
+        module_ = s.module;
+        ctx_ = s.ctx;
+        tt_.param_names = s.param_names;
+        scopes_ = std::move(s.scopes);
+        loop_depth_ = s.loop_depth;
+        hint_ = s.hint;
+        origins_ = std::move(s.origins);
+        obligations_ = std::move(s.obligations);
+        never_vars_ = std::move(s.never_vars);
+        int_lits_ = std::move(s.int_lits);
+        int_pats_ = std::move(s.int_pats);
+        float_lits_ = std::move(s.float_lits);
+        negs_ = std::move(s.negs);
+        pattern_locals_ = std::move(s.pattern_locals);
+        bind_mode_ = s.bind_mode;
+        pat_bindings_ = s.pat_bindings;
+        rebound_ = std::move(s.rebound);
+        var_base_ = s.var_base;
+    }
 };
 
 }  // namespace

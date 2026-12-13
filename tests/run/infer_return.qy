@@ -1,4 +1,4 @@
-// 공개하지 않은 함수는 반환 타입을 적지 않으면 본문에서 추론한다
+// 공개하지 않은 함수와 공개하지 않은 타입의 메서드는 반환 타입을 적지 않으면 본문에서 추론한다
 import std.io
 
 // 부르는 함수가 먼저 와도 된다
@@ -50,6 +50,57 @@ fn origin() {
     Point { x: 0, y: 0 }
 }
 
+// 메서드: 뒤에 선언한 메서드를 불러도 된다
+struct Rect {
+    w: int,
+    h: int,
+} impl {
+    fn square(n: int) {
+        Rect { w: n, h: n }
+    }
+
+    fn area(self) {
+        self.w * self.h
+    }
+
+    fn describe(self) {
+        "넓이 " + self.area().to_str() + ", 둘레 " + self.perimeter().to_str()
+    }
+
+    fn perimeter(self) {
+        2 * (self.w + self.h)
+    }
+}
+
+// 제네릭 타입의 메서드
+struct Pair<A, B> {
+    a: A,
+    b: B,
+} impl {
+    fn swap(self) {
+        Pair { a: self.b, b: self.a }
+    }
+}
+
+enum Light {
+    Red,
+    Green,
+} impl {
+    fn next(self) {
+        match self {
+            Light.Red => Light.Green
+            Light.Green => Light.Red
+        }
+    }
+
+    fn name(self) {
+        match self {
+            Light.Red => "빨강"
+            Light.Green => "초록"
+        }
+    }
+}
+
 fn find(xs: [str], want: str) {
     for i, x in xs {
         if x == want {
@@ -85,4 +136,8 @@ fn main() {
     io.print(double_text("21").unwrap_or(0))
     io.print(double_text("x").unwrap_or(-1))
     greet("qylang")
+    io.print(Rect.square(3).describe())
+    let pair = Pair { a: 1, b: "하나" }.swap()
+    io.print(pair.a + " " + pair.b.to_str())
+    io.print(Light.Red.next().name())
 }

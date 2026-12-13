@@ -182,6 +182,7 @@ public:
 
     // ---- 타입 추론 변수 ----
     Type new_var();
+    int var_count() const { return static_cast<int>(vars_.size()); }
     // 변수를 따라가 바깥쪽 타입을 얻는다 (안쪽은 그대로)
     Type resolve(Type t) const;
     // 안쪽까지 모두 따라간 타입. 아직 정해지지 않은 변수는 그대로 남는다

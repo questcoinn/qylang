@@ -28,12 +28,24 @@ export fn add(x: int, y: int) {
     x + y
 }
 
-struct Counter {
+// 공개 타입의 메서드도 추론하지 않는다
+export struct Counter {
     n: int,
 } impl {
-    // 메서드도 추론하지 않는다
     fn get(self) {
         self.n
+    }
+}
+
+// 메서드도 자기 자신을 부르면 반환 타입을 적어야 한다
+struct Node {
+    depth: int,
+} impl {
+    fn deepest(self) {
+        if self.depth == 0 {
+            return 0
+        }
+        Node { depth: self.depth - 1 }.deepest() + 1
     }
 }
 
@@ -60,6 +72,7 @@ fn empty() {
 fn main() {
     io.print(fib(10))
     io.print(is_even(4))
+    io.print(Node { depth: 2 }.deepest())
     io.print(mixed(true))
     io.print(partial(true))
     let _e = empty()
