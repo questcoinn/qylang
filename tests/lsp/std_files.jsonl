@@ -1,0 +1,10 @@
+# 표준 라이브러리 파일을 열면 그 std 모듈로 검사한다. prelude를 두 번 읽거나 내부 함수를 막으면 안 된다
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://{{ROOT}}/std/prelude.qy","languageId":"qylang","version":1,"text":"{{FILE:std/prelude.qy}}"}}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://{{ROOT}}/std/io.qy","languageId":"qylang","version":1,"text":"{{FILE:std/io.qy}}"}}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://{{ROOT}}/std/map.qy","languageId":"qylang","version":1,"text":"{{FILE:std/map.qy}}"}}}
+# 표준 라이브러리 파일에 에러가 있으면 그 파일의 진단으로 보낸다
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://{{ROOT}}/std/env.qy","languageId":"qylang","version":1,"text":"export fn args() => [str] {\n    1\n}\n"}}}
+{"jsonrpc":"2.0","id":2,"method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}

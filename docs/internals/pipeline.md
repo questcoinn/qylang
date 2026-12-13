@@ -23,6 +23,7 @@
 
 - 처음 컴파일한 파일에서 시작해 `import`를 따라가며 필요한 모듈을 모두 읽는다. `import geometry.point`는 처음 파일의 폴더 기준 `geometry/point.qy`, `import std.map`은 표준 라이브러리 폴더의 `map.qy`다.
 - 모든 모듈은 `std/prelude.qy`를 가져오기 없이 쓴다.
+- 처음 파일이 표준 라이브러리 폴더 바로 안의 파일이면(에디터에서 `std/io.qy`를 열 때) `main`이 아니라 그 std 모듈(`std.io`)로 읽는다. 사용자 모듈로 읽으면 내부 함수(`__qy_*`)를 쓸 수 없다는 에러가 난다. 처음 파일이 prelude 자신이면 prelude를 다시 읽지 않는다. 두 번 읽으면 `Option`이 둘 생겨, `impl Option` 안의 `self`와 패턴의 `Some`이 서로 다른 타입이 된다.
 - 표준 라이브러리 폴더는 빌드할 때 CMake가 `QY_STD_DIR`로 정하고, 실행할 때 환경 변수 `QY_STD`로 바꿀 수 있다.
 - 문법 에러가 있으면 AST가 불완전하므로 의미 분석을 하지 않는다.
 

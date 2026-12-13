@@ -1,0 +1,7 @@
+{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"textDocumentSync":{"openClose":true,"change":1,"save":{"includeText":false}},"definitionProvider":true,"completionProvider":{"triggerCharacters":["."]}},"serverInfo":{"name":"qylang"}}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://{{ROOT}}/std/prelude.qy","diagnostics":[]}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://{{ROOT}}/std/io.qy","diagnostics":[]}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://{{ROOT}}/std/map.qy","diagnostics":[]}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://{{ROOT}}/std/env.qy","diagnostics":[{"range":{"start":{"line":1,"character":4},"end":{"line":1,"character":5}},"severity":1,"source":"qylang","message":"return value: expected [str], found int"}]}}
+{"jsonrpc":"2.0","id":2,"result":null}
+exit code 0

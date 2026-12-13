@@ -184,21 +184,36 @@ public:
 
     bool load_program(const std::string& entry_path, const std::string& entry_text, std::string& error) {
         root_ = fs::path(entry_path).parent_path();
-        int main_module = add_module("main", entry_path, entry_text, false);
-        std::string prelude_path = (fs::path(std_dir()) / "prelude.qy").string();
-        std::optional<std::string> prelude = read(prelude_path);
-        if (!prelude) {
-            error = "cannot find standard library: " + prelude_path;
-            return false;
+        // 시작 파일이 표준 라이브러리 파일이면(에디터에서 std/io.qy를 열 때) 그 std 모듈로 읽는다.
+        // 사용자 모듈로 읽으면 내부 함수(__qy_*)를 쓸 수 없고, prelude는 두 번 읽혀 Option이 둘이 된다
+        std::optional<std::string> std_name = std_module_name(entry_path);
+        int main_module = std_name ? add_module("std." + *std_name, "std/" + *std_name + ".qy", entry_text, true)
+                                   : add_module("main", entry_path, entry_text, false);
+        int prelude_module = main_module;
+        if (std_name != "prelude") {
+            std::string prelude_path = (fs::path(std_dir()) / "prelude.qy").string();
+            std::optional<std::string> prelude = read(prelude_path);
+            if (!prelude) {
+                error = "cannot find standard library: " + prelude_path;
+                return false;
+            }
+            prelude_module = add_module("std.prelude", "std/prelude.qy", *prelude, true);
         }
-        int prelude_module = add_module("std.prelude", "std/prelude.qy", *prelude, true);
         prog_.modules[prelude_module].is_prelude = true;
         resolve_imports(prelude_module);
-        resolve_imports(main_module);
+        if (main_module != prelude_module) resolve_imports(main_module);
         return true;
     }
 
 private:
+    // path가 표준 라이브러리 폴더 바로 안의 .qy 파일이면 모듈 이름(io, prelude 등)
+    static std::optional<std::string> std_module_name(const std::string& path) {
+        fs::path p = fs::absolute(path).lexically_normal();
+        fs::path dir = fs::absolute(std_dir()).lexically_normal();
+        if (p.extension() != ".qy" || p.parent_path() != dir) return std::nullopt;
+        return p.stem().string();
+    }
+
     int add_module(const std::string& module_path, const std::string& display_path, const std::string& text,
                    bool is_std) {
         int id = static_cast<int>(prog_.modules.size());
