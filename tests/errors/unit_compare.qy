@@ -1,0 +1,10 @@
+// ()는 값이 아니라서 == 의 피연산자로 바로 쓸 수 없다
+import std.io
+
+fn nothing() {
+}
+
+fn main() {
+    io.print(() == ())
+    io.print(nothing() != nothing())
+}

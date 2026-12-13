@@ -1,0 +1,28 @@
+// 값 안에 든 NaN도 어떤 값과도 같지 않다. 구조 비교는 원소마다 실수 비교를 한다
+import std.io
+
+struct Point {
+    x: f64,
+    y: f64,
+}
+
+enum Reading {
+    Value(f32),
+    Missing,
+}
+
+fn main() {
+    let zero = 0.0
+    let nan = zero / zero
+    let a = [1.0, nan]
+    io.print(a == a)
+    io.print(a != a)
+    io.print([1.0, 2.0] == [1.0, 2.0])
+    io.print(Some(nan) == Some(nan))
+    let p = Point { x: nan, y: 0.0 }
+    io.print(p == p)
+    io.print(Point { x: 1.0, y: 0.0 } == Point { x: 1.0, y: 0.0 })
+    let r = Reading.Value(nan.to_f32())
+    io.print(r == r)
+    io.print(Reading.Missing == Reading.Missing)
+}

@@ -1,0 +1,7 @@
+tests/errors/unit_compare.qy:8:14: error: operator '==': expected a value, found ()
+ 8 |     io.print(() == ())
+   |              ^^
+tests/errors/unit_compare.qy:9:14: error: operator '!=': expected a value, found ()
+ 9 |     io.print(nothing() != nothing())
+   |              ^^^^^^^^^
+aborting due to 2 errors

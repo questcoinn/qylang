@@ -1,0 +1,25 @@
+// 값 안에 든 ()는 항상 같다
+import std.io
+
+struct Tagged {
+    n: int,
+    u: (),
+}
+
+fn same<T: Eq>(a: T, b: T) => bool {
+    a == b
+}
+
+fn done() => Result<(), str> {
+    Ok(())
+}
+
+fn main() {
+    io.print(done() == Ok(()))
+    io.print(done() != Err("실패"))
+    let o: Option<()> = Some(())
+    io.print(o == Some(()))
+    io.print(same((), ()))
+    io.print(Tagged { n: 1, u: () } == Tagged { n: 1, u: () })
+    io.print(Tagged { n: 1, u: () } == Tagged { n: 2, u: () })
+}
