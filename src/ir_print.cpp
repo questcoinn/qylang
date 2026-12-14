@@ -125,15 +125,19 @@ private:
         if (auto* b = std::get_if<Binary>(&rv)) {
             return value(b->lhs) + " " + bin_op_text(b->op) + " " + value(b->rhs) + (b->checked ? " (checked)" : "");
         }
-        if (auto* c = std::get_if<Call>(&rv)) {
+        auto call_args = [&](const std::vector<Arg>& args) {
             std::string a;
-            for (const Arg& arg : c->args) {
+            for (const Arg& arg : args) {
                 if (!a.empty()) a += ", ";
                 auto* p = std::get_if<Place>(&arg);
                 a += p ? "&mut " + place(*p) : value(std::get<Value>(arg));
             }
-            return prog_.fns[c->fn].name + "(" + a + ")";
-        }
+            return "(" + a + ")";
+        };
+        if (auto* c = std::get_if<Call>(&rv)) return prog_.fns[c->fn].name + call_args(c->args);
+        // 함수 값: fn 이름. 함수 값 호출: (값)(인자)
+        if (auto* f = std::get_if<FnValue>(&rv)) return "fn " + prog_.fns[f->fn].name;
+        if (auto* c = std::get_if<CallValue>(&rv)) return "(" + value(c->callee) + ")" + call_args(c->args);
         if (auto* in = std::get_if<Intrinsic>(&rv)) {
             std::string a = args(in->args);
             if (in->target) a = "&mut " + place(*in->target) + (a.empty() ? "" : ", " + a);

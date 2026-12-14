@@ -359,6 +359,7 @@ private:
     }
 
     TypeExpr parse_type() {
+        if (check(TokenKind::KwFn)) return parse_fn_type();
         if (check(TokenKind::LBracket)) {
             const Token& lb = advance();
             auto elem = std::make_shared<TypeExpr>(parse_type());
@@ -383,6 +384,32 @@ private:
             } while (match(TokenKind::Comma));
             const Token& gt = expect(TokenKind::Gt, "'>'");
             t.span.end = gt.span.end;
+        }
+        return t;
+    }
+
+    // fn(int, mut [str]) => bool. 반환 타입이 없으면 ()를 돌려준다
+    TypeExpr parse_fn_type() {
+        const Token& kw = advance();
+        TypeExpr t;
+        t.is_fn = true;
+        expect(TokenKind::LParen, "'('");
+        if (!check(TokenKind::RParen)) {
+            do {
+                t.muts.push_back(match(TokenKind::KwMut));
+                t.args.push_back(parse_type());
+            } while (match(TokenKind::Comma));
+        }
+        const Token& rp = expect(TokenKind::RParen, "')'");
+        t.span = Span{kw.span.start, rp.span.end};
+        if (match(TokenKind::FatArrow)) {
+            t.elem = std::make_shared<TypeExpr>(parse_type());
+            t.span.end = t.elem->span.end;
+        } else if (check(TokenKind::Arrow)) {
+            diag_.error(peek().span, "return types are written with '=>' (e.g. fn(int) => int)");
+            advance();
+            t.elem = std::make_shared<TypeExpr>(parse_type());
+            t.span.end = t.elem->span.end;
         }
         return t;
     }

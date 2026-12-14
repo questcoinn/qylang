@@ -10,6 +10,7 @@ IR 정의는 [src/ir.hpp](../../src/ir.hpp), AST에서 IR로 바꾸는 코드는
 - `while`, `for`는 무한 반복(`Loop`)과 조건 검사 + `Break`로 풀려 있다.
 - 값 타입 의미론에 필요한 배열 복사가 `Copy`로 드러나 있다.
 - 저장 위치(`Place`)는 지역 변수에서 시작해 필드·원소를 따라간 곳이다. 예: `a[i].x`
+- 함수 이름을 값으로 쓴 곳은 `FnValue`(그 함수 인스턴스), 함수 값 호출은 `CallValue`다. 제네릭 함수를 값으로 쓰면 그 타입 인자의 인스턴스를 만든다. IR 출력에는 `fn double`, `(f#0)(3)`으로 보인다.
 - `-g` 빌드에서는 사용자 코드의 정수 덧셈·뺄셈·곱셈·나눗셈과 부호 바꾸기에 `checked`가 붙는다(IR 출력에는 `(checked)`). 백엔드가 오버플로 검사를 넣는다. `for`의 반복 변수 증가처럼 lowering이 만든 연산과 `wrapping_add` 등은 검사하지 않는다.
 
 LLVM 백엔드가 이 IR을 입력으로 받는다. SSA는 아니다. SSA는 LLVM이 만든다([D5](../decisions/d05-single-high-level-ir.md)).

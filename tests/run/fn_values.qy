@@ -1,0 +1,115 @@
+import std.io
+
+struct Button {
+    label: str,
+    on_click: fn(int) => str,
+}
+
+struct Step<T> {
+    next: fn(T) => T,
+} impl {
+    fn run(self, x: T, times: int) => T {
+        let mut v = x
+        for _ in 0..times {
+            v = self.next(v)
+        }
+        v
+    }
+}
+
+enum Op {
+    Unary(fn(int) => int),
+    Nothing,
+}
+
+fn double(x: int) => int { x * 2 }
+fn square(x: int) => int { x * x }
+fn shout(n: int) => str { "clicked {n}" }
+fn greet() { io.print("hello") }
+fn first<T>(xs: [T]) => T { xs[0] }
+fn bracket<T: Display>(x: T) => str { "<{x}>" }
+fn bump(mut n: int) { n += 1 }
+
+fn desc(a: int, b: int) => bool { a > b }
+
+fn sort_by(mut xs: [int], less: fn(int, int) => bool) {
+    for i in 0..xs.len() {
+        for j in 0..xs.len() - 1 - i {
+            if less(xs[j + 1], xs[j]) {
+                let t = xs[j]
+                xs[j] = xs[j + 1]
+                xs[j + 1] = t
+            }
+        }
+    }
+}
+
+fn apply(f: fn(int) => int, x: int) => int { f(x) }
+fn twice(f: fn(int) => int, x: int) => int { f(f(x)) }
+fn run(f: fn()) { f() }
+
+// 함수를 돌려주는 함수
+fn pick(big: bool) => fn(int) => int {
+    if big { square } else { double }
+}
+
+fn map_all<T, U>(xs: [T], f: fn(T) => U) => [U] {
+    let mut out: [U] = []
+    for x in xs {
+        out.push(f(x))
+    }
+    out
+}
+
+fn main() {
+    // 인자로 넘기기
+    io.print(apply(double, 5))
+    io.print(twice(square, 3))
+    run(greet)
+
+    // 변수에 담고 부르기, 돌려받은 함수 바로 부르기
+    let f = pick(true)
+    io.print(f(4))
+    io.print(pick(false)(4))
+    let mut g = double
+    g = square
+    io.print(g(6))
+
+    // 배열, 구조체 필드, 열거형 변형 값에 담기
+    let fs = [double, square]
+    io.print(fs[1](5))
+    for h in fs {
+        io.print(h(10))
+    }
+    let b = Button { label: "ok", on_click: shout }
+    io.print(b.on_click(3))
+    io.print((b.on_click)(4))
+    let copied = b
+    io.print("{copied.label}: {copied.on_click(5)}")
+    io.print(Step { next: double }.run(1, 10))
+    match Op.Unary(double) {
+        Op.Unary(h) => io.print(h(21)),
+        Op.Nothing => {},
+    }
+
+    // 제네릭 함수에 함수 넘기기
+    io.print(map_all([1, 2, 3], shout).join(", "))
+    // 제네릭 함수를 값으로: 들어갈 자리의 타입으로 타입 인자를 정한다
+    let pick_first: fn([str]) => str = first
+    io.print(pick_first(["a", "b"]))
+    let heads = map_all([[1, 2], [3, 4]], first)
+    io.print(heads[0] + heads[1])
+    io.print(map_all([true, false], bracket).join(""))
+    let show: fn(f64) = io.print
+    show(1.5)
+
+    // mut 매개변수
+    let mut xs = [3, 1, 2]
+    sort_by(mut xs, desc)
+    io.print("{xs[0]} {xs[1]} {xs[2]}")
+    let mut n = 1
+    let inc: fn(mut int) = bump
+    inc(mut n)
+    inc(mut n)
+    io.print(n)
+}

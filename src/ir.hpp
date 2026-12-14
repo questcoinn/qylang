@@ -104,6 +104,16 @@ struct Call {
     FnId fn;
     std::vector<Arg> args;
 };
+// 함수 값 {함수 포인터, 환경}. fn은 IR 함수 번호이고, 환경은 아직 늘 비어 있다
+struct FnValue {
+    FnId fn;
+};
+// 함수 값 호출. type은 callee의 함수 타입이다. 인자는 Call과 같다
+struct CallValue {
+    Value callee;
+    std::vector<Arg> args;
+    Type type;
+};
 // 내장 함수와 내장 메서드. 받는 값을 바꾸는 것(push, pop)은 target 위치를 바꾼다.
 struct Intrinsic {
     Builtin op;
@@ -139,7 +149,7 @@ struct Tag {
 };
 
 using Rvalue =
-    std::variant<Use, Read, Copy, Unary, Binary, Call, Intrinsic, StructLit, ArrayLit, ArrayFill, EnumLit, Tag>;
+    std::variant<Use, Read, Copy, Unary, Binary, Call, FnValue, CallValue, Intrinsic, StructLit, ArrayLit, ArrayFill, EnumLit, Tag>;
 
 // ---- 문장 ----
 

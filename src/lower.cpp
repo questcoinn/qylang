@@ -114,6 +114,7 @@ private:
         }
     }
     void visit(const TryExpr& t, bool in_loop) { expr(*t.inner, in_loop); }
+    void visit(const FnRef&, bool) {}
 
     void visit_stmt(const ExprStmt& s, bool in_loop) { expr(*s.expr, in_loop); }
     void visit_stmt(const LetStmt& s, bool in_loop) { expr(*s.init, in_loop); }
@@ -592,7 +593,52 @@ private:
         return ir::Local{t};
     }
 
+    std::optional<ir::Value> lower(const Expr& e, const FnRef& r) {
+        std::vector<Type> args;
+        for (Type t : r.type_args) args.push_back(T(t));
+        return assign_temp(T(e.type), ir::FnValue{pl_.instance(r.fn, args)});
+    }
+
+    // 함수 값 호출. 함수 값을 먼저 계산하고 인자를 왼쪽부터 계산한다
+    std::optional<ir::Value> lower_value_call(const CallExpr& call) {
+        std::vector<const Expr*> all{call.callee.get()};
+        std::vector<bool> by_ref{false};
+        for (size_t i = 0; i < call.args.size(); ++i) {
+            all.push_back(call.args[i].get());
+            by_ref.push_back(i < call.mut_args.size() && call.mut_args[i]);
+        }
+        std::vector<std::optional<ir::Place>> places;
+        auto values = lower_operands(all, by_ref, &places);
+        if (!values) return std::nullopt;
+        if (std::find(by_ref.begin(), by_ref.end(), true) != by_ref.end()) {
+            // 바뀌는 인자가 있으면 다른 인자가 그 내용을 공유하지 않도록 복사한다 (메서드 호출과 같다)
+            for (size_t i = 0, k = 0; i < all.size(); ++i) {
+                if (!by_ref[i]) {
+                    (*values)[k] = own((*values)[k], T(all[i]->type));
+                    ++k;
+                }
+            }
+        }
+        std::vector<ir::Arg> args;
+        for (size_t i = 1, k = 1; i < all.size(); ++i) {
+            if (places[i]) {
+                args.push_back(*places[i]);
+            } else {
+                args.push_back((*values)[k++]);
+            }
+        }
+        Type fn_type = T(call.callee->type);
+        ir::Rvalue rv = ir::CallValue{(*values)[0], std::move(args), fn_type};
+        Type ret = tt_.fn_sig(fn_type).ret;
+        if (ret == Type::Unit || ret == Type::Never) {
+            emit(ir::Eval{std::move(rv)});
+            return std::nullopt;
+        }
+        return assign_temp(ret, std::move(rv));
+    }
+
     std::optional<ir::Value> lower(const Expr& e, const CallExpr& call) {
+        if (call.indirect) return lower_value_call(call);
         const auto* field = std::get_if<FieldExpr>(&call.callee->kind);
         // 받는 값(receiver)을 포함한 모든 인자. 바뀌는 인자(mut self, mut 매개변수)는 위치로 넘긴다
         std::vector<const Expr*> all;

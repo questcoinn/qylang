@@ -1,9 +1,9 @@
 tests/errors/call_misuse.qy:8:5: error: cannot call 'x' (a variable of type int)
  8 |     x(2)
    |     ^
-tests/errors/call_misuse.qy:9:13: error: a function name cannot be used as a value: 'f'
- 9 |     let g = f
-   |             ^
+tests/errors/call_misuse.qy:9:13: error: a function name cannot be used as a value: 'panic'
+ 9 |     let g = panic
+   |             ^^^^^
 tests/errors/call_misuse.qy:10:5: error: type '()' does not implement Display (required by T of function 'print')
  10 |     io.print(f())
     |     ^^^^^^^^^^^^^

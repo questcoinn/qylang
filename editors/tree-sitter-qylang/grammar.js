@@ -160,7 +160,7 @@ module.exports = grammar({
 
     // ---- 타입 ----
 
-    _type: ($) => choice($._type_path, $.generic_type, $.array_type, $.unit_type),
+    _type: ($) => choice($._type_path, $.generic_type, $.array_type, $.unit_type, $.function_type),
     _type_path: ($) => choice(alias($.identifier, $.type_identifier), $.scoped_type_identifier),
     scoped_type_identifier: ($) =>
       seq(field('module', alias($.identifier, $.module_identifier)), '.', field('name', alias($.identifier, $.type_identifier))),
@@ -168,6 +168,10 @@ module.exports = grammar({
     type_arguments: ($) => seq('<', commaSep1($._type), '>'),
     array_type: ($) => seq('[', field('element', $._type), ']'),
     unit_type: (_) => seq('(', ')'),
+    // fn(int, mut [str]) => bool. 컴파일러처럼 매개변수 끝의 쉼표는 받지 않는다
+    function_type: ($) =>
+      seq('fn', field('parameters', $.function_type_parameters), optional(seq('=>', field('return_type', $._type)))),
+    function_type_parameters: ($) => seq('(', optional(commaSep1(seq(optional($.mutable_specifier), $._type))), ')'),
 
     // ---- 문장 ----
 

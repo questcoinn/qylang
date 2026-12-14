@@ -6,7 +6,7 @@ fn f() {
 fn main() {
     let x = 1
     x(2)
-    let g = f
+    let g = panic
     io.print(f())
     let u = f()
 }

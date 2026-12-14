@@ -158,6 +158,7 @@ public:
         resolve_impl_targets();
         collect_signatures();
         check_impls();
+        check_field_method_names();
         check_main();
         // 반환 타입을 추론하는 함수는 처음 불릴 때 먼저 검사한다(need_ret_type). 이미 검사했으면 건너뛴다
         fn_check_.assign(prog_.fns.size(), FnCheck::NotYet);
@@ -398,7 +399,7 @@ private:
                 diag_.error(d.trait.span, "built-in traits cannot be implemented manually: '" + tt_.traits[trait].name + "'");
                 continue;
             }
-            if (target.is_array() || target == Type::Unit) {
+            if (target.is_array() || target.is_fn() || target == Type::Unit) {
                 diag_.error(d.target.span, "traits can only be implemented for int, bool, str, structs, and enums");
                 continue;
             }
@@ -499,6 +500,20 @@ private:
                 }
                 default:
                     break;
+            }
+        }
+    }
+
+    // 트레잇 구현의 메서드도 구조체의 필드와 이름이 같을 수 없다 (구조체 자신의 메서드는 collect_signatures가
+    // 본다). 그래야 p.x(...)가 메서드 호출인지 필드에 담은 함수 호출인지 늘 하나로 정해진다
+    void check_field_method_names() {
+        for (const ImplDef& impl : tt_.impls) {
+            if (!impl.target.is_struct()) continue;
+            const StructDef& def = tt_.sdef(impl.target);
+            for (const auto& [name, f] : impl.methods) {
+                if (def.field_index.count(name)) {
+                    diag_.error(prog_.fns[f].name_span, "a method cannot have the same name as a field: '" + name + "'");
+                }
             }
         }
     }
@@ -899,6 +914,20 @@ private:
             return Type::Error;
         }
         if (t.is_unit) return Type::Unit;
+        if (t.is_fn) {
+            FnSig sig;
+            for (size_t i = 0; i < t.args.size(); ++i) {
+                Type p = resolve_type(t.args[i]);
+                if (p == Type::Error) return Type::Error;
+                sig.params.push_back(p);
+                sig.muts.push_back(t.muts[i]);
+            }
+            if (t.elem) {
+                sig.ret = resolve_type(*t.elem);
+                if (sig.ret == Type::Error) return Type::Error;
+            }
+            return tt_.fn_of(std::move(sig));
+        }
         if (t.elem) {
             Type elem = resolve_type(*t.elem);
             return elem == Type::Error ? Type::Error : tt_.array_of(elem);
@@ -1141,6 +1170,15 @@ private:
         }
         if (a == Type::Error || b == Type::Error) return true;
         if (a.is_array() && b.is_array()) return unify_inner(tt_.elem(a), tt_.elem(b), trail);
+        if (a.is_fn() && b.is_fn()) {
+            const FnSig fa = tt_.fn_sig(a);
+            const FnSig fb = tt_.fn_sig(b);
+            if (fa.params.size() != fb.params.size() || fa.muts != fb.muts) return false;
+            for (size_t i = 0; i < fa.params.size(); ++i) {
+                if (!unify_inner(fa.params[i], fb.params[i], trail)) return false;
+            }
+            return unify_inner(fa.ret, fb.ret, trail);
+        }
         if (a.is_adt() && b.is_adt()) {
             const AdtInst ia = tt_.inst(a);
             const AdtInst ib = tt_.inst(b);
@@ -1188,6 +1226,7 @@ private:
 
     bool is_eq_type(Type t, std::set<std::pair<int, int>>& visiting) {
         if (t.is_param()) return satisfies(t, kEqTrait);
+        if (t.is_fn()) return false;  // 함수 값은 비교할 수 없다 (docs/spec/functions.md#함수-값)
         if (t.is_array()) return is_eq_type(tt_.elem(t), visiting);
         if (!t.is_adt()) return true;
         auto key = std::make_pair(static_cast<int>(t.kind), t.id);
@@ -1210,6 +1249,7 @@ private:
     std::string bound_help(Type t, int trait) const {
         if (t == Type::Unit) return "this expression has no value (type ())";
         if (t.is_array()) return "arrays cannot implement traits; handle the elements one by one";
+        if (t.is_fn()) return "function values cannot implement traits";
         if (t.is_param()) return "add a bound (e.g. " + type_name(t) + ": " + tt_.traits[trait].name + ")";
         if (trait == kEqTrait || trait == kHashTrait) return "";
         return "type '" + type_name(t) + "' needs an implementation of trait '" + tt_.traits[trait].name + "'";
@@ -1340,6 +1380,9 @@ private:
             if (!reported.insert(o.span.start).second) continue;
             if (o.what == "empty array") {
                 diag_.error(o.span, "cannot infer the element type of an empty array", "add a type annotation (e.g. let v: [int] = [])");
+            } else if (o.what.find("function value") != std::string::npos) {
+                diag_.error(o.span, "cannot infer type: " + o.what,
+                            "write the function type where it is used (e.g. let f: fn([int]) => int = first)");
             } else {
                 diag_.error(o.span, "cannot infer type: " + o.what,
                             "add a type annotation to the variable (e.g. let x: Option<int> = None)");
@@ -1501,6 +1544,8 @@ private:
                     zonk_expr(*n.inner);
                 } else if constexpr (std::is_same_v<T, InterpExpr>) {
                     for (auto& x : n.exprs) zonk_expr(*x);
+                } else if constexpr (std::is_same_v<T, FnRef>) {
+                    for (Type& t : n.type_args) t = tt_.zonk(t);
                 }
             },
             e.kind);
@@ -1963,8 +2008,7 @@ private:
                 return make_enum(e, path.id, path.variant, std::move(no_args));
             }
             case PathRes::Kind::Fn:
-                diag_.error(e.span, "a function name cannot be used as a value: '" + path.name + "'");
-                return Type::Error;
+                return fn_value(e, path.id);
             case PathRes::Kind::Struct:
                 diag_.error(e.span, "a struct name cannot be used as a value: '" + path.name + "'",
                             "create a value with " + path.name + " { ... }");
@@ -1982,6 +2026,30 @@ private:
         }
         return Type::Error;
     }
+
+    // 함수 이름을 값으로 썼다. e를 FnRef로 바꾼다. 제네릭 함수의 타입 인자는 들어갈 자리의 타입(hint_)과
+    // 맞춰 보고, 그래도 남으면 함수가 끝날 때 정한다 (호출의 타입 인자와 같다)
+    Type fn_value(Expr& e, FnId id) {
+        need_ret_type(id);
+        const FnDecl& target = prog_.fns[id];
+        std::string what = "function value '" + target.name + "'";
+        std::vector<Type> targs = fresh_args(target.type_params, e.span, what);
+        FnSig sig;
+        for (size_t i = 0; i < target.param_types.size(); ++i) {
+            sig.params.push_back(tt_.subst(target.param_types[i], targs));
+            sig.muts.push_back(target.params[i].is_mut);
+        }
+        // 반환 타입을 추론하는 중인 함수(재귀)는 에러 타입으로 본다
+        bool recursing = fn_check_[id] == FnCheck::InProgress && target.infer_ret;
+        sig.ret = recursing ? Type::Error : tt_.subst(target.ret_type, targs);
+        Type t = tt_.fn_of(std::move(sig));
+        if (shallow(hint_) != Type::Error && !targs.empty()) unify(t, hint_);
+        require_bounds(target.type_params, targs, e.span, what);
+        e.kind = FnRef{id, std::move(targs)};
+        return t;
+    }
+
+    Type check(Expr& e, FnRef&) { return e.type; }  // sema가 만든 노드라 다시 검사하지 않는다
 
     // 열거형 값을 만든다. e를 EnumLit로 바꾸고 인자를 검사한다
     Type make_enum(Expr& e, int enum_decl, int variant, std::vector<ExprPtr> args) {
@@ -2135,6 +2203,12 @@ private:
                 diag_.error(b.op_span, op + ": comparing type parameters requires an Eq bound (found " + type_name(t) + ")",
                             "e.g. fn f<T: Eq>(a: T, b: T)");
             }
+            return;
+        }
+        std::set<std::pair<int, int>> visiting;
+        if (!is_eq_type(t, visiting)) {
+            diag_.error(b.op_span, op + ": function values cannot be compared (found " + type_name(t) + ")",
+                        t.is_fn() ? "" : "type '" + type_name(t) + "' contains a function value");
         }
     }
 
@@ -2172,19 +2246,36 @@ private:
             }
             return check_method_call(e, call, *field);
         }
-        diag_.error(call.callee->span, "this expression cannot be called");
-        check_args_loose(call);
+        return check_callee_value(e, call, check_expr(*call.callee), "function value");
+    }
+
+    // 함수 값 호출: f(1), fs[0](1), make()(1). callee_type은 callee 식의 타입이다
+    Type check_callee_value(Expr& e, CallExpr& call, Type callee_type, const std::string& what) {
+        Type t = shallow(default_int(callee_type));  // let x = 1 뒤의 x(2): "type unknown" 대신 int로 알린다
+        if (t.is_fn()) {
+            call.indirect = true;
+            const FnSig sig = tt_.fn_sig(t);
+            bool diverges = check_args(e, call, sig.params, what, sig.muts);
+            return diverges ? Type::Never : sig.ret;
+        }
+        bool diverges = check_args_loose(call);
+        if (skip(t)) return t == Type::Never || diverges ? Type::Never : Type::Error;
+        if (t.is_var()) {
+            diag_.error(call.callee->span, "cannot call this value because its type is unknown",
+                        "add a type annotation (e.g. let f: fn(int) => int = ...)");
+        } else if (auto* n = std::get_if<NameExpr>(&call.callee->kind)) {
+            diag_.error(call.callee->span, "cannot call '" + n->name + "' (a variable of type " + type_name(t) + ")");
+        } else {
+            diag_.error(call.callee->span, "cannot call a value of type " + type_name(t));
+        }
         return Type::Error;
     }
 
     Type check_name_call(Expr& e, CallExpr& call, NameExpr& callee) {
         const std::string& name = callee.name;
 
-        if (LocalId id = lookup(name); id != kNoLocal) {
-            diag_.error(call.callee->span, "cannot call '" + name + "' (a variable of type " +
-                                               type_name(fn_->locals[id].type) + ")");
-            check_args_loose(call);
-            return Type::Error;
+        if (lookup(name) != kNoLocal) {
+            return check_callee_value(e, call, check_expr(*call.callee), "function value '" + name + "'");
         }
 
         // panic("메시지"): 위치와 메시지를 출력하고 프로그램을 끝낸다. 돌아오지 않으므로 타입은 !
@@ -2436,7 +2527,13 @@ private:
                             "convert the elements to str first (e.g. with \"{x}\")");
             }
         } else if (recv.is_struct() && tt_.sdef(recv).field_index.count(field.name)) {
-            diag_.error(field.name_span, "a field cannot be called: '" + field.name + "'");
+            // 필드에 담은 함수. 필드와 같은 이름의 메서드는 없으므로(check_field_method_names) 뜻이 하나다
+            call.has_receiver = false;
+            Type t = shallow(field_type(field, recv));
+            call.callee->type = t;
+            if (t.is_fn()) return check_callee_value(e, call, t, "function value '" + field.name + "'");
+            diag_.error(field.name_span, "a field cannot be called: '" + field.name + "'",
+                        "its type is " + type_name(t) + ", not a function type");
         } else if (recv.is_adt()) {
             const auto& methods = recv.is_enum() ? tt_.edef(recv).methods : tt_.sdef(recv).methods;
             std::vector<std::string> names = keys_of(methods);

@@ -58,6 +58,7 @@ public:
         i1_ = b_.getInt1Ty();
         str_ty_ = llvm::StructType::create(ctx_, {ptr_, i64_}, "qy_str");
         arr_ty_ = llvm::StructType::create(ctx_, {ptr_, i64_, i64_}, "qy_arr");
+        fn_ty_ = llvm::StructType::create(ctx_, {ptr_, ptr_}, "qy_fn");
         loc_ty_ = llvm::StructType::create(ctx_, {ptr_, i32_, i32_}, "qy_loc");
         caller_ = new llvm::GlobalVariable(m_, loc_ty_, false, llvm::GlobalValue::ExternalLinkage, nullptr,
                                            "qy_caller");
@@ -146,6 +147,10 @@ private:
             case Type::Kind::Str: {
                 llvm::DIType* bytes = di_->createPointerType(di_basic("char", 8, dw::DW_ATE_unsigned_char), 64);
                 return di_struct(t, "str", str_ty_, [&] { return std::vector<Member>{{"ptr", bytes}, {"len", i64}}; });
+            }
+            case Type::Kind::Fn: {
+                llvm::DIType* p = di_->createPointerType(nullptr, 64);
+                return di_struct(t, type_name(t), fn_ty_, [&] { return std::vector<Member>{{"fn", p}, {"env", p}}; });
             }
             case Type::Kind::Array:
                 return di_struct(t, type_name(t), arr_ty_, [&] {
@@ -241,6 +246,7 @@ private:
             case Type::Kind::Bool: return i1_;
             case Type::Kind::Str: return str_ty_;
             case Type::Kind::Array: return arr_ty_;
+            case Type::Kind::Fn: return fn_ty_;
             case Type::Kind::Struct: return struct_ty(t);
             case Type::Kind::Enum: return enum_ty(t);
             default: return i8_;  // () 와 값이 없는 타입은 자리만 차지한다
@@ -657,6 +663,11 @@ private:
         }
         if (auto* bin = std::get_if<ir::Binary>(&rv)) return binary(*bin);
         if (auto* c = std::get_if<ir::Call>(&rv)) return call(*c);
+        if (auto* f = std::get_if<ir::FnValue>(&rv)) {
+            llvm::Value* v = llvm::Constant::getNullValue(fn_ty_);
+            return b_.CreateInsertValue(v, thunk(static_cast<size_t>(f->fn)), 0);
+        }
+        if (auto* c = std::get_if<ir::CallValue>(&rv)) return call_value(*c);
         if (auto* in = std::get_if<ir::Intrinsic>(&rv)) return intrinsic(*in);
         if (auto* lit = std::get_if<ir::StructLit>(&rv)) {
             llvm::Type* st = ty(lit->type);
@@ -738,6 +749,53 @@ private:
         }
         llvm::CallInst* r = b_.CreateCall(f, args);
         return f->getReturnType()->isVoidTy() ? nullptr : r;
+    }
+
+    // 함수 값은 {함수 포인터, 환경 포인터}다. 함수 포인터는 환경을 첫 인자로 더 받는다. 지금은 환경이 늘
+    // null이지만, 나중에 바깥 변수를 잡는 클로저도 같은 모양으로 부를 수 있게 하려는 것이다
+    llvm::Value* call_value(const ir::CallValue& c) {
+        const FnSig sig = tt_.fn_sig(c.type);
+        std::vector<llvm::Type*> params{ptr_};
+        for (size_t i = 0; i < sig.params.size(); ++i) params.push_back(sig.muts[i] ? ptr_ : ty(sig.params[i]));
+        llvm::Type* ret = sig.ret == Type::Unit ? b_.getVoidTy() : ty(sig.ret);
+        llvm::Value* fv = val(c.callee);
+        std::vector<llvm::Value*> args{b_.CreateExtractValue(fv, 1)};
+        for (const ir::Arg& arg : c.args) {
+            if (auto* p = std::get_if<ir::Place>(&arg)) {
+                args.push_back(place(*p).first);
+            } else {
+                args.push_back(coerce(val(std::get<ir::Value>(arg)), params[args.size()]));
+            }
+        }
+        llvm::CallInst* r = b_.CreateCall(llvm::FunctionType::get(ret, params, false), b_.CreateExtractValue(fv, 0), args);
+        return ret->isVoidTy() ? nullptr : r;
+    }
+
+    // 함수 값으로 쓰는 함수의 입구. 환경 인자를 받아 버리고 원래 함수를 부른다. LLVM이 원래 함수를 안에
+    // 펼치므로 호출이 한 번 더 생기지는 않는다
+    llvm::Function* thunk(size_t index) {
+        if (auto it = thunks_.find(index); it != thunks_.end()) return it->second;
+        llvm::Function* f = fns_[index];
+        llvm::FunctionType* ft = f->getFunctionType();
+        std::vector<llvm::Type*> params{ptr_};
+        for (llvm::Type* p : ft->params()) params.push_back(p);
+        auto* t = llvm::Function::Create(llvm::FunctionType::get(ft->getReturnType(), params, false),
+                                         llvm::GlobalValue::InternalLinkage, f->getName() + ".value", m_);
+        thunks_[index] = t;
+        llvm::IRBuilderBase::InsertPointGuard guard(b_);
+        llvm::DebugLoc saved = b_.getCurrentDebugLocation();
+        b_.SetInsertPoint(llvm::BasicBlock::Create(ctx_, "entry", t));
+        no_loc();
+        std::vector<llvm::Value*> args;
+        for (unsigned i = 1; i < t->arg_size(); ++i) args.push_back(t->getArg(i));
+        llvm::CallInst* r = b_.CreateCall(f, args);
+        if (r->getType()->isVoidTy()) {
+            b_.CreateRetVoid();
+        } else {
+            b_.CreateRet(r);
+        }
+        b_.SetCurrentDebugLocation(saved);
+        return t;
     }
 
     llvm::Value* binary(const ir::Binary& bin) {
@@ -1022,10 +1080,11 @@ private:
     const llvm::DataLayout& dl_;
 
     llvm::Type *ptr_, *i64_, *i32_, *i8_, *i1_;
-    llvm::StructType *str_ty_, *arr_ty_, *loc_ty_;
+    llvm::StructType *str_ty_, *arr_ty_, *fn_ty_, *loc_ty_;
     llvm::GlobalVariable* caller_;
 
     std::vector<llvm::Function*> fns_;
+    std::map<size_t, llvm::Function*> thunks_;  // 함수 값으로 쓴 함수의 입구 (thunk)
     std::map<Type, llvm::StructType*> adts_;
     std::map<Type, llvm::Function*> copy_fns_, eq_fns_;
     std::map<std::string, llvm::Constant*> cstrs_;

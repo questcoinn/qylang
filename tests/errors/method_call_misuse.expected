@@ -1,6 +1,7 @@
 tests/errors/method_call_misuse.qy:9:16: error: a field cannot be called: 'x'
  9 |     io.print(p.x())
    |                ^
+   = help: its type is int, not a function type
 tests/errors/method_call_misuse.qy:10:15: error: methods must be called with parentheses: 'get'
  10 |     let g = p.get
     |               ^^^

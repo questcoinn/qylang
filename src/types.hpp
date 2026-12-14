@@ -35,6 +35,7 @@ struct Type {
         Array,
         Param,
         Var,
+        Fn,      // 함수 값. id는 TypeTable의 함수 타입 번호
     };
 
     Kind kind = Kind::Error;
@@ -65,6 +66,7 @@ struct Type {
     bool is_array() const { return kind == Kind::Array; }
     bool is_param() const { return kind == Kind::Param; }
     bool is_var() const { return kind == Kind::Var; }
+    bool is_fn() const { return kind == Kind::Fn; }
 
     friend constexpr bool operator==(Type a, Type b) { return a.kind == b.kind && a.id == b.id; }
     friend constexpr bool operator<(Type a, Type b) { return a.kind != b.kind ? a.kind < b.kind : a.id < b.id; }
@@ -147,6 +149,13 @@ struct ImplDef {
     std::unordered_map<std::string, int> methods;  // 메서드 이름 → FnId
 };
 
+// 함수 타입 fn(int, mut [str]) => bool. 반환 값이 없으면 ret이 Unit이다
+struct FnSig {
+    std::vector<Type> params;
+    std::vector<bool> muts;  // 매개변수마다 mut인가 (주소로 넘긴다)
+    Type ret = Type::Unit;
+};
+
 // 구조체·열거형 인스턴스: 선언과 타입 인자
 struct AdtInst {
     bool is_enum;
@@ -172,6 +181,10 @@ public:
     const AdtInst& inst(Type t) const { return adts_[t.id]; }
     const StructDef& sdef(Type t) const { return structs[adts_[t.id].decl]; }
     const EnumDef& edef(Type t) const { return enums[adts_[t.id].decl]; }
+
+    // 함수 타입. 같은 시그니처는 같은 번호다
+    Type fn_of(FnSig sig);
+    const FnSig& fn_sig(Type t) const { return fn_sigs_[t.id]; }
 
     // 인스턴스의 필드·변형 값 타입 (타입 인자를 넣은 결과)
     Type field_type(Type s, int field);
@@ -231,6 +244,7 @@ private:
     std::map<Type, bool> boxed_;
     std::vector<Type> array_elems_;
     std::vector<AdtInst> adts_;
+    std::vector<FnSig> fn_sigs_;
     std::map<std::string, int> adt_ids_;
     std::vector<std::optional<Type>> vars_;
     std::map<int, NumVar> num_vars_;

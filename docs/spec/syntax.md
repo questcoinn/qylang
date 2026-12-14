@@ -89,6 +89,7 @@ trait_decl = "trait" IDENT "{" { "fn" IDENT "(" params ")" [ "=>" type ] } "}"
 impl_decl  = "impl" path "for" type "{" { fn_decl } "}"
 field      = IDENT ":" type
 type       = path [ "<" type { "," type } ">" ] | "[" type "]" | "(" ")"
+           | "fn" "(" [ [ "mut" ] type { "," [ "mut" ] type } ] ")" [ "=>" type ]     함수 타입
 path       = IDENT [ "." IDENT ]                              모듈 이름.타입 이름
 block      = "{" { stmt } "}"                        마지막 문장이 식이면 블록의 값
 stmt       = ( let | assign | return | "break" | "continue" | while | for | expr ) 문장끝

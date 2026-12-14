@@ -73,14 +73,16 @@ enum class Builtin {
     HashBool,
 };
 
-// 타입 표기. int, Point, point.Point, Pair<int, str>, [int], ()
+// 타입 표기. int, Point, point.Point, Pair<int, str>, [int], (), fn(int, mut [str]) => bool
 struct TypeExpr {
     std::string qual;                // 모듈 이름 (point.Point의 point). 없으면 비어 있다
-    std::string name;                // 배열이나 ()이면 비어 있다
+    std::string name;                // 배열, (), 함수 타입이면 비어 있다
     Span span;
-    std::shared_ptr<TypeExpr> elem;  // 배열이면 원소 타입
-    std::vector<TypeExpr> args;      // 타입 인자
+    std::shared_ptr<TypeExpr> elem;  // 배열이면 원소 타입. 함수 타입이면 반환 타입 (없으면 null)
+    std::vector<TypeExpr> args;      // 타입 인자. 함수 타입이면 매개변수 타입
+    std::vector<bool> muts;          // 함수 타입의 매개변수마다 mut인가
     bool is_unit = false;            // ()
+    bool is_fn = false;              // 함수 타입
 };
 
 // 제네릭 매개변수. <T: Show + Eq>
@@ -171,6 +173,13 @@ struct CallExpr {
     std::string trait_method;
     bool has_receiver = false;  // callee FieldExpr의 base를 첫 인자(self)로 넘긴다
     bool mut_receiver = false;  // 받는 값을 바꾸는 메서드 (mut self, push, pop)
+    bool indirect = false;      // callee 식의 값(함수 값)을 부른다: f(1), b.on_click(1), fs[0](1)
+};
+
+// 함수 이름을 값으로 쓴 것. sema가 NameExpr, FieldExpr(io.print)를 이것으로 바꾼다
+struct FnRef {
+    FnId fn;
+    std::vector<Type> type_args;  // 제네릭 함수의 타입 인자. 들어갈 자리의 타입으로 정한다
 };
 
 // base.name (필드 접근)
@@ -285,7 +294,7 @@ struct TryExpr {
 struct Expr {
     Span span;
     std::variant<IntLit, FloatLit, BoolLit, StrLit, InterpExpr, UnitLit, NameExpr, UnaryExpr, BinaryExpr, CallExpr, FieldExpr, IndexExpr,
-                 StructLit, EnumLit, ArrayLit, ArrayFill, IfExpr, BlockExpr, MatchExpr, TryExpr>
+                 StructLit, EnumLit, ArrayLit, ArrayFill, IfExpr, BlockExpr, MatchExpr, TryExpr, FnRef>
         kind;
     Type type = Type::Error;  // sema가 채움
 };

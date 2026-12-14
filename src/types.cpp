@@ -17,6 +17,7 @@ void TypeTable::clear() {
     impls.clear();
     array_elems_.clear();
     adts_.clear();
+    fn_sigs_.clear();
     adt_ids_.clear();
     boxed_.clear();
     num_vars_.clear();
@@ -43,6 +44,24 @@ Type TypeTable::adt(bool is_enum, int decl, std::vector<Type> args) {
     return Type(kind, id);
 }
 
+Type TypeTable::fn_of(FnSig sig) {
+    for (size_t i = 0; i < fn_sigs_.size(); ++i) {
+        const FnSig& f = fn_sigs_[i];
+        if (f.params == sig.params && f.muts == sig.muts && f.ret == sig.ret) return Type(Type::Kind::Fn, static_cast<int32_t>(i));
+    }
+    fn_sigs_.push_back(std::move(sig));
+    return Type(Type::Kind::Fn, static_cast<int32_t>(fn_sigs_.size() - 1));
+}
+
+// 함수 타입의 매개변수·반환 타입마다 f를 적용한 함수 타입
+template <typename F>
+static Type map_fn(TypeTable& tt, Type t, F f) {
+    FnSig sig = tt.fn_sig(t);  // fn_of가 fn_sigs_를 늘릴 수 있으므로 복사한다
+    for (Type& p : sig.params) p = f(p);
+    sig.ret = f(sig.ret);
+    return tt.fn_of(std::move(sig));
+}
+
 Type TypeTable::field_type(Type s, int field) {
     std::vector<Type> args = adts_[s.id].args;
     return subst(structs[adts_[s.id].decl].fields[field].type, args);
@@ -61,6 +80,8 @@ Type TypeTable::subst(Type t, const std::vector<Type>& args) {
             return t.id < static_cast<int>(args.size()) ? args[t.id] : Type::Error;
         case Type::Kind::Array:
             return array_of(subst(elem(t), args));
+        case Type::Kind::Fn:
+            return map_fn(*this, t, [&](Type x) { return subst(x, args); });
         case Type::Kind::Struct:
         case Type::Kind::Enum: {
             AdtInst in = adts_[t.id];  // adt()가 adts_를 늘릴 수 있으므로 복사한다
@@ -88,6 +109,8 @@ Type TypeTable::zonk(Type t) {
     switch (t.kind) {
         case Type::Kind::Array:
             return array_of(zonk(elem(t)));
+        case Type::Kind::Fn:
+            return map_fn(*this, t, [&](Type x) { return zonk(x); });
         case Type::Kind::Struct:
         case Type::Kind::Enum: {
             AdtInst in = adts_[t.id];
@@ -104,6 +127,13 @@ bool TypeTable::has_var(Type t) {
     t = resolve(t);
     if (t.is_var()) return true;
     if (t.is_array()) return has_var(elem(t));
+    if (t.is_fn()) {
+        FnSig sig = fn_sig(t);
+        for (Type p : sig.params) {
+            if (has_var(p)) return true;
+        }
+        return has_var(sig.ret);
+    }
     if (t.is_adt()) {
         for (Type a : adts_[t.id].args) {
             if (has_var(a)) return true;
@@ -116,6 +146,13 @@ bool TypeTable::occurs(Type var, Type t) {
     t = resolve(t);
     if (t == var) return true;
     if (t.is_array()) return occurs(var, elem(t));
+    if (t.is_fn()) {
+        FnSig sig = fn_sig(t);
+        for (Type p : sig.params) {
+            if (occurs(var, p)) return true;
+        }
+        return occurs(var, sig.ret);
+    }
     if (t.is_adt()) {
         std::vector<Type> args = adts_[t.id].args;
         for (Type a : args) {
@@ -128,6 +165,13 @@ bool TypeTable::occurs(Type var, Type t) {
 bool TypeTable::has_param(Type t) const {
     if (t.is_param()) return true;
     if (t.is_array()) return has_param(array_elems_[t.id]);
+    if (t.is_fn()) {
+        const FnSig& sig = fn_sigs_[t.id];
+        for (Type p : sig.params) {
+            if (has_param(p)) return true;
+        }
+        return has_param(sig.ret);
+    }
     if (t.is_adt()) {
         for (Type a : adts_[t.id].args) {
             if (has_param(a)) return true;
@@ -214,6 +258,16 @@ std::string type_name(Type t) {
             if (tt.param_names && t.id < static_cast<int>(tt.param_names->size())) return (*tt.param_names)[t.id].name;
             return "T" + std::to_string(t.id);
         case Type::Kind::Var: return tt.is_int_var(t) ? "int" : tt.is_float_var(t) ? "f64" : "_";
+        case Type::Kind::Fn: {
+            const FnSig& sig = tt.fn_sig(t);
+            std::string s = "fn(";
+            for (size_t i = 0; i < sig.params.size(); ++i) {
+                s += std::string(i ? ", " : "") + (sig.muts[i] ? "mut " : "") + type_name(sig.params[i]);
+            }
+            s += ")";
+            if (tt.resolve(sig.ret) != Type::Unit) s += " => " + type_name(sig.ret);
+            return s;
+        }
     }
     return "?";
 }

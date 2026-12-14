@@ -1,0 +1,35 @@
+import std.io
+
+struct P {
+    x: int,
+    f: fn(int) => int,
+} impl {
+    fn x(self) => int { 1 }
+}
+
+trait Name {
+    fn f(self) => str
+}
+
+impl Name for P {
+    fn f(self) => str { "p" }
+}
+
+fn double(x: int) => int { x * 2 }
+fn first<T>(xs: [T]) => T { xs[0] }
+fn bump(mut n: int) { n += 1 }
+
+fn main() {
+    let g = first
+    let h: fn(str) => int = double
+    io.print(double == double)
+    io.print(double)
+    let k: fn(int) = bump
+    let mut n = 1
+    let b: fn(mut int) = bump
+    b(n)
+    let d = double
+    d(1, 2)
+    d("a")
+    d(1)(2)
+}

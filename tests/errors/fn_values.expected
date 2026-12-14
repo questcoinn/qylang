@@ -1,0 +1,37 @@
+tests/errors/fn_values.qy:7:8: error: a method cannot have the same name as a field: 'x'
+ 7 |     fn x(self) => int { 1 }
+   |        ^
+tests/errors/fn_values.qy:15:8: error: a method cannot have the same name as a field: 'f'
+ 15 |     fn f(self) => str { "p" }
+    |        ^
+tests/errors/fn_values.qy:23:13: error: cannot infer type: type argument T of function value 'first'
+ 23 |     let g = first
+    |             ^^^^^
+    = help: write the function type where it is used (e.g. let f: fn([int]) => int = first)
+tests/errors/fn_values.qy:24:29: error: variable 'h': expected fn(str) => int, found fn(int) => int
+ 24 |     let h: fn(str) => int = double
+    |                             ^^^^^^
+tests/errors/fn_values.qy:25:21: error: operator '==': function values cannot be compared (found fn(int) => int)
+ 25 |     io.print(double == double)
+    |                     ^^
+tests/errors/fn_values.qy:26:5: error: type 'fn(int) => int' does not implement Display (required by T of function 'print')
+ 26 |     io.print(double)
+    |     ^^^^^^^^^^^^^^^^
+    = help: function values cannot implement traits
+tests/errors/fn_values.qy:27:22: error: variable 'k': expected fn(int), found fn(mut int)
+ 27 |     let k: fn(int) = bump
+    |                      ^^^^
+tests/errors/fn_values.qy:30:7: error: argument 1 of function value 'b' is a mut parameter, so the call must also say mut
+ 30 |     b(n)
+    |       ^
+    = help: add mut before the argument (e.g. f(mut x))
+tests/errors/fn_values.qy:32:5: error: function value 'd': expected 1 argument, found 2
+ 32 |     d(1, 2)
+    |     ^^^^^^^
+tests/errors/fn_values.qy:33:7: error: argument 1 of function value 'd': expected int, found str
+ 33 |     d("a")
+    |       ^^^
+tests/errors/fn_values.qy:34:5: error: cannot call a value of type int
+ 34 |     d(1)(2)
+    |     ^^^^
+aborting due to 11 errors

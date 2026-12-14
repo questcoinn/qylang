@@ -91,3 +91,48 @@ trait Show {
           (self_parameter
             (mutable_specifier)
             (self)))))))
+
+================================================================================
+Function types
+================================================================================
+
+struct Button {
+    on_click: fn(int) => str,
+}
+
+fn pick(sort: fn(mut [int], fn(int, int) => bool)) => fn() {
+    run
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (type_identifier)
+    (field_declaration_list
+      (field_declaration
+        (field_identifier)
+        (function_type
+          (function_type_parameters
+            (type_identifier))
+          (type_identifier)))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (function_type
+          (function_type_parameters
+            (mutable_specifier)
+            (array_type
+              (type_identifier))
+            (function_type
+              (function_type_parameters
+                (type_identifier)
+                (type_identifier))
+              (type_identifier))))))
+    (function_type
+      (function_type_parameters))
+    (block
+      (expression_statement
+        (identifier)))))
