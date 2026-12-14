@@ -33,8 +33,19 @@ _Noreturn void qy_panic(qy_loc loc, const char *msg);
 /* qylang의 panic("...") */
 _Noreturn void qy_panic_str(qy_loc loc, qy_str msg);
 
-/* prelude 함수(unwrap 등)를 부른 위치. prelude 안의 panic은 이 위치를 보여 준다. */
+/* 표준 라이브러리 함수(unwrap 등)를 부른 위치. 표준 라이브러리 안의 panic은 이 위치를 보여 준다. */
 extern qy_loc qy_caller;
+
+/* 호출 경로의 한 프레임. -g로 빌드한 사용자 함수가 들어올 때 fn을 쓰고, 다른 함수를 부르기 전에 at을 쓴다.
+ * 깊이가 칸 수를 넘으면 마지막 칸에 겹쳐 쓴다 (docs/internals/runtime.md#패닉) */
+typedef struct {
+    const char *fn;
+    const qy_loc *at;
+} qy_frame;
+
+#define QY_TRACE_CAP 65536
+extern qy_frame qy_trace[QY_TRACE_CAP];
+extern int64_t qy_trace_depth; /* 쌓인 프레임 수 */
 
 /* std.io의 print: 문자열을 출력하고 줄을 바꾼다 */
 void qy_print_str(qy_str value);

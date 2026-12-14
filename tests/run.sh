@@ -18,7 +18,8 @@
 #   tests/run.sh fib        파일 이름에 fib 가 들어간 테스트만 실행
 #
 # 기대 출력 갱신: UPDATE=1 tests/run.sh  (실제 출력으로 .expected 를 덮어쓴다)
-# -g로 빌드하기: DEBUG=1 tests/run.sh  (디버그 정보와 오버플로 검사를 켠다)
+# -g로 빌드하기: DEBUG=1 tests/run.sh  (디버그 정보, 오버플로 검사, 패닉의 호출 경로를 켠다.
+#                                      .flags가 없는 테스트는 호출 경로 줄을 빼고 비교한다)
 
 set -u
 
@@ -46,6 +47,12 @@ report_fail() {
     echo "FAIL $1"
 }
 
+# 패닉의 호출 경로 줄("  at ...", "  ... N frames omitted")을 지운다
+strip_trace_lines() {
+    grep -Ev '^  (at |\.\.\. [0-9]+ frames omitted$)' "$1" > "$1.tmp"
+    mv "$1.tmp" "$1"
+}
+
 check_output() {
     # $1: 테스트 이름, $2: 기대 파일, $3: 실제 파일
     if [ "${UPDATE:-0}" = "1" ]; then
@@ -70,7 +77,10 @@ for src in "$ROOT"/tests/run/*.qy; do
     case "$name" in *"$FILTER"*) ;; *) continue ;; esac
     exe="$OUT/$name"
     flags=(${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"})
+    strip_trace=0
+    [ "${DEBUG:-0}" = "1" ] && strip_trace=1
     if [ -e "${src%.qy}.flags" ]; then
+        strip_trace=0
         # 테스트가 정한 옵션: 백엔드는 그대로 두고 -g 여부는 파일을 따른다
         flags=()
         read -r -a extra <<< "$(sed 's/#.*//' "${src%.qy}.flags" | tr '\n' ' ')"
@@ -94,10 +104,14 @@ for src in "$ROOT"/tests/run/*.qy; do
     (cd "$ROOT" && "$exe" ${run_args[@]+"${run_args[@]}"}) < "$stdin_file" > "$OUT/$name.actual" 2>&1
     status=$?
     [ "$status" -ne 0 ] && echo "[exit code $status]" >> "$OUT/$name.actual"
+    # DEBUG=1이 -g로 빌드한 테스트는 패닉의 호출 경로를 출력한다. 같은 .expected를 쓰도록 그 줄은 뺀다.
+    # 호출 경로 자체는 .flags로 -g를 정한 테스트가 검사한다
+    [ "$strip_trace" = "1" ] && strip_trace_lines "$OUT/$name.actual"
     check_output "$name" "${src%.qy}.expected" "$OUT/$name.actual"
     # .stderr 가 있으면 표준 에러만 따로 받아 비교한다
     if [ -e "${src%.qy}.stderr" ]; then
         (cd "$ROOT" && "$exe" ${run_args[@]+"${run_args[@]}"}) < "$stdin_file" 2> "$OUT/$name.stderr.actual" > /dev/null
+        [ "$strip_trace" = "1" ] && strip_trace_lines "$OUT/$name.stderr.actual"
         check_output "$name.stderr" "${src%.qy}.stderr" "$OUT/$name.stderr.actual"
     fi
 done

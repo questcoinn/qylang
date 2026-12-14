@@ -178,6 +178,7 @@ public:
         ret_ = T(fn_.ret_type);
         out_.ret = ret_;
         out_.loc = loc(fn_.name_span);
+        out_.is_std = in_std();
         out_.num_params = static_cast<int>(fn_.params.size());
         for (size_t i = 0; i < fn_.locals.size(); ++i) {
             const LocalInfo& local = fn_.locals[i];
@@ -604,7 +605,7 @@ private:
     }
 
     // 함수 값 호출. 함수 값을 먼저 계산하고 인자를 왼쪽부터 계산한다
-    std::optional<ir::Value> lower_value_call(const CallExpr& call) {
+    std::optional<ir::Value> lower_value_call(const CallExpr& call, Span call_span) {
         std::vector<const Expr*> all{call.callee.get()};
         std::vector<bool> by_ref{false};
         for (size_t i = 0; i < call.args.size(); ++i) {
@@ -634,6 +635,7 @@ private:
         Type fn_type = T(call.callee->type);
         ir::Rvalue rv = ir::CallValue{(*values)[0], std::move(args), fn_type};
         Type ret = tt_.fn_sig(fn_type).ret;
+        AtLoc at(*this, call_span);  // 호출 경로와 디버거가 쓰는 위치
         if (ret == Type::Unit || ret == Type::Never) {
             emit(ir::Eval{std::move(rv)});
             if (ret == Type::Never) emit(ir::Unreachable{});  // => ! 함수는 돌아오지 않는다
@@ -643,7 +645,7 @@ private:
     }
 
     std::optional<ir::Value> lower(const Expr& e, const CallExpr& call) {
-        if (call.indirect) return lower_value_call(call);
+        if (call.indirect) return lower_value_call(call, e.span);
         const auto* field = std::get_if<FieldExpr>(&call.callee->kind);
         // 받는 값(receiver)을 포함한 모든 인자. 바뀌는 인자(mut self, mut 매개변수)는 위치로 넘긴다
         std::vector<const Expr*> all;
@@ -730,6 +732,8 @@ private:
             rv = ir::Call{pl_.instance(fn, fn_args), std::move(call_args)};
             ret = tt_.subst(prog_.fns[fn].ret_type, fn_args);
         }
+        // 호출 문장의 위치는 호출식(메서드면 메서드 이름)이다. -g 빌드의 호출 경로와 디버거가 이 위치를 쓴다
+        AtLoc at(*this, field ? field->name_span : e.span);
         if (ret == Type::Unit || ret == Type::Never) {
             emit(ir::Eval{std::move(rv)});
             if (ret == Type::Never) emit(ir::Unreachable{});  // => ! 함수는 돌아오지 않는다

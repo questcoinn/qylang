@@ -216,6 +216,7 @@ struct Function {
     Type ret = Type::Unit;
     Block body;
     SrcLoc loc;  // 함수 이름의 위치
+    bool is_std = false;  // 표준 라이브러리 함수. -g 빌드의 호출 경로에서 뺀다
 };
 
 struct Program {

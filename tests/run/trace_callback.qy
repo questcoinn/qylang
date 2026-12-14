@@ -1,0 +1,18 @@
+// 표준 라이브러리가 부른 사용자 함수(Map.update에 넘긴 함수) 안의 패닉:
+// 사용자 함수 프레임 바로 아래는 Map.update를 부른 곳이다
+import std.io
+import std.map
+
+fn halve(mut v: int) {
+    if v % 2 == 1 {
+        panic("odd count: {v}")
+    }
+    v = v / 2
+}
+
+fn main() {
+    let mut counts = map.new()
+    counts.set("a", 3)
+    counts.update("a", 0, halve)
+    io.print(counts.get("a").unwrap())
+}

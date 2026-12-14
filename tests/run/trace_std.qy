@@ -1,0 +1,20 @@
+// 표준 라이브러리 함수(unwrap) 안의 패닉: 표준 라이브러리 프레임은 숨기고 부른 곳부터 보여 준다
+import std.io
+
+fn find_even(xs: [int]) => Option<int> {
+    for x in xs {
+        if x % 2 == 0 {
+            return Some(x)
+        }
+    }
+    None
+}
+
+fn first_even(xs: [int]) => int {
+    find_even(xs).unwrap()
+}
+
+fn main() {
+    io.print(first_even([1, 4]))
+    io.print(first_even([1, 3]))
+}

@@ -1,0 +1,4 @@
+panic: odd count: 3 (tests/run/trace_callback.qy:8:9)
+  at halve (tests/run/trace_callback.qy:8:9)
+  at main (tests/run/trace_callback.qy:16:12)
+[exit code 101]

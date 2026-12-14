@@ -1,3 +1,4 @@
 127
 panic: negation overflowed i8 (tests/run/overflow_neg.qy:7:14)
+  at main (tests/run/overflow_neg.qy:7:14)
 [exit code 101]

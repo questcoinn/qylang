@@ -1,0 +1,5 @@
+4
+panic: called unwrap() on a None value (tests/run/trace_std.qy:14:19)
+  at first_even (tests/run/trace_std.qy:14:19)
+  at main (tests/run/trace_std.qy:19:14)
+[exit code 101]

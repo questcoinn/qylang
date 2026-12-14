@@ -2,4 +2,5 @@
 144
 255
 panic: addition overflowed int (tests/run/overflow_add.qy:10:18)
+  at main (tests/run/overflow_add.qy:10:18)
 [exit code 101]

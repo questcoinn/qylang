@@ -62,7 +62,14 @@ public:
         loc_ty_ = llvm::StructType::create(ctx_, {ptr_, i32_, i32_}, "qy_loc");
         caller_ = new llvm::GlobalVariable(m_, loc_ty_, false, llvm::GlobalValue::ExternalLinkage, nullptr,
                                            "qy_caller");
-        if (debug) start_debug_info();
+        if (debug) {
+            start_debug_info();
+            frame_ty_ = llvm::StructType::create(ctx_, {ptr_, ptr_}, "qy_frame");
+            trace_ = new llvm::GlobalVariable(m_, llvm::ArrayType::get(frame_ty_, kTraceCap), false,
+                                              llvm::GlobalValue::ExternalLinkage, nullptr, "qy_trace");
+            trace_depth_ = new llvm::GlobalVariable(m_, i64_, false, llvm::GlobalValue::ExternalLinkage, nullptr,
+                                                    "qy_trace_depth");
+        }
     }
 
     void run() {
@@ -89,6 +96,42 @@ private:
     }
 
     llvm::DIFile* di_file(uint32_t file) { return di_files_.at(file); }
+
+    // ---- 패닉의 호출 경로 (-g 빌드, docs/internals/runtime.md#패닉) ----
+
+    // 지금 함수가 호출 경로에 프레임을 쌓는가. 표준 라이브러리 함수는 패닉 위치처럼 경로에서도 숨긴다
+    bool tracing() const { return trace_ && !fn_->is_std; }
+
+    // 깊이 d의 칸. 칸 수를 넘으면 마지막 칸을 함께 쓴다
+    llvm::Value* frame_at(llvm::Value* d) {
+        llvm::Value* last = llvm::ConstantInt::get(i64_, kTraceCap - 1);
+        llvm::Value* i = b_.CreateSelect(b_.CreateICmpULT(d, last), d, last);
+        return b_.CreateInBoundsGEP(trace_->getValueType(), trace_, {llvm::ConstantInt::get(i64_, 0), i});
+    }
+
+    // 함수에 들어올 때: 새 칸에 함수 이름을 쓰고 깊이를 늘린다
+    void trace_push(const ir::Function& fn) {
+        llvm::Value* d = b_.CreateLoad(i64_, trace_depth_);
+        llvm::Value* frame = frame_at(d);
+        b_.CreateStore(cstr(fn.name), b_.CreateStructGEP(frame_ty_, frame, 0));
+        b_.CreateStore(llvm::ConstantPointerNull::get(ptr_), b_.CreateStructGEP(frame_ty_, frame, 1));
+        b_.CreateStore(b_.CreateAdd(d, llvm::ConstantInt::get(i64_, 1)), trace_depth_);
+    }
+
+    // 다른 함수를 부르기 전: 지금 칸에 부르는 위치를 쓴다
+    void trace_call_site() {
+        if (!tracing()) return;
+        llvm::Value* d = b_.CreateLoad(i64_, trace_depth_);
+        llvm::Value* frame = frame_at(b_.CreateSub(d, llvm::ConstantInt::get(i64_, 1)));
+        b_.CreateStore(loc(stmt_loc_), b_.CreateStructGEP(frame_ty_, frame, 1));
+    }
+
+    // 함수에서 돌아가기 전: 깊이를 줄인다
+    void trace_pop() {
+        if (!tracing()) return;
+        llvm::Value* d = b_.CreateLoad(i64_, trace_depth_);
+        b_.CreateStore(b_.CreateSub(d, llvm::ConstantInt::get(i64_, 1)), trace_depth_);
+    }
 
     // 지금 함수 안의 위치. 줄이 0이면(위치를 모르면) 바꾸지 않는다
     void set_loc(ir::SrcLoc l) {
@@ -416,14 +459,18 @@ private:
                                          : llvm::Constant::getNullValue(t),
                            a);
         }
+        if (tracing()) trace_push(fn);
         emit_block(fn.body);
         if (!terminated(b_.GetInsertBlock())) {
             if (fn.ret == Type::Never) {
                 b_.CreateUnreachable();
-            } else if (fn.ret == Type::Unit) {
-                b_.CreateRetVoid();
             } else {
-                b_.CreateRet(llvm::Constant::getNullValue(ty(fn.ret)));
+                trace_pop();
+                if (fn.ret == Type::Unit) {
+                    b_.CreateRetVoid();
+                } else {
+                    b_.CreateRet(llvm::Constant::getNullValue(ty(fn.ret)));
+                }
             }
         }
         if (di_) {
@@ -754,6 +801,7 @@ private:
                 args.push_back(coerce(val(std::get<ir::Value>(arg)), want));
             }
         }
+        trace_call_site();
         llvm::CallInst* r = b_.CreateCall(f, args);
         return f->getReturnType()->isVoidTy() ? nullptr : r;
     }
@@ -774,6 +822,7 @@ private:
                 args.push_back(coerce(val(std::get<ir::Value>(arg)), params[args.size()]));
             }
         }
+        trace_call_site();
         llvm::CallInst* r = b_.CreateCall(llvm::FunctionType::get(ret, params, false), b_.CreateExtractValue(fv, 0), args);
         return ret->isVoidTy() ? nullptr : r;
     }
@@ -1021,6 +1070,7 @@ private:
 
     void emit_stmt(const ir::Stmt& stmt) {
         set_loc(stmt.loc);
+        stmt_loc_ = stmt.loc;
         const auto& k = stmt.kind;
         if (auto* s = std::get_if<ir::Assign>(&k)) {
             llvm::Value* v = rvalue(s->rvalue);
@@ -1051,9 +1101,12 @@ private:
             start_dead_block();
         } else if (auto* s = std::get_if<ir::Return>(&k)) {
             if (fn_->ret == Type::Unit || !s->value) {
+                trace_pop();
                 b_.CreateRetVoid();
             } else {
-                b_.CreateRet(coerce(val(*s->value), ty(fn_->ret)));
+                llvm::Value* v = coerce(val(*s->value), ty(fn_->ret));
+                trace_pop();
+                b_.CreateRet(v);
             }
             start_dead_block();
         } else if (auto* s = std::get_if<ir::Panic>(&k)) {
@@ -1095,6 +1148,12 @@ private:
     llvm::Type *ptr_, *i64_, *i32_, *i8_, *i1_;
     llvm::StructType *str_ty_, *arr_ty_, *fn_ty_, *loc_ty_;
     llvm::GlobalVariable* caller_;
+    // -g 빌드의 호출 경로. 런타임의 qy_trace, qy_trace_depth (QY_TRACE_CAP과 칸 수가 같아야 한다)
+    static constexpr uint64_t kTraceCap = 65536;
+    llvm::StructType* frame_ty_ = nullptr;
+    llvm::GlobalVariable* trace_ = nullptr;
+    llvm::GlobalVariable* trace_depth_ = nullptr;
+    ir::SrcLoc stmt_loc_{};  // 지금 내보내는 IR 문장의 위치. 호출 위치로 쓴다
 
     std::vector<llvm::Function*> fns_;
     std::map<size_t, llvm::Function*> thunks_;  // 함수 값으로 쓴 함수의 입구 (thunk)

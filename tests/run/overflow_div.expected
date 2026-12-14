@@ -1,3 +1,4 @@
 0
 panic: division overflowed int (tests/run/overflow_div.qy:8:16)
+  at main (tests/run/overflow_div.qy:8:16)
 [exit code 101]

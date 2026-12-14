@@ -1,0 +1,33 @@
+// -g 빌드의 패닉은 호출 경로를 안쪽부터 보여 준다: 메서드, 제네릭 함수(타입 인자를 붙인 이름), 함수 값 호출
+import std.io
+
+struct Stats {
+    total: int
+} impl {
+    fn average(self, n: int) => int {
+        divide(self.total, n)
+    }
+}
+
+fn divide(a: int, b: int) => int {
+    a / b
+}
+
+fn first<T>(xs: [T]) => T {
+    xs[0]
+}
+
+fn run<T>(f: fn(T) => int, x: T) => int {
+    f(x)
+}
+
+fn per_item(n: int) => int {
+    let s = Stats { total: 10 }
+    s.average(n)
+}
+
+fn main() {
+    io.print(run(per_item, 2))
+    io.print(first([7]))
+    io.print(run(per_item, first([0])))
+}

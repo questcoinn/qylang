@@ -10,9 +10,45 @@
 static int qy_argc;
 static char **qy_argv;
 
+/* ---- 호출 경로 (-g 빌드, docs/internals/runtime.md#패닉) ---- */
+
+qy_frame qy_trace[QY_TRACE_CAP];
+int64_t qy_trace_depth;
+
+#define QY_TRACE_INNER 20 /* 패닉한 쪽에서 보여 줄 프레임 수 */
+#define QY_TRACE_OUTER 5  /* main 쪽에서 보여 줄 프레임 수 */
+
+static void qy_print_frame(int64_t i, qy_loc panic_loc) {
+    /* 마지막 칸은 그보다 깊은 프레임들이 함께 덮어쓴다 */
+    if (i >= QY_TRACE_CAP - 1) {
+        fprintf(stderr, "  at <frame not recorded>\n");
+        return;
+    }
+    /* 가장 안쪽 프레임의 위치는 패닉한 곳이다. 나머지는 그 프레임이 안쪽 함수를 부른 곳이다 */
+    const qy_loc *at = i == qy_trace_depth - 1 ? &panic_loc : qy_trace[i].at;
+    if (at) {
+        fprintf(stderr, "  at %s (%s:%d:%d)\n", qy_trace[i].fn, at->file, (int)at->line, (int)at->col);
+    } else {
+        fprintf(stderr, "  at %s\n", qy_trace[i].fn);
+    }
+}
+
+/* -g가 아닌 빌드는 프레임을 쌓지 않아 깊이가 0이고, 아무것도 출력하지 않는다 */
+static void qy_print_trace(qy_loc panic_loc) {
+    int64_t n = qy_trace_depth;
+    if (n <= QY_TRACE_INNER + QY_TRACE_OUTER) {
+        for (int64_t i = n - 1; i >= 0; i--) qy_print_frame(i, panic_loc);
+        return;
+    }
+    for (int64_t i = n - 1; i >= n - QY_TRACE_INNER; i--) qy_print_frame(i, panic_loc);
+    fprintf(stderr, "  ... %lld frames omitted\n", (long long)(n - QY_TRACE_INNER - QY_TRACE_OUTER));
+    for (int64_t i = QY_TRACE_OUTER - 1; i >= 0; i--) qy_print_frame(i, panic_loc);
+}
+
 void qy_panic(qy_loc loc, const char *msg) {
     fflush(stdout); /* 패닉 전에 출력한 내용이 먼저 보이도록 */
     fprintf(stderr, "panic: %s (%s:%d:%d)\n", msg, loc.file, (int)loc.line, (int)loc.col);
+    qy_print_trace(loc);
     exit(101);
 }
 
@@ -21,6 +57,7 @@ qy_loc qy_caller;
 void qy_panic_str(qy_loc loc, qy_str msg) {
     fflush(stdout);
     fprintf(stderr, "panic: %.*s (%s:%d:%d)\n", (int)msg.len, msg.ptr, loc.file, (int)loc.line, (int)loc.col);
+    qy_print_trace(loc);
     exit(101);
 }
 

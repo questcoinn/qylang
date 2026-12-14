@@ -29,4 +29,5 @@
 28 536870912
 29 1073741824
 panic: multiplication overflowed i32 (tests/run/overflow_mul.qy:7:15)
+  at main (tests/run/overflow_mul.qy:7:15)
 [exit code 101]

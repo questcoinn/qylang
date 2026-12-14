@@ -80,7 +80,7 @@ tests/run.sh
 - `tests/lsp/*.jsonl`: 한 줄에 하나씩 쓴 LSP 메시지를 `qylang lsp`에 보내고, 받은 메시지와 종료 코드를 `.expected`와 비교한다. `#`으로 시작하는 줄은 주석이다. `{{ROOT}}`는 저장소 경로로, `{{FILE:경로}}`는 그 파일의 내용(JSON 문자열 안에 넣을 수 있게 이스케이프한 것)으로 바뀐다. `DEBUG=1`과 상관없다.
 - `tests/run.sh fib`처럼 이름 일부를 주면 해당 테스트만 실행한다.
 - `UPDATE=1 tests/run.sh`는 실제 출력으로 `.expected`를 덮어쓴다.
-- `DEBUG=1 tests/run.sh`로 모든 테스트를 `-g`로 빌드한다.
+- `DEBUG=1 tests/run.sh`로 모든 테스트를 `-g`로 빌드한다. `-g` 빌드는 패닉할 때 호출 경로를 출력하므로, `.flags`가 없는 테스트는 호출 경로 줄(`  at ...`, `  ... N frames omitted`)을 빼고 비교한다. 그래야 같은 `.expected`를 두 빌드에 쓸 수 있다. 호출 경로는 `.flags`로 `-g`를 정한 `tests/run/trace_*.qy`가 검사한다.
 - `QY_CC=clang tests/run.sh`처럼 C 컴파일러를 바꿔 돌릴 수 있다.
 
 ## 벤치마크

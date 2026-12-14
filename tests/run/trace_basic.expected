@@ -1,0 +1,9 @@
+5
+7
+panic: division by zero (tests/run/trace_basic.qy:13:7)
+  at divide (tests/run/trace_basic.qy:13:7)
+  at Stats.average (tests/run/trace_basic.qy:8:9)
+  at per_item (tests/run/trace_basic.qy:26:7)
+  at run<int> (tests/run/trace_basic.qy:21:5)
+  at main (tests/run/trace_basic.qy:32:14)
+[exit code 101]
