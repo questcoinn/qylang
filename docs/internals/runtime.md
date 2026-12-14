@@ -10,6 +10,7 @@ C `main()`이 `GC_INIT()`을 부르고 명령줄 인자를 저장한 뒤 qylang�
 
 - 모든 할당은 Boehm GC(`GC_MALLOC`)로 한다. 사용자는 해제하지 않는다. (D3)
 - 문자열 내용처럼 포인터가 없는 데이터는 `GC_MALLOC_ATOMIC`으로 할당해 GC가 내용을 훑지 않게 한다.
+- `[x; n]`(`qy_arr_fill`)은 원소의 바이트가 모두 0이면 아무것도 쓰지 않는다. 배열 내용은 `GC_MALLOC`으로 할당해 이미 0이기 때문이다. 원소가 1바이트면 `memset`, 그 밖에는 원소 하나를 쓴 뒤 채운 부분을 두 배씩 늘려 가며 복사한다. 원소마다 `memcpy`를 부르면 `[false; 20000001]`에 38ms가 걸렸다([performance.md](performance.md#최적화-기록)).
 
 ## 값 표현
 

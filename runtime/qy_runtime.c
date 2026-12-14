@@ -77,8 +77,26 @@ qy_arr qy_arr_fill(int64_t n, int64_t size, const void *elem, qy_loc loc) {
     qy_arr a = {0};
     if (n == 0) return a;
     qy_arr_reserve(&a, n, size);
-    for (int64_t i = 0; i < n; i++) memcpy((char *)a.data + i * size, elem, (size_t)size);
     a.len = n;
+    // GC_MALLOC은 0으로 채운 메모리를 준다. 원소의 바이트가 모두 0이면([false; n], [0; n]) 쓸 것이 없다
+    const unsigned char *bytes = elem;
+    int64_t k = 0;
+    while (k < size && bytes[k] == 0) k++;
+    if (k == size) return a;
+    if (size == 1) {
+        memset(a.data, bytes[0], (size_t)n);
+        return a;
+    }
+    // 원소 하나를 쓰고, 채운 부분을 두 배씩 늘려 가며 복사한다. 원소마다 memcpy를 부르면 n번 호출한다
+    char *data = a.data;
+    int64_t total = n * size;
+    int64_t filled = size;
+    memcpy(data, elem, (size_t)size);
+    while (filled < total) {
+        int64_t chunk = filled < total - filled ? filled : total - filled;
+        memcpy(data + filled, data, (size_t)chunk);
+        filled += chunk;
+    }
     return a;
 }
 
