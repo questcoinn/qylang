@@ -38,6 +38,7 @@ extern qy_loc qy_caller;
 
 /* std.io의 print: 문자열을 출력하고 줄을 바꾼다 */
 void qy_print_str(qy_str value);
+void qy_eprint_str(qy_str value);
 
 /* 생성된 코드의 진입점. 런타임의 main()이 GC를 초기화한 뒤 부른다 */
 void qy_main(void);

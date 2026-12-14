@@ -1178,6 +1178,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "never_type"
+        },
+        {
+          "type": "SYMBOL",
           "name": "function_type"
         }
       ]
@@ -1327,6 +1331,10 @@
           "value": ")"
         }
       ]
+    },
+    "never_type": {
+      "type": "STRING",
+      "value": "!"
     },
     "function_type": {
       "type": "SEQ",

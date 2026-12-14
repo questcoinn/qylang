@@ -2,3 +2,4 @@
 -1
 이제 패닉
 panic: 0에는 부호가 없습니다 (tests/run/panic_builtin.qy:11:48)
+[exit code 101]

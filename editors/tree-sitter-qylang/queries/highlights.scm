@@ -17,6 +17,7 @@
 (type_identifier) @type
 ((type_identifier) @type.builtin
   (#any-of? @type.builtin "int" "i8" "i16" "i32" "i64" "u8" "u16" "u32" "u64" "f32" "f64" "bool" "str"))
+(never_type) @type.builtin
 (module_identifier) @module
 
 ; 함수

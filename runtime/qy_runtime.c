@@ -42,6 +42,12 @@ void qy_print_str(qy_str value) {
     putchar('\n');
 }
 
+void qy_eprint_str(qy_str value) {
+    fflush(stdout); /* 앞서 출력한 내용이 먼저 보이도록. 표준 출력은 버퍼를 쓰고 표준 에러는 쓰지 않는다 */
+    fwrite(value.ptr, 1, (size_t)value.len, stderr);
+    fputc('\n', stderr);
+}
+
 /* ---- 배열 ---- */
 
 static void qy_arr_reserve(qy_arr *a, int64_t need, int64_t size) {

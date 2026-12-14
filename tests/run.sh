@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # qylang 테스트 하네스
 #
-# tests/run/*.qy     컴파일 후 실행한 표준 출력을 같은 이름의 .expected 와 비교한다
+# tests/run/*.qy     컴파일 후 실행한 표준 출력과 표준 에러를 합쳐 같은 이름의 .expected 와 비교한다.
+#                     종료 코드가 0이 아니면 끝에 [exit code N] 줄을 붙인다
 #                     (.stdin 은 표준 입력, .args 는 명령행 인자. 둘 다 있을 때만 쓴다)
+#                     .stderr 가 있으면 표준 에러만 따로 받아 그 파일과도 비교한다
 #                     .flags 가 있으면 그 내용을 빌드 옵션으로 쓴다 (# 뒤는 주석). 이때는 DEBUG=1 을 따르지 않는다
 # tests/errors/*.qy  컴파일이 실패해야 하고, 컴파일러의 표준 에러를 .expected 와 비교한다
 # tests/warnings/*.qy 컴파일이 성공해야 하고, 컴파일러의 표준 에러(경고)를 .expected 와 비교한다
@@ -88,8 +90,16 @@ for src in "$ROOT"/tests/run/*.qy; do
     if [ -e "${src%.qy}.args" ]; then
         while IFS= read -r arg; do run_args+=("$arg"); done < "${src%.qy}.args"
     fi
+    # 표준 출력과 표준 에러를 합쳐 받는다. 그래야 두 출력이 섞이는 순서도 검사한다
     (cd "$ROOT" && "$exe" ${run_args[@]+"${run_args[@]}"}) < "$stdin_file" > "$OUT/$name.actual" 2>&1
+    status=$?
+    [ "$status" -ne 0 ] && echo "[exit code $status]" >> "$OUT/$name.actual"
     check_output "$name" "${src%.qy}.expected" "$OUT/$name.actual"
+    # .stderr 가 있으면 표준 에러만 따로 받아 비교한다
+    if [ -e "${src%.qy}.stderr" ]; then
+        (cd "$ROOT" && "$exe" ${run_args[@]+"${run_args[@]}"}) < "$stdin_file" 2> "$OUT/$name.stderr.actual" > /dev/null
+        check_output "$name.stderr" "${src%.qy}.stderr" "$OUT/$name.stderr.actual"
+    fi
 done
 
 # 컴파일 에러 테스트

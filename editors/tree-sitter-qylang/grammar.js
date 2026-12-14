@@ -160,7 +160,8 @@ module.exports = grammar({
 
     // ---- 타입 ----
 
-    _type: ($) => choice($._type_path, $.generic_type, $.array_type, $.unit_type, $.function_type),
+    // never_type(!)는 반환 타입에만 쓸 수 있지만, 컴파일러처럼 어느 타입 자리에서나 읽고 검사는 의미 분석에 맡긴다
+    _type: ($) => choice($._type_path, $.generic_type, $.array_type, $.unit_type, $.never_type, $.function_type),
     _type_path: ($) => choice(alias($.identifier, $.type_identifier), $.scoped_type_identifier),
     scoped_type_identifier: ($) =>
       seq(field('module', alias($.identifier, $.module_identifier)), '.', field('name', alias($.identifier, $.type_identifier))),
@@ -168,6 +169,7 @@ module.exports = grammar({
     type_arguments: ($) => seq('<', commaSep1($._type), '>'),
     array_type: ($) => seq('[', field('element', $._type), ']'),
     unit_type: (_) => seq('(', ')'),
+    never_type: (_) => '!',
     // fn(int, mut [str]) => bool. 컴파일러처럼 매개변수 끝의 쉼표는 받지 않는다
     function_type: ($) =>
       seq('fn', field('parameters', $.function_type_parameters), optional(seq('=>', field('return_type', $._type)))),

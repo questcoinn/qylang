@@ -133,6 +133,7 @@ private:
     std::optional<int> find_module(const std::string& alias) const;
     int resolve_trait(const TypeExpr& t);
     Type resolve_type(const TypeExpr& t);
+    Type resolve_ret_type(const TypeExpr& t);
     std::optional<PathRes> resolve_path(const Expr& e);
     PathRes item_path(const Item& item, const std::string& name);
     std::string variant_display(int enum_decl, int variant) const;

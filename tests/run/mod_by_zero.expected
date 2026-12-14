@@ -1,1 +1,2 @@
 panic: remainder by zero (tests/run/mod_by_zero.qy:4:17)
+[exit code 101]

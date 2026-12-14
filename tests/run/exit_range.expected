@@ -1,0 +1,3 @@
+before
+panic: exit code out of range (256, expected 0..255) (tests/run/exit_range.qy:8:9)
+[exit code 101]

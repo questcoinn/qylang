@@ -44,6 +44,13 @@ fn sort_by(mut xs: [int], less: fn(int, int) => bool) {
 //                                              ^^^^ support.type.primitive.qy
 }
 
+fn fail(msg: str, f: fn(str) => !) => ! {
+//                              ^ support.type.primitive.qy
+//                                 ^^ keyword.operator.arrow.qy
+//                                    ^ support.type.primitive.qy
+    panic(msg)
+}
+
 fn main() {
     let mut n = 10
 //  ^^^ storage.type.qy

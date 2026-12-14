@@ -5,6 +5,11 @@ export fn print<T: Display>(x: T) {
     __qy_print(x.to_str())
 }
 
+// 표준 에러에 값을 출력하고 줄을 바꾼다. 앞서 io.print로 쓴 내용이 먼저 보이도록 표준 출력을 먼저 비운다
+export fn eprint<T: Display>(x: T) {
+    __qy_eprint(x.to_str())
+}
+
 // 한 줄을 읽는다. 줄 끝 문자는 빼고 돌려준다. 더 읽을 줄이 없으면 None
 export fn read_line() => Option<str> {
     let line = __qy_read_line()

@@ -1,0 +1,7 @@
+start
+warning: 1
+1
+line 3
+true
+error: unknown flag '-x'
+[exit code 3]

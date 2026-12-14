@@ -1,0 +1,26 @@
+// => !인 함수는 돌아오면 안 된다. !는 반환 타입 자리에만 쓴다
+import std.io
+
+fn reaches_end() => ! {
+    io.print("x")
+}
+
+fn returns_value() => ! {
+    if true {
+        return
+    }
+    panic("x")
+}
+
+fn ends_with_value() => ! {
+    1
+}
+
+fn param(x: !) {
+}
+
+fn main() {
+    let a: ! = panic("x")
+    let b: [!] = []
+    let f: fn() => ! = reaches_end
+}

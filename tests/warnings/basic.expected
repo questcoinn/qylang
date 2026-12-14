@@ -12,11 +12,11 @@ tests/warnings/basic.qy:5:13: warning: variable 'y' is never modified, so mut is
 tests/warnings/basic.qy:15:9: warning: unreachable code
  15 |         io.print(1)
     |         ^^^^^^^^^^^
-    = help: control already leaves earlier through return, break, continue, or panic
+    = help: control already leaves earlier through return, break, continue, panic, or a call to a function that returns !
 tests/warnings/basic.qy:18:5: warning: unreachable code
  18 |     io.print(2)
     |     ^^^^^^^^^^^
-    = help: control already leaves earlier through return, break, continue, or panic
+    = help: control already leaves earlier through return, break, continue, panic, or a call to a function that returns !
 tests/warnings/basic.qy:25:9: warning: unused variable 'assigned_only'
  25 |     let assigned_only = 0
     |         ^^^^^^^^^^^^^

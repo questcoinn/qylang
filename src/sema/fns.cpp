@@ -48,7 +48,14 @@ void Sema::check_fn(FnDecl& fn) {
     if (infer) fn.ret_type = shallow(fn.ret_type);
     if (recursive_.count(id)) fn.ret_type = Type::Error;  // 이미 에러를 냈다
 
-    if (!(body == Type::Never || body == Type::Error || fn.ret_type == Type::Error)) {
+    if (fn.ret_type == Type::Never) {
+        // 돌아오지 않는 함수: 본문의 모든 경로가 빠져나가야 한다
+        if (body != Type::Never && body != Type::Error) {
+            diag_.error(body == Type::Unit ? fn.body.rbrace : end,
+                        "function '" + fn.display_name() + "' has return type !, but its body can reach the end",
+                        "end every path with panic, env.exit or another function that returns !");
+        }
+    } else if (!(body == Type::Never || body == Type::Error || fn.ret_type == Type::Error)) {
         if (fn.ret_type == Type::Unit) {
             if (body != Type::Unit) {
                 diag_.error(end, "the expression at the end of function '" + fn.display_name() + "' produces a value of type " + type_name(body) +

@@ -198,7 +198,7 @@ private:
     // 함수와 이름 있는 지역 변수의 디버그 정보. 지역 변수는 모두 함수 전체에서 보인다
     void debug_function(const ir::Function& fn, llvm::Function* f) {
         llvm::DIFile* file = di_file(fn.loc.file);
-        std::vector<llvm::Metadata*> sig{fn.ret == Type::Unit ? nullptr : di_type(fn.ret)};
+        std::vector<llvm::Metadata*> sig{no_value(fn.ret) ? nullptr : di_type(fn.ret)};
         for (int i = 0; i < fn.num_params; ++i) {
             llvm::DIType* t = di_type(fn.locals[i].type);
             sig.push_back(fn.locals[i].is_ref ? di_->createPointerType(t, 64) : t);  // mut self는 주소로 받는다
@@ -230,6 +230,9 @@ private:
     void no_loc() { b_.SetCurrentDebugLocation(llvm::DebugLoc()); }
 
     // ---- 타입 ----
+
+    // ()와 !는 값이 없다. 이런 함수는 void를 돌려준다
+    static bool no_value(Type t) { return t == Type::Unit || t == Type::Never; }
 
     llvm::Type* ty(Type t) {
         switch (t.kind) {
@@ -381,12 +384,14 @@ private:
             const ir::LocalInfo& p = fn.locals[i];
             params.push_back(p.is_ref ? ptr_ : ty(p.type));
         }
-        llvm::Type* ret = fn.ret == Type::Unit ? b_.getVoidTy() : ty(fn.ret);
+        llvm::Type* ret = no_value(fn.ret) ? b_.getVoidTy() : ty(fn.ret);
         bool is_main = static_cast<int>(index) == prog_.main_fn;
         std::string name = is_main ? "qy_main" : "qyf" + std::to_string(index) + "_" + ident(fn.name);
-        return llvm::Function::Create(llvm::FunctionType::get(ret, params, false),
-                                      is_main ? llvm::GlobalValue::ExternalLinkage : llvm::GlobalValue::InternalLinkage,
-                                      name, m_);
+        llvm::Function* f = llvm::Function::Create(
+            llvm::FunctionType::get(ret, params, false),
+            is_main ? llvm::GlobalValue::ExternalLinkage : llvm::GlobalValue::InternalLinkage, name, m_);
+        if (fn.ret == Type::Never) f->setDoesNotReturn();
+        return f;
     }
 
     void define_fn(size_t index) {
@@ -413,7 +418,9 @@ private:
         }
         emit_block(fn.body);
         if (!terminated(b_.GetInsertBlock())) {
-            if (fn.ret == Type::Unit) {
+            if (fn.ret == Type::Never) {
+                b_.CreateUnreachable();
+            } else if (fn.ret == Type::Unit) {
                 b_.CreateRetVoid();
             } else {
                 b_.CreateRet(llvm::Constant::getNullValue(ty(fn.ret)));
@@ -757,7 +764,7 @@ private:
         const FnSig sig = tt_.fn_sig(c.type);
         std::vector<llvm::Type*> params{ptr_};
         for (size_t i = 0; i < sig.params.size(); ++i) params.push_back(sig.muts[i] ? ptr_ : ty(sig.params[i]));
-        llvm::Type* ret = sig.ret == Type::Unit ? b_.getVoidTy() : ty(sig.ret);
+        llvm::Type* ret = no_value(sig.ret) ? b_.getVoidTy() : ty(sig.ret);
         llvm::Value* fv = val(c.callee);
         std::vector<llvm::Value*> args{b_.CreateExtractValue(fv, 1)};
         for (const ir::Arg& arg : c.args) {
@@ -988,6 +995,12 @@ private:
             case Builtin::ReadLine: return out_call("qyl_read_line", str_ty_, {}, {});
             case Builtin::StdinEof: return truthy(b_.CreateCall(rt("qyl_stdin_eof", i64_, {}), {}));
             case Builtin::IoError: return out_call("qyl_io_error", str_ty_, {}, {});
+            case Builtin::Eprint:
+                b_.CreateCall(rt("qyl_eprint_str", void_, {ptr_}), {sarg(0)});
+                return nullptr;
+            case Builtin::Exit:
+                b_.CreateCall(rt("qyl_exit", void_, {i64_}, true), {arg(0)});
+                return nullptr;  // lowering이 뒤에 unreachable을 둔다
             case Builtin::None:
             case Builtin::Print:
             case Builtin::Panic:

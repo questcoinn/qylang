@@ -1,1 +1,2 @@
 panic: pop from an empty array (tests/run/pop_empty.qy:5:14)
+[exit code 101]

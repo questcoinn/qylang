@@ -108,12 +108,20 @@ int Sema::resolve_trait(const TypeExpr& t) {
     return item->id;
 }
 
+// 반환 타입 자리에서만 !를 받는다. !인 값은 만들 수 없으므로 변수, 매개변수, 배열 원소의 타입으로는
+// 쓸 데가 없고, 코드 생성에서 크기가 없는 타입을 따로 다루지 않아도 된다
+Type Sema::resolve_ret_type(const TypeExpr& t) { return t.is_never ? Type::Never : resolve_type(t); }
+
 Type Sema::resolve_type(const TypeExpr& t) {
     if (t.name == kCompletionName) {
         complete_types(t.qual);
         return Type::Error;
     }
     if (t.is_unit) return Type::Unit;
+    if (t.is_never) {
+        diag_.error(t.span, "'!' can only be used as a return type");
+        return Type::Error;
+    }
     if (t.is_fn) {
         FnSig sig;
         for (size_t i = 0; i < t.args.size(); ++i) {
@@ -123,7 +131,7 @@ Type Sema::resolve_type(const TypeExpr& t) {
             sig.muts.push_back(t.muts[i]);
         }
         if (t.elem) {
-            sig.ret = resolve_type(*t.elem);
+            sig.ret = resolve_ret_type(*t.elem);
             if (sig.ret == Type::Error) return Type::Error;
         }
         return tt_.fn_of(std::move(sig));

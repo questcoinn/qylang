@@ -40,6 +40,8 @@ enum class Builtin {
     ReadLine,
     StdinEof,
     IoError,
+    Eprint,
+    Exit,
     // 배열 메서드
     ArrLen,
     ArrPush,
@@ -82,6 +84,7 @@ struct TypeExpr {
     std::vector<TypeExpr> args;      // 타입 인자. 함수 타입이면 매개변수 타입
     std::vector<bool> muts;          // 함수 타입의 매개변수마다 mut인가
     bool is_unit = false;            // ()
+    bool is_never = false;           // ! (반환 타입에만 쓸 수 있다. 의미 분석이 검사한다)
     bool is_fn = false;              // 함수 타입
 };
 

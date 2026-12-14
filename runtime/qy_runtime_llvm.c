@@ -4,12 +4,16 @@
  * 결과는 out에 쓴다. bool은 int64_t로 돌려준다.
  */
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "qy_runtime.h"
 
 _Noreturn void qyl_panic(const qy_loc *loc, const char *msg) { qy_panic(*loc, msg); }
 _Noreturn void qyl_panic_str(const qy_loc *loc, const qy_str *msg) { qy_panic_str(*loc, *msg); }
 void qyl_print_str(const qy_str *s) { qy_print_str(*s); }
+void qyl_eprint_str(const qy_str *s) { qy_eprint_str(*s); }
+/* 범위(0..255)는 std/env.qy의 exit가 검사한다. exit는 표준 출력의 버퍼도 비운다 */
+_Noreturn void qyl_exit(int64_t code) { exit((int)code); }
 
 _Noreturn void qyl_panic_index(const qy_loc *loc, int64_t i, int64_t len) {
     char msg[128];

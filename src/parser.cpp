@@ -360,6 +360,14 @@ private:
 
     TypeExpr parse_type() {
         if (check(TokenKind::KwFn)) return parse_fn_type();
+        if (check(TokenKind::Bang)) {
+            // 반환 타입이 아닌 자리의 !는 의미 분석이 에러를 낸다. 문법 에러로 두면 의미 분석을 하지 않아
+            // 같은 파일의 다른 에러를 함께 보여 주지 못한다
+            TypeExpr t;
+            t.span = advance().span;
+            t.is_never = true;
+            return t;
+        }
         if (check(TokenKind::LBracket)) {
             const Token& lb = advance();
             auto elem = std::make_shared<TypeExpr>(parse_type());

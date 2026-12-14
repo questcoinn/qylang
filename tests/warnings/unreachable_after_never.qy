@@ -1,0 +1,12 @@
+// 반환 타입이 !인 함수를 부른 뒤의 코드는 실행되지 않는다
+import std.io
+import std.env
+
+fn stop() => ! {
+    env.exit(1)
+}
+
+fn main() {
+    stop()
+    io.print("never")
+}

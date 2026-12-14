@@ -198,7 +198,10 @@ public:
         }
         if (fn_.body.type == Type::Never) {
             // 모든 경로가 이미 return했다. C 컴파일러에 이를 알려 경고를 막는다.
-            if (!diverged && fn_.body.tail) lower_expr(*fn_.body.tail);
+            if (!diverged && fn_.body.tail) {
+                AtLoc at(*this, fn_.body.tail->span);  // 마지막 식이 바로 호출일 때(=> ! 함수의 env.exit(1))
+                lower_expr(*fn_.body.tail);
+            }
             if (ret_ != Type::Unit) emit(ir::Unreachable{});
         } else if (!diverged && fn_.body.tail) {
             AtLoc at(*this, fn_.body.tail->span);
@@ -276,7 +279,8 @@ private:
         return ir::SrcLoc{static_cast<uint32_t>(file), line, col};
     }
 
-    bool in_prelude() const { return prog_.modules[fn_.module].is_prelude; }
+    // 표준 라이브러리 함수 안의 패닉은 그 함수를 부른 사용자 코드의 위치를 보여 준다
+    bool in_std() const { return prog_.modules[fn_.module].is_std; }
 
     bool is_named(ir::LocalId id) const { return id < static_cast<ir::LocalId>(fn_.locals.size()); }
 
@@ -632,6 +636,7 @@ private:
         Type ret = tt_.fn_sig(fn_type).ret;
         if (ret == Type::Unit || ret == Type::Never) {
             emit(ir::Eval{std::move(rv)});
+            if (ret == Type::Never) emit(ir::Unreachable{});  // => ! 함수는 돌아오지 않는다
             return std::nullopt;
         }
         return assign_temp(ret, std::move(rv));
@@ -689,7 +694,7 @@ private:
             return std::nullopt;
         }
         if (builtin == Builtin::Panic) {
-            emit(ir::Panic{(*args)[0], loc(e.span), in_prelude()});
+            emit(ir::Panic{(*args)[0], loc(e.span), in_std()});
             return std::nullopt;  // 타입이 !이므로 이후 코드는 만들지 않는다
         }
         if (builtin == Builtin::ArrPush) (*args)[0] = own((*args)[0], T(call.args[0]->type));
@@ -711,7 +716,7 @@ private:
             ret = T(e.type);
         } else {
             // prelude 함수 안에서 패닉하면 부른 곳을 보여 준다. 메서드면 메서드 이름 위치
-            if (!in_prelude() && prog_.modules[prog_.fns[fn].module].is_prelude) {
+            if (!in_std() && prog_.modules[prog_.fns[fn].module].is_std) {
                 emit(ir::SetCaller{loc(field ? field->name_span : e.span)});
             }
             std::vector<ir::Arg> call_args;
@@ -727,6 +732,7 @@ private:
         }
         if (ret == Type::Unit || ret == Type::Never) {
             emit(ir::Eval{std::move(rv)});
+            if (ret == Type::Never) emit(ir::Unreachable{});  // => ! 함수는 돌아오지 않는다
             return std::nullopt;
         }
         return assign_temp(ret, std::move(rv));

@@ -77,6 +77,8 @@ std::optional<BuiltinSig> internal_fn(const std::string& name) {
     if (name == "__qy_write_file") return BuiltinSig{Builtin::WriteFile, {Type::Str, Type::Str}, Type::Unit};
     if (name == "__qy_read_stdin") return BuiltinSig{Builtin::ReadStdin, {}, Type::Str};
     if (name == "__qy_read_line") return BuiltinSig{Builtin::ReadLine, {}, Type::Str};
+    if (name == "__qy_eprint") return BuiltinSig{Builtin::Eprint, {Type::Str}, Type::Unit};
+    if (name == "__qy_exit") return BuiltinSig{Builtin::Exit, {Type::Int}, Type::Never};
     if (name == "__qy_stdin_eof") return BuiltinSig{Builtin::StdinEof, {}, Type::Bool};
     if (name == "__qy_io_error") return BuiltinSig{Builtin::IoError, {}, Type::Str};
     return std::nullopt;

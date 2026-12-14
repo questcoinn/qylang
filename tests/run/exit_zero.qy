@@ -1,0 +1,9 @@
+// env.exit(0): 버퍼에 남은 표준 출력도 나오고, 뒤의 코드는 실행하지 않는다
+import std.io
+import std.env
+
+fn main() {
+    io.print("done")
+    env.exit(0)
+    io.print("not reached")
+}

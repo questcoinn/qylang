@@ -1,0 +1,5 @@
+tests/warnings/unreachable_after_never.qy:11:5: warning: unreachable code
+ 11 |     io.print("never")
+    |     ^^^^^^^^^^^^^^^^^
+    = help: control already leaves earlier through return, break, continue, panic, or a call to a function that returns !
+1 warning

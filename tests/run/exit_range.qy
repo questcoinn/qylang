@@ -1,0 +1,9 @@
+// 0..255 밖의 종료 코드는 패닉한다. 운영체제는 아래 8비트만 남겨 exit(256)이 성공으로 보이기 때문이다.
+// 위치는 std/env.qy 안이 아니라 env.exit를 부른 곳이다
+import std.io
+import std.env
+
+fn main() {
+    io.print("before")
+    env.exit(256)
+}

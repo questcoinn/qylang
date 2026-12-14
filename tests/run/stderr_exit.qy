@@ -1,0 +1,40 @@
+// io.eprint는 표준 출력을 먼저 비우고 표준 에러에 쓴다. env.exit는 그 종료 코드로 끝낸다.
+// => !인 함수는 돌아오지 않으므로 어떤 타입 자리에도 쓸 수 있다
+import std.io
+import std.env
+
+struct Pos {
+    line: int,
+}
+
+impl Display for Pos {
+    fn to_str(self) => str {
+        "line {self.line}"
+    }
+}
+
+fn fail(msg: str) => ! {
+    io.eprint("error: {msg}")
+    env.exit(3)
+}
+
+fn parse_flag(s: str) => int {
+    if s == "-v" { 1 } else { fail("unknown flag '{s}'") }
+}
+
+fn apply(f: fn(str) => !, s: str) => bool {
+    if s.len() > 0 {
+        return true
+    }
+    f("empty")
+}
+
+fn main() {
+    io.print("start")
+    io.eprint("warning: 1")
+    io.print(parse_flag("-v"))
+    io.eprint(Pos { line: 3 })
+    io.print(apply(fail, "x"))
+    let level: int = parse_flag("-x")
+    io.print("not reached {level}")
+}

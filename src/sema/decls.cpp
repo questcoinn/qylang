@@ -290,7 +290,7 @@ void Sema::collect_signatures() {
             bool is_self = p == 0 && fn.self_kind != SelfKind::None;
             fn.param_types.push_back(is_self ? self_type : resolve_type(fn.params[p].type));
         }
-        fn.ret_type = fn.ret ? resolve_type(*fn.ret) : Type::Unit;
+        fn.ret_type = fn.ret ? resolve_ret_type(*fn.ret) : Type::Unit;
         // 공개하지 않은 함수와 공개하지 않은 타입의 메서드는 반환 타입을 적지 않으면 본문에서 추론한다.
         // 공개한 것은 모듈 밖에 보이는 약속이라 적게 한다 (docs/spec/control-flow.md#함수)
         bool private_owner = (fn.owner_kind == OwnerKind::None && !fn.exported) ||

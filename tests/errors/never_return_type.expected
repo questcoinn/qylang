@@ -1,0 +1,25 @@
+tests/errors/never_return_type.qy:6:1: error: function 'reaches_end' has return type !, but its body can reach the end
+ 6 | }
+   | ^
+   = help: end every path with panic, env.exit or another function that returns !
+tests/errors/never_return_type.qy:10:9: error: function 'returns_value' has return type ! and cannot return
+ 10 |         return
+    |         ^^^^^^
+tests/errors/never_return_type.qy:16:5: error: function 'ends_with_value' has return type !, but its body can reach the end
+ 16 |     1
+    |     ^
+    = help: end every path with panic, env.exit or another function that returns !
+tests/errors/never_return_type.qy:19:13: error: '!' can only be used as a return type
+ 19 | fn param(x: !) {
+    |             ^
+tests/errors/never_return_type.qy:23:12: error: '!' can only be used as a return type
+ 23 |     let a: ! = panic("x")
+    |            ^
+tests/errors/never_return_type.qy:24:13: error: '!' can only be used as a return type
+ 24 |     let b: [!] = []
+    |             ^
+tests/errors/never_return_type.qy:24:18: error: cannot infer the element type of an empty array
+ 24 |     let b: [!] = []
+    |                  ^^
+    = help: add a type annotation (e.g. let v: [int] = [])
+aborting due to 7 errors

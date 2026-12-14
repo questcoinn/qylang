@@ -2,3 +2,4 @@
 bad digit: x
 1
 panic: 배열이 너무 짧습니다 (tests/run/ex_option_result.qy:51:9)
+[exit code 101]

@@ -162,6 +162,8 @@ private:
             case Builtin::Args: return "args";
             case Builtin::ReadFile: return "read_file";
             case Builtin::WriteFile: return "write_file";
+            case Builtin::Eprint: return "eprint";
+            case Builtin::Exit: return "exit";
             case Builtin::ReadStdin: return "read_stdin";
             case Builtin::ReadLine: return "read_line";
             case Builtin::StdinEof: return "stdin_eof";

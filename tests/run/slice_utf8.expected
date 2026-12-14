@@ -1,2 +1,3 @@
 안
 panic: slice splits a UTF-8 character (0..4) (tests/run/slice_utf8.qy:6:14)
+[exit code 101]

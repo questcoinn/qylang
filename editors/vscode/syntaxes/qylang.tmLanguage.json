@@ -84,6 +84,14 @@
     },
     "type": {
       "patterns": [
+        {
+          "comment": "반환 타입 ! (돌아오지 않는 함수). 연산자 !와 구분하려고 => 바로 뒤만 본다",
+          "match": "(=>)\\s*(!)",
+          "captures": {
+            "1": { "name": "keyword.operator.arrow.qy" },
+            "2": { "name": "support.type.primitive.qy" }
+          }
+        },
         { "name": "support.type.primitive.qy", "match": "\\b(int|i8|i16|i32|i64|u8|u16|u32|u64|f32|f64|bool|str)\\b" },
         { "name": "entity.name.type.qy", "match": "\\b[A-Z][A-Za-z0-9_]*\\b" }
       ]

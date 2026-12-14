@@ -11,7 +11,7 @@ Type Sema::check_block(Block& block, bool new_scope, Type hint) {
     auto warn_if_unreachable = [&](Span span) {
         if (diverged && !warned_unreachable) {
             diag_.warning(span, "unreachable code",
-                          "control already leaves earlier through return, break, continue, or panic");
+                          "control already leaves earlier through return, break, continue, panic, or a call to a function that returns !");
             warned_unreachable = true;
         }
     };
@@ -133,7 +133,10 @@ void Sema::check(Stmt& stmt, AssignStmt& s) {
 
 void Sema::check(Stmt& stmt, ReturnStmt& s) {
     Type ret = fn_->ret_type;
-    if (s.value) {
+    if (ret == Type::Never) {
+        if (s.value) check_expr(*s.value);
+        diag_.error(stmt.span, "function '" + fn_->display_name() + "' has return type ! and cannot return");
+    } else if (s.value) {
         Type value = check_expr(*s.value, ret);
         if (ret == Type::Unit) {
             diag_.error(stmt.span, "a function without a return type can only use return without a value");
