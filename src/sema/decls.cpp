@@ -1,0 +1,441 @@
+// 의미 분석: 선언 모으기: 이름 표, 타입 선언, impl, 시그니처. Sema 클래스 선언은 sema_impl.hpp에 있다.
+#include <algorithm>
+#include <functional>
+
+#include "sema_impl.hpp"
+
+namespace qy::sema {
+
+void Sema::declare_items() {
+    items_.assign(prog_.modules.size(), {});
+    auto add = [&](int module, const std::string& name, Span span, Item item, bool exported) {
+        auto& table = items_[module];
+        if (name == "int" || name == "bool" || name == "str" || name == "f32" || name == "f64" || int_type_named(name)) {
+            if (item.kind == Item::Kind::Struct) {
+                diag_.error(span, "a built-in type name cannot be used as a struct name: '" + name + "'");
+            } else {
+                diag_.error(span, "a built-in type name cannot be used as a name: '" + name + "'");
+            }
+            return;
+        }
+        if (auto it = table.find(name); it != table.end()) {
+            if (it->second.kind == Item::Kind::Struct && item.kind == Item::Kind::Struct) {
+                diag_.error(span, "struct '" + name + "' is already declared");
+            } else if (it->second.kind == Item::Kind::Fn && item.kind == Item::Kind::Fn) {
+                diag_.error(span, "function '" + name + "' is already declared");
+            } else {
+                diag_.error(span, "name '" + name + "' is already declared");
+            }
+            return;
+        }
+        table[name] = item;
+        if (prog_.modules[module].is_prelude && exported) prelude_[name] = item;
+    };
+
+    for (size_t i = 0; i < prog_.structs.size(); ++i) {
+        const StructDecl& s = prog_.structs[i];
+        StructDef def;
+        def.name = s.name;
+        def.name_span = s.name_span;
+        def.module = s.module;
+        def.exported = s.exported;
+        tt_.structs.push_back(std::move(def));
+        add(s.module, s.name, s.name_span, {Item::Kind::Struct, static_cast<int>(i)}, s.exported);
+    }
+    for (size_t i = 0; i < prog_.enums.size(); ++i) {
+        const EnumDecl& e = prog_.enums[i];
+        EnumDef def;
+        def.name = e.name;
+        def.name_span = e.name_span;
+        def.module = e.module;
+        def.exported = e.exported;
+        tt_.enums.push_back(std::move(def));
+        add(e.module, e.name, e.name_span, {Item::Kind::Enum, static_cast<int>(i)}, e.exported);
+    }
+    for (size_t i = 0; i < prog_.traits.size(); ++i) {
+        const TraitDecl& t = prog_.traits[i];
+        int id = static_cast<int>(tt_.traits.size());
+        tt_.traits.push_back(TraitDef{t.name, t.name_span, t.module, t.exported, {}});
+        trait_ids_.push_back(id);
+        if (t.name == "Eq" || t.name == "Hash") {
+            diag_.error(t.name_span, "a built-in trait name cannot be reused: '" + t.name + "'");
+            continue;
+        }
+        add(t.module, t.name, t.name_span, {Item::Kind::Trait, id}, t.exported);
+    }
+    for (size_t i = 0; i < prog_.fns.size(); ++i) {
+        const FnDecl& fn = prog_.fns[i];
+        if (fn.owner_kind != OwnerKind::None) continue;
+        if (std::find(kBuiltinFns.begin(), kBuiltinFns.end(), fn.name) != kBuiltinFns.end() ||
+            fn.name.rfind("__qy_", 0) == 0) {
+            diag_.error(fn.name_span, "cannot declare a function with the same name as a built-in function: '" + fn.name + "'");
+            continue;
+        }
+        if (fn.name == "main" && fn.module != 0) {
+            diag_.error(fn.name_span, "the main function must be in the file being compiled");
+        }
+        add(fn.module, fn.name, fn.name_span, {Item::Kind::Fn, static_cast<int>(i)}, fn.exported);
+    }
+}
+
+void Sema::build_import_tables() {
+    imports_.assign(prog_.modules.size(), {});
+    imported_.assign(prog_.modules.size(), {});
+    for (size_t m = 0; m < prog_.modules.size(); ++m) {
+        for (const ImportDecl& imp : prog_.modules[m].imports) {
+            if (imp.module < 0 || imp.has_names) continue;
+            const std::string& alias = prog_.modules[imp.module].name;
+            if (imports_[m].count(alias)) {
+                diag_.error(imp.span, "a module with this name is already imported: '" + alias + "'");
+                continue;
+            }
+            if (items_[m].count(alias)) {
+                diag_.error(imp.span, "a declaration has the same name as an imported module: '" + alias + "'");
+            }
+            imports_[m][alias] = imp.module;
+        }
+        for (const ImportDecl& imp : prog_.modules[m].imports) {
+            if (imp.module >= 0) note_ref(imp.span, path_def({PathRes::Kind::Module, imp.module, -1, ""}));
+        }
+        // import a.b.{x, Y}: 이름을 하나씩 가져온다. 모듈 이름을 모두 정한 뒤에 검사한다
+        for (const ImportDecl& imp : prog_.modules[m].imports) {
+            if (imp.module < 0 || !imp.has_names) continue;
+            for (const ImportedName& n : imp.names) {
+                std::optional<Item> item = module_item(imp.module, n.name, n.span);
+                if (!item) continue;
+                note_ref(n.span, item_def(*item));
+                if (imported_[m].count(n.name)) {
+                    diag_.error(n.span, "this name is already imported: '" + n.name + "'");
+                } else if (items_[m].count(n.name)) {
+                    diag_.error(n.span, "a declaration has the same name as an imported name: '" + n.name + "'");
+                } else if (imports_[m].count(n.name)) {
+                    diag_.error(n.span, "this name is the same as an imported module: '" + n.name + "'");
+                } else {
+                    imported_[m][n.name] = *item;
+                }
+            }
+        }
+    }
+}
+
+// 구조체·열거형의 타입 매개변수, 필드, 변형
+void Sema::resolve_type_decls() {
+    // 타입 매개변수를 먼저 모두 정해야 필드가 다른 제네릭 타입의 제약을 검사할 수 있다
+    for (size_t i = 0; i < prog_.structs.size(); ++i) {
+        tt_.structs[i].generics = resolve_generics(prog_.structs[i].generics, prog_.structs[i].module, {});
+    }
+    for (size_t i = 0; i < prog_.enums.size(); ++i) {
+        tt_.enums[i].generics = resolve_generics(prog_.enums[i].generics, prog_.enums[i].module, {});
+    }
+    for (size_t i = 0; i < prog_.structs.size(); ++i) {
+        const StructDecl& s = prog_.structs[i];
+        module_ = s.module;
+        std::vector<TypeParamInfo> generics = tt_.structs[i].generics;
+        ctx_ = &generics;
+        for (const FieldDecl& f : s.fields) {
+            if (tt_.structs[i].field_index.count(f.name)) {
+                diag_.error(f.name_span, "field '" + f.name + "' is already declared in this struct");
+                continue;
+            }
+            Type t = resolve_type(f.type);
+            StructDef& def = tt_.structs[i];
+            def.field_index[f.name] = static_cast<int>(def.fields.size());
+            def.fields.push_back(FieldDef{f.name, f.name_span, t});
+        }
+    }
+    for (size_t i = 0; i < prog_.enums.size(); ++i) {
+        const EnumDecl& e = prog_.enums[i];
+        module_ = e.module;
+        std::vector<TypeParamInfo> generics = tt_.enums[i].generics;
+        ctx_ = &generics;
+        for (const VariantDecl& v : e.variants) {
+            if (tt_.enums[i].variant_index.count(v.name)) {
+                diag_.error(v.name_span, "variant '" + v.name + "' is already declared in this enum");
+                continue;
+            }
+            VariantDef def{v.name, v.name_span, {}};
+            for (const TypeExpr& t : v.payload) def.payload.push_back(resolve_type(t));
+            EnumDef& ed = tt_.enums[i];
+            ed.variant_index[v.name] = static_cast<int>(ed.variants.size());
+            ed.variants.push_back(std::move(def));
+        }
+        if (prog_.modules[e.module].is_prelude) {
+            if (e.name == "Option") prog_.option_enum = static_cast<int>(i);
+            if (e.name == "Result") prog_.result_enum = static_cast<int>(i);
+            for (size_t v = 0; v < e.variants.size(); ++v) {
+                bare_variants_[e.variants[v].name] = {static_cast<int>(i), static_cast<int>(v)};
+            }
+        }
+    }
+    ctx_ = nullptr;
+}
+
+std::vector<TypeParamInfo> Sema::resolve_generics(const std::vector<GenericParam>& gs, int module, std::vector<TypeParamInfo> prefix) {
+    module_ = module;
+    std::vector<TypeParamInfo> out = std::move(prefix);
+    for (const GenericParam& g : gs) {
+        bool dup = false;
+        for (const TypeParamInfo& p : out) dup = dup || p.name == g.name;
+        if (dup) diag_.error(g.span, "duplicate type parameter name: '" + g.name + "'");
+        TypeParamInfo info{g.name, g.span, {}};
+        for (const TypeExpr& b : g.bounds) {
+            int t = resolve_trait(b);
+            if (t >= 0) info.bounds.push_back(t);
+        }
+        out.push_back(std::move(info));
+    }
+    return out;
+}
+
+// 구조체가 자기 자신을 값으로 담으면 크기가 무한하다. 배열은 내용을 힙에 두고, 자신을 담는 열거형도 코드 생성기가 힙에 두므로 괜찮다.
+void Sema::check_recursive_structs() {
+    std::vector<int> state(tt_.structs.size(), 0);  // 0: 아직, 1: 방문 중, 2: 끝
+    std::vector<int> path;                          // 지금 방문 중인 구조체들
+    std::function<void(int)> visit = [&](int id) {
+        state[id] = 1;
+        path.push_back(id);
+        for (const FieldDef& f : tt_.structs[id].fields) {
+            if (!f.type.is_struct()) continue;
+            int target = tt_.inst(f.type).decl;
+            if (state[target] == 1) {
+                // 순환을 이루는 구조체들: path에서 target부터 끝까지
+                auto from = std::find(path.begin(), path.end(), target);
+                std::string cycle;
+                for (auto it = from; it != path.end(); ++it) cycle += tt_.structs[*it].name + " → ";
+                cycle += tt_.structs[target].name;
+                std::string msg = from + 1 == path.end()
+                                      ? "struct has infinite size because it contains itself by value (" + cycle + ")"
+                                      : "structs have infinite size because they contain each other by value (" + cycle + ")";
+                diag_.error(f.span, msg,
+                            "wrap the field in an array or Option (e.g. " + f.name + ": Option<" + type_name(f.type) + ">)");
+            } else if (state[target] == 0) {
+                visit(target);
+            }
+        }
+        path.pop_back();
+        state[id] = 2;
+    };
+    for (size_t i = 0; i < tt_.structs.size(); ++i) {
+        if (state[i] == 0) visit(static_cast<int>(i));
+    }
+}
+
+// impl 트레잇 for 타입: 트레잇과 대상 타입을 정하고 등록한다
+void Sema::resolve_impl_targets() {
+    impl_ids_.assign(prog_.impls.size(), -1);
+    for (size_t i = 0; i < prog_.impls.size(); ++i) {
+        const ImplDecl& d = prog_.impls[i];
+        module_ = d.module;
+        ctx_ = nullptr;
+        int trait = resolve_trait(d.trait);
+        Type target = resolve_type(d.target);
+        if (trait < 0 || target == Type::Error) continue;
+        if (trait == kEqTrait || trait == kHashTrait) {
+            diag_.error(d.trait.span, "built-in traits cannot be implemented manually: '" + tt_.traits[trait].name + "'");
+            continue;
+        }
+        if (target.is_array() || target.is_fn() || target == Type::Unit) {
+            diag_.error(d.target.span, "traits can only be implemented for int, bool, str, structs, and enums");
+            continue;
+        }
+        if (tt_.has_param(target) || (target.is_adt() && !tt_.inst(target).args.empty())) {
+            diag_.error(d.target.span, "traits cannot be implemented for generic types yet");
+            continue;
+        }
+        int target_module = -1;
+        if (target.is_struct()) target_module = tt_.sdef(target).module;
+        if (target.is_enum()) target_module = tt_.edef(target).module;
+        if (tt_.traits[trait].module != d.module && target_module != d.module) {
+            diag_.error(d.span, "either the trait or the type must be declared in this module");
+            continue;
+        }
+        if (tt_.find_impl(trait, target) >= 0) {
+            diag_.error(d.span, "trait '" + tt_.traits[trait].name + "' is already implemented for type '" +
+                                    type_name(target) + "'");
+            continue;
+        }
+        impl_ids_[i] = static_cast<int>(tt_.impls.size());
+        tt_.impls.push_back(ImplDef{trait, target, d.module, {}});
+    }
+}
+
+// 함수와 메서드의 시그니처
+void Sema::collect_signatures() {
+    for (size_t i = 0; i < prog_.fns.size(); ++i) {
+        FnDecl& fn = prog_.fns[i];
+        auto id = static_cast<FnId>(i);
+        module_ = fn.module;
+
+        std::vector<TypeParamInfo> owner_params;
+        Type self_type = Type::Error;
+        if (fn.owner_kind == OwnerKind::Struct) {
+            owner_params = tt_.structs[fn.owner_decl].generics;
+            self_type = tt_.struct_of(fn.owner_decl, param_args(owner_params.size()));
+        } else if (fn.owner_kind == OwnerKind::Enum) {
+            owner_params = tt_.enums[fn.owner_decl].generics;
+            self_type = tt_.enum_of(fn.owner_decl, param_args(owner_params.size()));
+        } else if (fn.owner_kind == OwnerKind::TraitImpl) {
+            int impl = impl_ids_[fn.owner_decl];
+            if (impl >= 0) self_type = tt_.impls[impl].target;
+        }
+        if ((fn.owner_kind == OwnerKind::Trait || fn.owner_kind == OwnerKind::TraitImpl) && !fn.generics.empty()) {
+            diag_.error(fn.generics[0].span, "trait methods cannot have type parameters");
+        }
+        fn.type_params = resolve_generics(fn.generics, fn.module, owner_params);
+        fn.self_type = self_type;
+        ctx_ = &fn.type_params;
+
+        fn.param_types.clear();
+        for (size_t p = 0; p < fn.params.size(); ++p) {
+            bool is_self = p == 0 && fn.self_kind != SelfKind::None;
+            fn.param_types.push_back(is_self ? self_type : resolve_type(fn.params[p].type));
+        }
+        fn.ret_type = fn.ret ? resolve_type(*fn.ret) : Type::Unit;
+        // 공개하지 않은 함수와 공개하지 않은 타입의 메서드는 반환 타입을 적지 않으면 본문에서 추론한다.
+        // 공개한 것은 모듈 밖에 보이는 약속이라 적게 한다 (docs/spec/control-flow.md#함수)
+        bool private_owner = (fn.owner_kind == OwnerKind::None && !fn.exported) ||
+                             (fn.owner_kind == OwnerKind::Struct && !prog_.structs[fn.owner_decl].exported) ||
+                             (fn.owner_kind == OwnerKind::Enum && !prog_.enums[fn.owner_decl].exported);
+        fn.infer_ret = !fn.ret && fn.has_body && private_owner && !(fn.name == "main" && fn.module == 0 && !fn.is_method());
+        ctx_ = nullptr;
+
+        switch (fn.owner_kind) {
+            case OwnerKind::Struct: {
+                StructDef& def = tt_.structs[fn.owner_decl];
+                if (def.field_index.count(fn.name)) {
+                    diag_.error(fn.name_span, "a method cannot have the same name as a field: '" + fn.name + "'");
+                } else if (def.methods.count(fn.name)) {
+                    diag_.error(fn.name_span, "method '" + fn.display_name() + "' is already declared");
+                } else {
+                    def.methods[fn.name] = id;
+                }
+                break;
+            }
+            case OwnerKind::Enum: {
+                EnumDef& def = tt_.enums[fn.owner_decl];
+                if (def.variant_index.count(fn.name)) {
+                    diag_.error(fn.name_span, "a method cannot have the same name as a variant: '" + fn.name + "'");
+                } else if (def.methods.count(fn.name)) {
+                    diag_.error(fn.name_span, "method '" + fn.display_name() + "' is already declared");
+                } else {
+                    def.methods[fn.name] = id;
+                }
+                break;
+            }
+            case OwnerKind::Trait: {
+                TraitDef& def = tt_.traits[trait_ids_[fn.owner_decl]];
+                if (fn.self_kind == SelfKind::None) {
+                    diag_.error(fn.name_span, "trait methods must take self as the first parameter");
+                } else if (def.methods.count(fn.name)) {
+                    diag_.error(fn.name_span, "method '" + fn.display_name() + "' is already declared");
+                } else {
+                    def.methods[fn.name] = id;
+                }
+                break;
+            }
+            default:
+                break;
+        }
+    }
+}
+
+// 트레잇 구현의 메서드도 구조체의 필드와 이름이 같을 수 없다 (구조체 자신의 메서드는 collect_signatures가
+// 본다). 그래야 p.x(...)가 메서드 호출인지 필드에 담은 함수 호출인지 늘 하나로 정해진다
+void Sema::check_field_method_names() {
+    for (const ImplDef& impl : tt_.impls) {
+        if (!impl.target.is_struct()) continue;
+        const StructDef& def = tt_.sdef(impl.target);
+        for (const auto& [name, f] : impl.methods) {
+            if (def.field_index.count(name)) {
+                diag_.error(prog_.fns[f].name_span, "a method cannot have the same name as a field: '" + name + "'");
+            }
+        }
+    }
+}
+
+// 트레잇 구현의 메서드가 트레잇 선언과 맞는지 검사한다
+void Sema::check_impls() {
+    for (size_t i = 0; i < prog_.impls.size(); ++i) {
+        int impl = impl_ids_[i];
+        if (impl < 0) continue;
+        const ImplDecl& d = prog_.impls[i];
+        ImplDef& def = tt_.impls[impl];
+        const TraitDef& trait = tt_.traits[def.trait];
+        for (FnId f : d.methods) {
+            const FnDecl& fn = prog_.fns[f];
+            auto it = trait.methods.find(fn.name);
+            if (it == trait.methods.end()) {
+                diag_.error(fn.name_span, "trait '" + trait.name + "' has no method '" + fn.name + "'",
+                            suggestion(fn.name, keys_of(trait.methods)));
+                continue;
+            }
+            if (def.methods.count(fn.name)) {
+                diag_.error(fn.name_span, "method '" + fn.display_name() + "' is already declared");
+                continue;
+            }
+            const FnDecl& decl = prog_.fns[it->second];
+            bool same = decl.self_kind == fn.self_kind && decl.params.size() == fn.params.size() &&
+                        decl.ret_type == fn.ret_type;
+            for (size_t p = 1; same && p < fn.params.size(); ++p) {
+                same = decl.param_types[p] == fn.param_types[p] && decl.params[p].is_mut == fn.params[p].is_mut;
+            }
+            if (!same) {
+                diag_.error(fn.name_span, "method '" + fn.name + "' does not match its declaration in trait '" + trait.name + "'",
+                            "trait declaration: " + signature_text(decl));
+            }
+            // 타입 자체의 메서드와 이름이 겹치면 x.show()가 어느 쪽인지 정할 수 없다
+            bool clash = false;
+            if (def.target.is_struct()) clash = tt_.sdef(def.target).methods.count(fn.name) > 0;
+            if (def.target.is_enum()) clash = tt_.edef(def.target).methods.count(fn.name) > 0;
+            if (clash) {
+                diag_.error(fn.name_span, "a trait method has the same name as a method of the type: '" + fn.name + "'");
+            }
+            def.methods[fn.name] = f;
+        }
+        std::string missing;
+        for (const auto& [name, f] : trait.methods) {
+            if (!def.methods.count(name)) missing += (missing.empty() ? "" : ", ") + name;
+        }
+        if (!missing.empty()) {
+            diag_.error(d.span, "missing methods in implementation of trait '" + trait.name + "': " + missing);
+        }
+    }
+}
+
+std::string Sema::signature_text(const FnDecl& fn) {
+    std::string s = "fn " + fn.name + "(";
+    for (size_t i = 0; i < fn.params.size(); ++i) {
+        if (i) s += ", ";
+        if (i == 0 && fn.self_kind != SelfKind::None) {
+            s += fn.self_kind == SelfKind::Mut ? "mut self" : "self";
+        } else {
+            s += (fn.params[i].is_mut ? "mut " : "") + fn.params[i].name + ": " + type_name(fn.param_types[i]);
+        }
+    }
+    s += ")";
+    if (fn.ret_type != Type::Unit) s += " => " + type_name(fn.ret_type);
+    return s;
+}
+
+std::vector<Type> Sema::param_args(size_t n) {
+    std::vector<Type> args;
+    for (size_t i = 0; i < n; ++i) args.push_back(Type(Type::Kind::Param, static_cast<int32_t>(i)));
+    return args;
+}
+
+void Sema::check_main() {
+    auto it = items_[0].find("main");
+    if (it == items_[0].end() || it->second.kind != Item::Kind::Fn) {
+        if (require_main_) diag_.error("no main function");
+        return;
+    }
+    prog_.main_fn = it->second.id;
+    const FnDecl& main_fn = prog_.fns[it->second.id];
+    if (!main_fn.params.empty()) {
+        diag_.error(main_fn.params[0].name_span, "main cannot take parameters");
+    }
+    if (main_fn.ret) diag_.error(main_fn.ret->span, "main cannot return a value");
+    if (!main_fn.generics.empty()) diag_.error(main_fn.generics[0].span, "main cannot have type parameters");
+}
+
+}  // namespace qy::sema

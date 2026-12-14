@@ -38,7 +38,17 @@ add_executable(qylang
   src/lexer.cpp
   src/ast.cpp
   src/parser.cpp
-  src/sema.cpp
+  src/sema/sema.cpp
+  src/sema/decls.cpp
+  src/sema/completion.cpp
+  src/sema/names.cpp
+  src/sema/infer.cpp
+  src/sema/fns.cpp
+  src/sema/stmts.cpp
+  src/sema/exprs.cpp
+  src/sema/calls.cpp
+  src/sema/patterns.cpp
+  src/sema/exhaustive.cpp
   src/lower.cpp
   src/ir_print.cpp
   src/codegen_llvm.cpp
@@ -62,6 +72,8 @@ if(NOT LLVM_FOUND)
   endif()
 endif()
 message(STATUS "LLVM ${LLVM_PACKAGE_VERSION}: ${LLVM_DIR}")
+# src/sema/ 같은 하위 폴더의 파일도 "ast.hpp"처럼 src/ 기준으로 include 한다
+target_include_directories(qylang PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_include_directories(qylang SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
 separate_arguments(QY_LLVM_DEFS NATIVE_COMMAND ${LLVM_DEFINITIONS})
 target_compile_definitions(qylang PRIVATE ${QY_LLVM_DEFS})

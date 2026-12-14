@@ -13,7 +13,7 @@
 | 모듈 읽기 | [src/driver.cpp](../../src/driver.cpp) | 처음 파일과 prelude, `import`한 모듈을 모두 읽고 파싱한다 |
 | 어휘 분석 | [src/lexer.cpp](../../src/lexer.cpp) | 토큰과 소스 위치를 만든다. 문장을 끝내는 줄바꿈 토큰을 넣는다. 보간이 있는 문자열은 조각 토큰으로 나눈다(아래) |
 | 구문 분석 | [src/parser.cpp](../../src/parser.cpp) | AST를 만든다. 문장·선언은 재귀 하향, 식은 Pratt 파싱 |
-| 의미 분석 | [src/sema.cpp](../../src/sema.cpp) | 이름 해석, 타입 검사와 추론, `match` 검사, 경고, 이름 제안 |
+| 의미 분석 | [src/sema/](../../src/sema/) | 이름 해석, 타입 검사와 추론, `match` 검사, 경고, 이름 제안 |
 | IR 변환 | [src/lower.cpp](../../src/lower.cpp) | AST를 고수준 IR로 바꾼다. 단형화와 값 복사를 여기서 한다 ([ir.md](ir.md)) |
 | LLVM 코드 생성 | [src/codegen_llvm.cpp](../../src/codegen_llvm.cpp) | IR을 LLVM IR로 바꾸고 오브젝트 파일을 만든다 ([llvm.md](llvm.md)) |
 | 링크 | [src/driver.cpp](../../src/driver.cpp) | C 컴파일러를 불러 런타임을 컴파일하고 GC와 함께 링크한다 |
@@ -28,7 +28,23 @@
 
 ## 의미 분석
 
-[src/sema.cpp](../../src/sema.cpp)가 AST에서 "sema가 채움" 표시가 있는 필드(타입, 지역 변수 번호 등)를 채운다. `lower`는 이 정보를 믿고 IR을 만든다.
+[src/sema/](../../src/sema/)가 AST에서 "sema가 채움" 표시가 있는 필드(타입, 지역 변수 번호 등)를 채운다. `lower`는 이 정보를 믿고 IR을 만든다.
+
+의미 분석은 `Sema` 클래스 하나이고, 구역마다 파일을 나눠 멤버 함수를 정의한다. 한 파일에 두면 3,500줄이 넘어 어느 검사가 이미 있는지 찾기 어려웠다. 클래스 선언과 멤버 변수는 [sema_impl.hpp](../../src/sema/sema_impl.hpp)에 있고, 이 헤더는 `src/sema/` 안에서만 include 한다. 다른 단계는 [src/sema.hpp](../../src/sema.hpp)의 `analyze()`만 쓴다. 폴더는 한 단계가 여러 파일로 나뉠 때만 만든다.
+
+| 파일 | 하는 일 |
+|---|---|
+| `sema.cpp` | 시작(`run`), `analyze()`, 이름 제안 같은 도우미 함수 |
+| `decls.cpp` | 선언 모으기: 이름 표, 타입 선언, impl, 함수 시그니처, `main` 검사 |
+| `names.cpp` | 이름 해석: 모듈, 최상위 이름, 타입 표기, 이름 경로 |
+| `infer.cpp` | 타입 추론: 추론 변수, `unify`, 트레잇 제약 |
+| `fns.cpp` | 함수 검사: 반환 타입 추론, 추론 마무리, 변수 범위, 검사 상태 저장과 되돌리기 |
+| `stmts.cpp` | 블록과 문장 |
+| `exprs.cpp` | 식: 리터럴, 이름, 연산자, 필드, 인덱스, `if`, `?` |
+| `calls.cpp` | 호출: 함수, 메서드, 정적 메서드, 함수 값, 내장 메서드 |
+| `patterns.cpp` | `match`와 패턴 |
+| `exhaustive.cpp` | `match` 빠짐 검사 |
+| `completion.cpp` | 에디터 자동 완성([lsp.md](lsp.md#자동-완성)) |
 
 - 함수 시그니처를 먼저 모은다. 그래서 함수를 선언 순서와 상관없이 부를 수 있다.
 - 반환 타입을 추론하는 함수([명세](../spec/control-flow.md#함수))는 처음 불릴 때 검사한다(`need_ret_type`). 부르는 함수의 검사 상태(변수 범위, 추론 변수 목록 등)를 저장해 두고 불리는 함수를 끝까지 검사한 뒤 되돌린다. 메서드는 받는 값의 타입을 알아야 어느 메서드인지 정해지므로, 검사 전에 호출 순서를 미리 정할 수 없어 이렇게 한다.
