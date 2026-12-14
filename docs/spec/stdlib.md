@@ -73,6 +73,7 @@ fn main() {
 |---|---|
 | `map.new()`, `map.Map.new()` | 빈 맵 |
 | `set(k, v)` | 값을 넣는다. 키가 있으면 바꾼다 (`mut`) |
+| `update(k, default, f: fn(mut V))` | 키의 값을 `f`로 그 자리에서 바꾼다. 키가 없으면 `default`를 넣고 바꾼다 (`mut`) |
 | `get(k) => Option<V>` | |
 | `contains(k) => bool` | |
 | `remove(k) => Option<V>` | 지운 값. 없었으면 `None` (`mut`) |
@@ -82,6 +83,12 @@ fn main() {
 ```
 import std.map
 
+fn inc(mut n: int) {
+    n += 1
+}
+
 let mut counts: map.Map<str, int> = map.new()
-counts.set("a", counts.get("a").unwrap_or(0) + 1)
+counts.update("a", 0, inc)
 ```
+
+`update`는 키를 한 번만 찾고 값을 복사하지 않는다. `counts.set(k, counts.get(k).unwrap_or(0) + 1)`은 키를 두 번 찾고, 값이 배열이면 배열을 통째로 복사한다. `f`가 새 값을 돌려주는 `fn(V) => V`가 아니라 값을 바꾸는 `fn(mut V)`인 까닭도 같다. 새 값을 돌려받으면 `Map<str, [int]>`에 원소 하나를 넣을 때마다 배열을 복사한다.

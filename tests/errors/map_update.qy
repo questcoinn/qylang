@@ -1,0 +1,10 @@
+import std.map
+
+fn plus_one(n: int) => int {
+    n + 1
+}
+
+fn main() {
+    let mut counts: map.Map<str, int> = map.new()
+    counts.update("a", 0, plus_one)
+}

@@ -1,0 +1,48 @@
+// std.map의 update: 키를 한 번 찾아 그 자리의 값을 바꾼다. 없으면 기본값을 넣고 바꾼다
+import std.map
+import std.io
+
+fn inc(mut n: int) {
+    n += 1
+}
+
+fn add_one(mut xs: [int]) {
+    xs.push(1)
+}
+
+fn main() {
+    // 개수 세기
+    let mut counts: map.Map<str, int> = map.new()
+    for w in "a b a c a b".split(" ") {
+        counts.update(w, 0, inc)
+    }
+    for k in counts.keys() {
+        io.print("{k}={counts.get(k).unwrap()}")
+    }
+    io.print(counts.len())
+
+    // 값이 배열이면 그 자리에서 push한다
+    let mut groups: map.Map<int, [int]> = map.new()
+    for i in 0..10 {
+        groups.update(i % 3, [], add_one)
+    }
+    io.print(groups.get(0).unwrap().len())
+    io.print(groups.get(2).unwrap().len())
+
+    // 지운 키를 다시 넣으면 기본값부터 시작한다
+    counts.remove("a")
+    counts.update("a", 100, inc)
+    io.print(counts.get("a").unwrap())
+    io.print(counts.len())
+
+    // 표가 커지는 동안에도 모두 센다
+    let mut many: map.Map<int, int> = map.new()
+    for i in 0..3000 {
+        many.update(i % 1000, 0, inc)
+    }
+    let mut ok = many.len() == 1000
+    for i in 0..1000 {
+        ok = ok && many.get(i).unwrap() == 3
+    }
+    io.print(ok)
+}

@@ -4,11 +4,14 @@ import std.fs
 import std.map
 import std.io
 
+fn inc(mut n: int) {
+    n += 1
+}
+
 fn count_words(text: str) => map.Map<str, int> {
     let mut counts: map.Map<str, int> = map.Map.new()
     for w in text.split_whitespace() {
-        let n = counts.get(w).unwrap_or(0)
-        counts.set(w, n + 1)
+        counts.update(w, 0, inc)
     }
     counts
 }

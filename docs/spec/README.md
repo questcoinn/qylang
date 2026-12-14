@@ -29,11 +29,15 @@ enum Shape {
     Rect(int, int)
 }
 
+fn inc(mut n: int) {
+    n += 1
+}
+
 struct Counter {
     counts: map.Map<str, int>,
 } impl {
     fn add(mut self, key: str) {
-        self.counts.set(key, self.counts.get(key).unwrap_or(0) + 1)
+        self.counts.update(key, 0, inc)   // 함수 값을 넘긴다
     }
 }
 

@@ -1,0 +1,4 @@
+tests/errors/map_update.qy:9:27: error: argument 3 of method 'Map.update': expected fn(mut int), found fn(int) => int
+ 9 |     counts.update("a", 0, plus_one)
+   |                           ^^^^^^^^
+aborting due to 1 error

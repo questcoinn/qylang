@@ -60,11 +60,26 @@ export struct Map<K: Hash + Eq, V> {
 
     // 값을 넣는다. 키가 이미 있으면 값을 바꾼다
     fn set(mut self, key: K, value: V) {
+        let n = self.entries.len()
+        let i = self.entry_or_insert(key, value)
+        if i < n {
+            self.entries[i].value = value
+        }
+    }
+
+    // 키의 값을 f로 그 자리에서 바꾼다. 키가 없으면 default를 넣고 바꾼다.
+    // get과 set으로 쓰면 키를 두 번 찾고 값을 복사한다. 여기서는 한 번 찾고 복사하지 않는다
+    fn update(mut self, key: K, default: V, f: fn(mut V)) {
+        let i = self.entry_or_insert(key, default)
+        f(mut self.entries[i].value)
+    }
+
+    // 키의 항목 번호. 없으면 value로 새 항목을 넣고 그 번호(넣기 전의 entries 길이)를 돌려준다
+    fn entry_or_insert(mut self, key: K, value: V) => int {
         let h = key.hash()
         let mut j = self.probe(key, h)
         if self.slots[j] != 0 {
-            self.entries[self.slots[j] - 1].value = value
-            return
+            return self.slots[j] - 1
         }
         // 지운 항목도 자리를 차지하므로 entries 길이로 표가 반 넘게 찼는지 본다
         if (self.entries.len() + 1) * 2 > self.slots.len() {
@@ -74,6 +89,7 @@ export struct Map<K: Hash + Eq, V> {
         self.entries.push(Entry { key: key, value: value, hash: h })
         self.slots[j] = self.entries.len()
         self.count += 1
+        self.entries.len() - 1
     }
 
     // 키를 지우고 그 값을 돌려준다. 없었으면 None
