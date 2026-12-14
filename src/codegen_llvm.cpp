@@ -29,6 +29,10 @@ namespace qy {
 
 namespace {
 
+// 블록이 분기나 return으로 끝났는가. LLVM 23부터 getTerminator()는 끝나지 않은 블록에서
+// nullptr를 돌려주지 않고 assert로 멈추므로 마지막 명령을 직접 본다
+bool terminated(const llvm::BasicBlock* bb) { return !bb->empty() && bb->back().isTerminator(); }
+
 // 함수 이름에 쓸 수 있는 글자만 남긴다 (C 백엔드와 같은 이름을 쓰면 디버거·프로파일러에서 알아보기 쉽다)
 std::string ident(const std::string& s) {
     std::string out;
@@ -402,7 +406,7 @@ private:
                            a);
         }
         emit_block(fn.body);
-        if (!b_.GetInsertBlock()->getTerminator()) {
+        if (!terminated(b_.GetInsertBlock())) {
             if (fn.ret == Type::Unit) {
                 b_.CreateRetVoid();
             } else {
@@ -964,7 +968,7 @@ private:
             loops_.push_back({head, exit});
             emit_block(s->body);
             loops_.pop_back();
-            if (!b_.GetInsertBlock()->getTerminator()) b_.CreateBr(head);
+            if (!terminated(b_.GetInsertBlock())) b_.CreateBr(head);
             b_.SetInsertPoint(exit);
         } else if (std::holds_alternative<ir::Break>(k)) {
             b_.CreateBr(loops_.back().second);
@@ -1001,10 +1005,10 @@ private:
         b_.CreateCondBr(coerce(val(s.cond), i1_), then_bb, else_bb);
         b_.SetInsertPoint(then_bb);
         emit_block(s.then_block);
-        if (!b_.GetInsertBlock()->getTerminator()) b_.CreateBr(merge);
+        if (!terminated(b_.GetInsertBlock())) b_.CreateBr(merge);
         b_.SetInsertPoint(else_bb);
         emit_block(s.else_block);
-        if (!b_.GetInsertBlock()->getTerminator()) b_.CreateBr(merge);
+        if (!terminated(b_.GetInsertBlock())) b_.CreateBr(merge);
         b_.SetInsertPoint(merge);
     }
 

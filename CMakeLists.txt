@@ -50,6 +50,9 @@ add_executable(qylang
 # Debian/Ubuntu는 sudo apt install llvm-dev, macOS는 brew install llvm. 다른 곳에 있으면 -DLLVM_DIR=<.../lib/cmake/llvm>.
 option(QY_WITH_LLVM "Build the LLVM backend (only if LLVM is found)" ON)
 if(QY_WITH_LLVM)
+  # LLVMConfig.cmake가 LibEdit을 찾으며 C 헤더 검사(check_include_file)를 한다(Homebrew LLVM 23).
+  # C를 켜 두지 않으면 처음 설정할 때 "try_compile() works only for enabled languages"로 실패한다
+  enable_language(C)
   find_package(LLVM CONFIG QUIET
     HINTS /usr/lib/llvm-21/lib/cmake/llvm /opt/homebrew/opt/llvm/lib/cmake/llvm /usr/local/opt/llvm/lib/cmake/llvm)
 endif()

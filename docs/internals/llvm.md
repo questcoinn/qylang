@@ -8,7 +8,9 @@ LLVM은 선택 사항이다. CMake가 LLVM(`LLVMConfig.cmake`)을 찾으면 LLVM
 
 - 찾으면 `QY_HAVE_LLVM`이 정의되고 `codegen_llvm.cpp`를 함께 컴파일한다.
 - LLVM을 찾았어도 빼려면 `cmake -S . -B build -DQY_WITH_LLVM=OFF`로 빌드한다.
-- LLVM 21로 확인했다.
+- Linux(x86_64)의 LLVM 21과 macOS(arm64)의 Homebrew LLVM 23으로 확인했다.
+- 블록이 끝났는지는 `getTerminator()` 대신 마지막 명령으로 본다(`terminated`). LLVM 23부터 `getTerminator()`는 끝나지 않은 블록에서 `nullptr`를 돌려주지 않고 assert로 멈춘다.
+- CMake에서 C 언어를 켠 뒤 LLVM을 찾는다. Homebrew LLVM 23의 `LLVMConfig.cmake`가 LibEdit을 찾으며 C 헤더를 검사해서, C가 꺼져 있으면 처음 설정할 때 실패한다.
 
 ## 과정
 

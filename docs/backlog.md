@@ -73,7 +73,6 @@
 - **LLVM 백엔드에서 `--emit-c`, 런타임 호출 줄이기** ([llvm.md](internals/llvm.md#아직-안-되는-것))
 - **json 벤치마크에서 LLVM 백엔드의 최대 메모리가 14% 많은 원인** ([llvm.md](internals/llvm.md#성능))
 - **배열 범위 검사 없애기:** 반복 범위로 안전함이 보이면 검사를 뺀다. sieve는 같은 알고리즘의 C 버전보다 1.4배 느리다([performance.md](internals/performance.md)).
-- **macOS(arm64)에서 LLVM 백엔드 확인:** Linux(x86_64)에서만 돌려 봤다.
 - **크로스 컴파일**
 
 ## 성능 작업 순서
