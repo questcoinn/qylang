@@ -24,6 +24,7 @@ void qyl_arr_fill(qy_arr *out, int64_t n, int64_t size, const void *elem, const 
 void qyl_arr_copy(qy_arr *out, const qy_arr *a, int64_t size) { *out = qy_arr_copy(*a, size); }
 
 void qyl_str_concat(qy_str *out, const qy_str *a, const qy_str *b) { *out = qy_str_concat(*a, *b); }
+void qyl_str_concat_all(qy_str *out, const qy_arr *parts) { *out = qy_str_concat_all(*parts); }
 int64_t qyl_str_byte_at(const qy_str *s, int64_t i, const qy_loc *loc) { return qy_str_byte_at(*s, i, *loc); }
 void qyl_str_slice(qy_str *out, const qy_str *s, int64_t a, int64_t b, const qy_loc *loc) {
     *out = qy_str_slice(*s, a, b, *loc);

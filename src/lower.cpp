@@ -68,6 +68,9 @@ private:
     void visit(const FloatLit&, bool) {}
     void visit(const BoolLit&, bool) {}
     void visit(const StrLit&, bool) {}
+    void visit(const InterpExpr& s, bool in_loop) {
+        for (const ExprPtr& x : s.exprs) expr(*x, in_loop);
+    }
     void visit(const UnitLit&, bool) {}
     void visit(const NameExpr& n, bool in_loop) { add(n.local, in_loop); }
     void visit(const UnaryExpr& u, bool in_loop) { expr(*u.operand, in_loop); }
@@ -498,6 +501,29 @@ private:
     }
     std::optional<ir::Value> lower(const Expr&, const BoolLit& lit) { return ir::ConstBool{lit.value}; }
     std::optional<ir::Value> lower(const Expr&, const StrLit& lit) { return ir::ConstStr{lit.value}; }
+
+    // "a{x}b": 빈 조각은 빼고, 조각이 하나면 그 값, 둘이면 연결 +, 셋 이상이면 [str]을 만들어
+    // 한 번에 잇는다. +를 겹쳐 쓰면 조각마다 중간 문자열을 할당하기 때문이다
+    std::optional<ir::Value> lower(const Expr& e, const InterpExpr& interp) {
+        std::vector<const Expr*> exprs;
+        for (const ExprPtr& x : interp.exprs) exprs.push_back(x.get());
+        auto values = lower_operands(exprs);
+        if (!values) return std::nullopt;
+        std::vector<ir::Value> pieces;
+        for (size_t i = 0; i < interp.parts.size(); ++i) {
+            if (!interp.parts[i].empty()) pieces.push_back(ir::ConstStr{interp.parts[i]});
+            if (i < values->size()) pieces.push_back((*values)[i]);
+        }
+        if (pieces.empty()) return ir::ConstStr{""};
+        if (pieces.size() == 1) return pieces[0];
+        if (pieces.size() == 2) {
+            return assign_temp(Type::Str, ir::Binary{ir::BinOp::Add, pieces[0], pieces[1], Type::Str, loc(e.span)});
+        }
+        Type arr = interp.parts_type;
+        ir::Value parts = assign_temp(arr, ir::ArrayLit{arr, std::move(pieces)});
+        return assign_temp(Type::Str,
+                           ir::Intrinsic{Builtin::StrConcat, {parts}, std::nullopt, Type::Str, loc(e.span), Type::Str});
+    }
     std::optional<ir::Value> lower(const Expr&, const UnitLit&) { return std::nullopt; }
     std::optional<ir::Value> lower(const Expr&, const NameExpr& name) { return ir::Local{name.local}; }
 

@@ -123,7 +123,7 @@ struct Parser {
     }
 
     fn parse_object(mut self) => Result<Json, str> {
-        self.expect(123, "'{'")?
+        self.expect(123, "'\{'")?
         let mut members: [Member] = []
         self.skip_spaces()
         if self.peek() == 125 {
@@ -140,7 +140,7 @@ struct Parser {
             if self.peek() == 44 {
                 self.pos += 1
             } else {
-                self.expect(125, "',' 또는 '}'")?
+                self.expect(125, "',' 또는 '\}'")?
                 return Ok(Json.Obj(members))
             }
         }
@@ -193,9 +193,7 @@ fn make_text(n: int) => str {
     for i in 0..n {
         let sep = if i > 0 { ",\n" } else { "" }
         let s = i.to_str()
-        parts.push(sep + "{\"id\": " + s + ", \"name\": \"item" + s + "\", \"active\": true, "
-            + "\"tags\": [\"a\", \"b\", null], \"values\": [" + s + ", -" + s + ", 7], "
-            + "\"nested\": {\"x\": 1, \"y\": {\"z\": [" + s + "]}}}")
+        parts.push("{sep}\{\"id\": {s}, \"name\": \"item{s}\", \"active\": true, \"tags\": [\"a\", \"b\", null], \"values\": [{s}, -{s}, 7], \"nested\": \{\"x\": 1, \"y\": \{\"z\": [{s}]\}\}\}")
     }
     parts.push("]")
     join(parts, 0, parts.len())

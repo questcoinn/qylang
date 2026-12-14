@@ -112,6 +112,19 @@ qy_str qy_str_concat(qy_str a, qy_str b) {
     return (qy_str){buf, a.len + b.len};
 }
 
+qy_str qy_str_concat_all(qy_arr parts) {
+    const qy_str *p = parts.data;
+    int64_t len = 0;
+    for (int64_t i = 0; i < parts.len; ++i) len += p[i].len;
+    char *buf = qy_alloc_bytes(len);
+    int64_t at = 0;
+    for (int64_t i = 0; i < parts.len; ++i) {
+        if (p[i].len > 0) memcpy(buf + at, p[i].ptr, (size_t)p[i].len);
+        at += p[i].len;
+    }
+    return (qy_str){buf, len};
+}
+
 bool qy_str_eq(qy_str a, qy_str b) { return a.len == b.len && (a.len == 0 || memcmp(a.ptr, b.ptr, (size_t)a.len) == 0); }
 
 int64_t qy_str_byte_at(qy_str s, int64_t i, qy_loc loc) {

@@ -241,3 +241,52 @@ fn main() {
                 (wildcard_pattern))
               (string
                 (string_content)))))))))
+
+================================================================================
+String interpolation
+================================================================================
+
+fn main() {
+    let s = "a {x} b {p.len() + 1}\{\}"
+    let t = "{if ok { "yes" } else { "no" }}"
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (let_statement
+        (identifier)
+        (string
+          (string_content)
+          (interpolation
+            (identifier))
+          (string_content)
+          (interpolation
+            (binary_expression
+              (call_expression
+                (field_expression
+                  (identifier)
+                  (field_identifier))
+                (arguments))
+              (integer)))
+          (escape_sequence)
+          (escape_sequence)))
+      (let_statement
+        (identifier)
+        (string
+          (interpolation
+            (if_expression
+              (identifier)
+              (block
+                (expression_statement
+                  (string
+                    (string_content))))
+              (else_clause
+                (block
+                  (expression_statement
+                    (string
+                      (string_content))))))))))))

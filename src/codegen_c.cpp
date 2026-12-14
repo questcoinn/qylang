@@ -611,6 +611,7 @@ private:
             case Builtin::StrSplitWs: return "qy_str_split_ws(" + arg(0) + ")";
             case Builtin::StrLines: return "qy_str_lines(" + arg(0) + ")";
             case Builtin::StrTrim: return "qy_str_trim(" + arg(0) + ")";
+            case Builtin::StrConcat: return "qy_str_concat_all(" + arg(0) + ")";
             case Builtin::StrContains: return "qy_str_contains(" + arg(0) + ", " + arg(1) + ")";
             case Builtin::StrStartsWith: return "qy_str_starts_with(" + arg(0) + ", " + arg(1) + ")";
             case Builtin::StrParseOk:

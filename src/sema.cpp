@@ -1210,6 +1210,7 @@ private:
     std::string bound_help(Type t, int trait) const {
         if (t == Type::Unit) return "this expression has no value (type ())";
         if (t.is_array()) return "arrays cannot implement traits; handle the elements one by one";
+        if (t.is_param()) return "add a bound (e.g. " + type_name(t) + ": " + tt_.traits[trait].name + ")";
         if (trait == kEqTrait || trait == kHashTrait) return "";
         return "type '" + type_name(t) + "' needs an implementation of trait '" + tt_.traits[trait].name + "'";
     }
@@ -1498,6 +1499,8 @@ private:
                     }
                 } else if constexpr (std::is_same_v<T, TryExpr>) {
                     zonk_expr(*n.inner);
+                } else if constexpr (std::is_same_v<T, InterpExpr>) {
+                    for (auto& x : n.exprs) zonk_expr(*x);
                 }
             },
             e.kind);
@@ -1859,6 +1862,54 @@ private:
     }
     Type check(Expr&, BoolLit&) { return Type::Bool; }
     Type check(Expr&, StrLit&) { return Type::Str; }
+
+    // "a{x}b": x마다 Display를 구현했는지 먼저 보고, 파서가 감싸 둔 x.to_str() 호출을 검사한다.
+    // Display를 먼저 보는 까닭은 두 가지다. Display 없이 to_str이라는 메서드만 둔 타입을 막고,
+    // 배열처럼 to_str이 없는 타입에 "has no method 'to_str'" 대신 io.print와 같은 에러를 내려고
+    Type check(Expr&, InterpExpr& interp) {
+        int display = display_trait();
+        bool diverges = false;
+        for (ExprPtr& part : interp.exprs) {
+            auto& call = std::get<CallExpr>(part->kind);
+            auto& field = std::get<FieldExpr>(call.callee->kind);
+            Type t = default_int(check_expr(*field.base));
+            if (display >= 0 && !skip(t) && !may_satisfy(t, display)) {
+                diag_.error(field.base->span,
+                            "type '" + type_name(t) + "' does not implement Display (required by string interpolation)",
+                            bound_help(t, display));
+                part->type = Type::Error;
+                continue;
+            }
+            part->type = check_method_call(*part, call, field, true);
+            if (part->type == Type::Never) diverges = true;
+        }
+        interp.parts_type = tt_.array_of(Type::Str);
+        return diverges ? Type::Never : Type::Str;
+    }
+
+    // 추론 변수가 남아 있어도 트레잇을 구현할 수 있는가. satisfies는 변수가 있으면 true라
+    // [1, 2]나 Some(1)을 거르지 못한다. 배열은 트레잇을 구현할 수 없고, 구조체·열거형은
+    // 같은 선언에 그 트레잇의 구현이 하나라도 있어야 한다
+    bool may_satisfy(Type t, int trait) {
+        t = tt_.zonk(t);
+        if (t.is_var() || !tt_.has_var(t)) return satisfies(t, trait);
+        if (t.is_array()) return false;
+        if (!t.is_adt()) return true;
+        for (const ImplDef& impl : tt_.impls) {
+            if (impl.trait == trait && impl.target.is_adt() && impl.target.is_struct() == t.is_struct() &&
+                tt_.inst(impl.target).decl == tt_.inst(t).decl) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // prelude의 Display 트레잇 번호. prelude 없이 검사하는 경우(테스트용)에는 -1
+    int display_trait() const {
+        auto it = prelude_.find("Display");
+        if (it == prelude_.end() || it->second.kind != Item::Kind::Trait) return -1;
+        return it->second.id;
+    }
     Type check(Expr&, UnitLit&) { return Type::Unit; }
 
     Type check(Expr& e, NameExpr& name) {
@@ -2283,8 +2334,9 @@ private:
     }
 
     // p.dist2(q), v.push(1), s.len(), x.show()
-    Type check_method_call(Expr& e, CallExpr& call, FieldExpr& field) {
-        Type recv = default_int(check_expr(*field.base));
+    // base_checked: 받는 값(field.base)을 이미 검사했다 (문자열 보간)
+    Type check_method_call(Expr& e, CallExpr& call, FieldExpr& field, bool base_checked = false) {
+        Type recv = default_int(base_checked ? field.base->type : check_expr(*field.base));
         call.callee->type = Type::Error;
         if (skip(recv)) {
             bool diverges = check_args_loose(call);

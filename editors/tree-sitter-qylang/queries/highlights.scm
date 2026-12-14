@@ -81,6 +81,11 @@
 ] @operator
 
 ["(" ")" "[" "]" "{" "}"] @punctuation.bracket
+
+; 문자열 보간의 { }는 괄호 규칙보다 뒤에 써야 이긴다
+(interpolation
+  "{" @punctuation.special
+  "}" @punctuation.special)
 ["," "." ":" ";"] @punctuation.delimiter
 
 (comment) @comment

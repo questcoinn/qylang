@@ -57,6 +57,18 @@ fn main() {
 //               ^^ constant.character.escape.qy
 //                 ^^ constant.character.escape.qy
 //                       ^^ invalid.illegal.escape.qy
+    io.print("n={n + 1} {if ok { "a" } else { "b" }} \{ }")
+//            ^^ string.quoted.double.qy
+//              ^ punctuation.section.embedded.begin.qy
+//               ^ meta.embedded.line.qy
+//                 ^ keyword.operator.arithmetic.qy
+//                    ^ punctuation.section.embedded.end.qy
+//                       ^^ keyword.control.qy
+//                               ^^^ string.quoted.double.qy
+//                                     ^^^^ keyword.control.qy
+//                                                 ^ punctuation.section.embedded.end.qy
+//                                                   ^^ constant.character.escape.qy
+//                                                      ^ invalid.illegal.brace.qy
     let ok = n >= 2 && !false
 //             ^^ keyword.operator.comparison.qy
 //                  ^^ keyword.operator.logical.qy

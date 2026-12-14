@@ -1,0 +1,25 @@
+tests/errors/interp_types.qy:15:16: error: type '[int]' does not implement Display (required by string interpolation)
+ 15 |     io.print("{xs}")
+    |                ^^
+    = help: arrays cannot implement traits; handle the elements one by one
+tests/errors/interp_types.qy:16:16: error: type 'Option<int>' does not implement Display (required by string interpolation)
+ 16 |     io.print("{Some(1)}")
+    |                ^^^^^^^
+    = help: type 'Option<int>' needs an implementation of trait 'Display'
+tests/errors/interp_types.qy:17:16: error: type 'Plain' does not implement Display (required by string interpolation)
+ 17 |     io.print("{Plain { x: 1 }}")
+    |                ^^^^^^^^^^^^^^
+    = help: type 'Plain' needs an implementation of trait 'Display'
+tests/errors/interp_types.qy:18:16: error: type '()' does not implement Display (required by string interpolation)
+ 18 |     io.print("{io.print("x")}")
+    |                ^^^^^^^^^^^^^
+    = help: this expression has no value (type ())
+tests/errors/interp_types.qy:19:16: error: type 'OwnToStr' does not implement Display (required by string interpolation)
+ 19 |     io.print("{OwnToStr { x: 1 }}")
+    |                ^^^^^^^^^^^^^^^^^
+    = help: type 'OwnToStr' needs an implementation of trait 'Display'
+tests/errors/interp_types.qy:23:14: error: type 'T' does not implement Display (required by string interpolation)
+ 23 |     "value: {x}"
+    |              ^
+    = help: add a bound (e.g. T: Display)
+aborting due to 6 errors

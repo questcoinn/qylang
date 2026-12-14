@@ -123,7 +123,7 @@ struct Parser {
     }
 
     fn parse_object(mut self) => Result<Json, str> {
-        self.expect(123, "'{'")?
+        self.expect(123, "'\{'")?
         let mut members: [Member] = []
         self.skip_spaces()
         if self.peek() == 125 {
@@ -140,7 +140,7 @@ struct Parser {
             if self.peek() == 44 {
                 self.pos += 1
             } else {
-                self.expect(125, "',' 또는 '}'")?
+                self.expect(125, "',' 또는 '\}'")?
                 return Ok(Json.Obj(members))
             }
         }
@@ -170,14 +170,14 @@ impl Render for Json {
                 out + "]"
             }
             Json.Obj(members) => {
-                let mut out = "{"
+                let mut out = "\{"
                 for i, m in members {
                     if i > 0 {
                         out += ","
                     }
                     out += "\"" + m.key + "\":" + m.value.render()
                 }
-                out + "}"
+                out + "\}"
             }
         }
     }
@@ -230,7 +230,7 @@ fn sum(j: Json) => int {
 }
 
 fn main() {
-    let text = "{ \"name\": \"qylang\", \"stage\": 5, \"tags\": [\"enum\", \"match\", true, null],\n  \"nested\": {\"a\": [1, 2, -3], \"b\": {}} }"
+    let text = "\{ \"name\": \"qylang\", \"stage\": 5, \"tags\": [\"enum\", \"match\", true, null],\n  \"nested\": \{\"a\": [1, 2, -3], \"b\": \{\}\} \}"
     match parse(text) {
         Ok(j) => {
             io.print(j.render())
@@ -246,7 +246,7 @@ fn main() {
         }
         Err(e) => io.print("에러: " + e)
     }
-    for bad in ["[1, 2", "{\"a\" 1}", "tru", "[1] x", "\"abc"] {
+    for bad in ["[1, 2", "\{\"a\" 1\}", "tru", "[1] x", "\"abc"] {
         match parse(bad) {
             Ok(j) => io.print("성공?: " + j.render())
             Err(e) => io.print("에러: " + e)

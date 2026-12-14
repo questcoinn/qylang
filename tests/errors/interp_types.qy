@@ -1,0 +1,24 @@
+import std.io
+
+struct Plain {
+    x: int,
+}
+
+struct OwnToStr {
+    x: int,
+} impl {
+    fn to_str(self) => str { "own" }
+}
+
+fn main() {
+    let xs = [1, 2]
+    io.print("{xs}")
+    io.print("{Some(1)}")
+    io.print("{Plain { x: 1 }}")
+    io.print("{io.print("x")}")
+    io.print("{OwnToStr { x: 1 }}")
+}
+
+fn label<T>(x: T) => str {
+    "value: {x}"
+}

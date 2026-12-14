@@ -26,9 +26,27 @@
       "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.qy" } },
       "endCaptures": { "0": { "name": "punctuation.definition.string.end.qy" } },
       "patterns": [
-        { "name": "constant.character.escape.qy", "match": "\\\\[ntr\\\\\"]" },
-        { "name": "invalid.illegal.escape.qy", "match": "\\\\." }
+        { "name": "constant.character.escape.qy", "match": "\\\\[ntr\\\\\"{}]" },
+        { "name": "invalid.illegal.escape.qy", "match": "\\\\." },
+        { "include": "#interpolation" },
+        { "name": "invalid.illegal.brace.qy", "match": "}" }
       ]
+    },
+    "interpolation": {
+      "comment": "meta.embedded는 테마가 기본 글자색으로 되돌리는 이름이라, 문자열 안이어도 식이 코드 색으로 칠해진다",
+      "name": "meta.embedded.line.qy",
+      "contentName": "source.qy",
+      "begin": "\\{",
+      "end": "\\}|$",
+      "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.qy" } },
+      "endCaptures": { "0": { "name": "punctuation.section.embedded.end.qy" } },
+      "patterns": [{ "include": "#interpolation-braces" }, { "include": "$self" }]
+    },
+    "interpolation-braces": {
+      "comment": "보간 식 안의 블록 { }. 짝을 맞춰야 안쪽 }에서 보간이 끝나지 않는다",
+      "begin": "\\{",
+      "end": "\\}|$",
+      "patterns": [{ "include": "#interpolation-braces" }, { "include": "$self" }]
     },
     "number": {
       "patterns": [

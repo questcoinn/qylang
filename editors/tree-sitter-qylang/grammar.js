@@ -275,8 +275,11 @@ module.exports = grammar({
     boolean: (_) => choice('true', 'false'),
     integer: (_) => /[0-9]+/,
     float: (_) => /[0-9]+\.[0-9]+/,
-    string: ($) => seq('"', repeat(choice($.string_content, $.escape_sequence)), token.immediate('"')),
-    string_content: (_) => token.immediate(prec(1, /[^"\\\n]+/)),
+    string: ($) =>
+      seq('"', repeat(choice($.string_content, $.escape_sequence, $.interpolation)), token.immediate('"')),
+    // { }는 보간이므로 문자열 내용에서 뺀다. 짝 없는 }는 컴파일러처럼 에러가 된다
+    string_content: (_) => token.immediate(prec(1, /[^"\\\n{}]+/)),
+    interpolation: ($) => seq(token.immediate('{'), $._expression, '}'),
     escape_sequence: (_) => token.immediate(seq('\\', /./)),
   },
 });

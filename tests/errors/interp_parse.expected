@@ -1,0 +1,14 @@
+tests/errors/interp_parse.qy:5:22: error: expected expression, found '}'
+ 5 |     io.print("empty {}")
+   |                      ^^
+tests/errors/interp_parse.qy:6:22: error: expected '}' to close the interpolation, found identifier 'n'
+ 6 |     io.print("two {n n}")
+   |                      ^
+tests/errors/interp_parse.qy:7:23: error: expected '}' to close the interpolation, found ':'
+ 7 |     io.print("width {n:5}")
+   |                       ^
+tests/errors/interp_parse.qy:9:9: error: string interpolation cannot be used in a pattern
+ 9 |         "a{n}" => io.print("a")
+   |         ^^^
+   = help: match the plain string, or compare in a guard (e.g. s if s == x)
+aborting due to 4 errors

@@ -725,6 +725,46 @@ private:
         return lhs;
     }
 
+    // "a{x}b{y}c": StrHead 식 StrMid 식 StrTail. 식 x는 x.to_str() 호출로 감싸 둔다.
+    // to_str()을 부르는 일은 메서드 호출과 같으므로 sema와 lowering이 그대로 처리한다
+    ExprPtr parse_interp() {
+        const Token& head = advance();
+        InterpExpr interp;
+        interp.parts.push_back(decode_string_literal(head.text));
+        while (true) {
+            NoStructLit guard(*this, false);
+            ExprPtr value = parse_expr(0);
+            Span vspan = value->span;
+            ExprPtr callee = make_expr(vspan, FieldExpr{std::move(value), "to_str", vspan});
+            CallExpr call;
+            call.callee = std::move(callee);
+            call.lparen = vspan;
+            interp.exprs.push_back(make_expr(vspan, std::move(call)));
+            if (!check(TokenKind::StrMid) && !check(TokenKind::StrTail)) {
+                // 이 줄에서 보간이 닫히지 않았으면 lexer가 이미 보고했다
+                if (unclosed_interp_ahead()) throw Bail{};
+                fail_unexpected("'}' to close the interpolation");
+            }
+            const Token& piece = advance();
+            interp.parts.push_back(decode_string_literal(piece.text));
+            if (piece.kind == TokenKind::StrTail) {
+                return make_expr(Span{head.span.start, piece.span.end}, std::move(interp));
+            }
+        }
+    }
+
+    // 줄이 끝나기 전에 lexer가 닫히지 않은 보간 자리에 남긴 Error 토큰이 있는가
+    bool unclosed_interp_ahead() const {
+        for (size_t i = pos_; i < toks_.size(); ++i) {
+            TokenKind k = toks_[i].kind;
+            if (k == TokenKind::Newline || k == TokenKind::Eof || k == TokenKind::StrMid || k == TokenKind::StrTail) {
+                return false;
+            }
+            if (k == TokenKind::Error) return true;
+        }
+        return false;
+    }
+
     ExprPtr parse_prefix() {
         const Token& tok = peek();
         switch (tok.kind) {
@@ -743,6 +783,8 @@ private:
             case TokenKind::Str:
                 advance();
                 return make_expr(tok.span, StrLit{decode_string_literal(tok.text)});
+            case TokenKind::StrHead:
+                return parse_interp();
             case TokenKind::KwTrue:
                 advance();
                 return make_expr(tok.span, BoolLit{true});
@@ -891,6 +933,20 @@ private:
             case TokenKind::Str:
                 advance();
                 return Pattern{tok.span, LitPat{decode_string_literal(tok.text)}};
+            case TokenKind::StrHead: {
+                // 에러를 알리고 문자열 끝까지 건너뛴다. 던지지 않아야 match의 다른 팔을 계속 읽는다
+                diag_.error(tok.span, "string interpolation cannot be used in a pattern",
+                            "match the plain string, or compare in a guard (e.g. s if s == x)");
+                int depth = 0;
+                Span span = tok.span;
+                while (!check(TokenKind::Newline) && !check(TokenKind::Eof)) {
+                    const Token& t = advance();
+                    span.end = t.span.end;
+                    if (t.kind == TokenKind::StrHead) ++depth;
+                    if (t.kind == TokenKind::StrTail && --depth == 0) break;
+                }
+                return Pattern{span, WildPat{}};
+            }
             case TokenKind::KwTrue:
                 advance();
                 return Pattern{tok.span, LitPat{true}};

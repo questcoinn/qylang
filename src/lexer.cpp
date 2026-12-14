@@ -13,6 +13,9 @@ std::string describe(TokenKind kind) {
         case TokenKind::Int: return "integer";
         case TokenKind::Float: return "float";
         case TokenKind::Str: return "string";
+        case TokenKind::StrHead: return "string";
+        case TokenKind::StrMid: return "'}'";
+        case TokenKind::StrTail: return "'}'";
         case TokenKind::Ident: return "identifier";
         case TokenKind::KwFn: return "'fn'";
         case TokenKind::KwLet: return "'let'";
@@ -96,7 +99,7 @@ std::string decode_string_literal(std::string_view text) {
             case 'n': out.push_back('\n'); break;
             case 't': out.push_back('\t'); break;
             case 'r': out.push_back('\r'); break;
-            default: out.push_back(e); break;  // \\ \"
+            default: out.push_back(e); break;  // \\ \" \{ \}
         }
     }
     return out;
@@ -133,6 +136,7 @@ bool ends_statement(TokenKind k) {
         case TokenKind::Int:
         case TokenKind::Float:
         case TokenKind::Str:
+        case TokenKind::StrTail:
         case TokenKind::Ident:
         case TokenKind::KwTrue:
         case TokenKind::KwFalse:
@@ -177,6 +181,7 @@ public:
 
     std::vector<Token> run() {
         while (i_ < s_.size()) step();
+        close_interps();
         push(TokenKind::Eof, s_.size(), s_.size());
         return std::move(out_);
     }
@@ -196,6 +201,7 @@ private:
         char c = s_[i_];
 
         if (c == '\n') {
+            close_interps();
             // ( ) 와 [ ] 안의 줄바꿈은 문장을 끝내지 않는다
             bool in_parens = !nesting_.empty() && nesting_.back() == '(';
             if (!in_parens && !out_.empty() && ends_statement(out_.back().kind)) {
@@ -232,7 +238,7 @@ private:
             return;
         }
         if (c == '"') {
-            lex_string();
+            lex_string(i_, i_);
             return;
         }
 
@@ -274,6 +280,13 @@ private:
                 nesting_.push_back('{');
                 break;
             case '}':
+                if (!nesting_.empty() && nesting_.back() == 'S') {  // 보간 식이 끝났다. 문자열을 이어 읽는다
+                    nesting_.pop_back();
+                    size_t str_start = interps_.back().str_start;
+                    interps_.pop_back();
+                    lex_string(i_, str_start);
+                    return;
+                }
                 kind = TokenKind::RBrace;
                 if (!nesting_.empty() && nesting_.back() == '{') nesting_.pop_back();
                 break;
@@ -308,34 +321,69 @@ private:
         push(kind, start, i_);
     }
 
-    void lex_string() {
-        size_t start = i_;
-        ++i_;  // 여는 따옴표
+    // 문자열 조각 하나를 읽는다. start는 여는 따옴표나 보간을 닫는 '}'의 위치,
+    // str_start는 문자열 전체의 여는 따옴표 위치다(닫히지 않은 문자열 에러를 거기에 낸다).
+    // '{'를 만나면 조각을 끝내고 보간 식을 읽으러 돌아간다
+    void lex_string(size_t start, size_t str_start) {
+        bool continuation = s_[start] == '}';
+        i_ = start + 1;
         bool ok = true;
         while (i_ < s_.size() && s_[i_] != '"' && s_[i_] != '\n') {
-            if (s_[i_] == '\\') {
+            char c = s_[i_];
+            if (c == '\\') {
                 char e = i_ + 1 < s_.size() ? s_[i_ + 1] : '\0';
-                if (e == 'n' || e == 't' || e == 'r' || e == '\\' || e == '"') {
+                if (e == 'n' || e == 't' || e == 'r' || e == '\\' || e == '"' || e == '{' || e == '}') {
                     i_ += 2;
                     continue;
                 }
                 size_t len = e == '\0' || e == '\n' ? 1 : 1 + utf8_char_len(static_cast<unsigned char>(e));
                 diag_.error(span(i_, i_ + len), "unsupported escape '" +
                                                     std::string(s_.substr(i_, len)) +
-                                                    "' (supported: \\n \\t \\r \\\\ \\\")");
+                                                    "' (supported: \\n \\t \\r \\\\ \\\" \\{ \\})");
                 ok = false;
                 i_ += len;
                 continue;
             }
+            if (c == '{') {
+                ++i_;
+                push(continuation ? TokenKind::StrMid : TokenKind::StrHead, start, i_);
+                nesting_.push_back('S');
+                interps_.push_back({str_start, i_ - 1});
+                return;
+            }
+            if (c == '}') {
+                // 짝 없는 '}'는 대개 '{'를 빠뜨린 실수다. '{'와 똑같이 이스케이프하게 해서 규칙을 하나로 둔다
+                diag_.error(span(i_, i_ + 1), "'}' in a string must be escaped as '\\}'",
+                            "use '{' and '}' around an expression to interpolate it");
+                ok = false;
+            }
             ++i_;
         }
         if (i_ >= s_.size() || s_[i_] != '"') {
-            diag_.error(span(start, start + 1), "unterminated string (strings must close on the same line)");
+            // 보간 식 안에서 닫히지 않았으면 바깥 '{'가 닫히지 않은 것으로 한 번만 알린다(close_interps)
+            if (interps_.empty()) {
+                diag_.error(span(str_start, str_start + 1),
+                            "unterminated string (strings must close on the same line)");
+            }
             push(TokenKind::Error, start, i_);
             return;
         }
         ++i_;  // 닫는 따옴표
-        push(ok ? TokenKind::Str : TokenKind::Error, start, i_);
+        push(ok ? (continuation ? TokenKind::StrTail : TokenKind::Str) : TokenKind::Error, start, i_);
+    }
+
+    // 줄 끝이나 파일 끝에서 닫히지 않은 보간이 남았다. 가장 안쪽 '{'에 에러를 내고 보간 상태를 모두 지운다.
+    // 문자열은 한 줄 안에서 닫아야 하므로 보간 식도 줄을 넘을 수 없다
+    void close_interps() {
+        if (interps_.empty()) return;
+        size_t brace = interps_.back().brace;
+        diag_.error(span(brace, brace + 1), "unclosed '{' in string",
+                    "close the expression with '}', or write '\\{' for a literal brace");
+        push(TokenKind::Error, i_, i_);
+        while (!nesting_.empty() && std::find(nesting_.begin(), nesting_.end(), 'S') != nesting_.end()) {
+            nesting_.pop_back();
+        }
+        interps_.clear();
     }
 
     // 붙어 있는 알 수 없는 문자들은 에러 하나로 묶는다
@@ -354,7 +402,12 @@ private:
     uint32_t base_;  // 이 파일의 전체 오프셋 시작
     Diagnostics& diag_;
     std::vector<Token> out_;
-    std::vector<char> nesting_;  // 열린 괄호 종류: '(' 또는 '{'
+    std::vector<char> nesting_;  // 열린 괄호 종류: '(', '{', 또는 문자열 보간 'S'
+    struct Interp {
+        size_t str_start;  // 문자열의 여는 따옴표
+        size_t brace;      // 보간을 연 '{'
+    };
+    std::vector<Interp> interps_;  // 열린 보간. 안쪽 문자열에 또 보간이 있으면 쌓인다
     size_t i_ = 0;
 };
 

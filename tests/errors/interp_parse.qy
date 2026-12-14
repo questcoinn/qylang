@@ -1,0 +1,12 @@
+import std.io
+
+fn main() {
+    let n = 1
+    io.print("empty {}")
+    io.print("two {n n}")
+    io.print("width {n:5}")
+    match "x" {
+        "a{n}" => io.print("a")
+        _ => io.print("other")
+    }
+}

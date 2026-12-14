@@ -1,0 +1,13 @@
+tests/errors/interp_lex.qy:5:20: error: '}' in a string must be escaped as '\}'
+ 5 |     io.print("lone } brace")
+   |                    ^
+   = help: use '{' and '}' around an expression to interpolate it
+tests/errors/interp_lex.qy:6:20: error: unclosed '{' in string
+ 6 |     io.print("open {n and never closed)
+   |                    ^
+   = help: close the expression with '}', or write '\{' for a literal brace
+tests/errors/interp_lex.qy:7:29: error: unclosed '{' in string
+ 7 |     io.print("missing brace {n")
+   |                             ^
+   = help: close the expression with '}', or write '\{' for a literal brace
+aborting due to 3 errors

@@ -57,6 +57,7 @@ enum class Builtin {
     StrToInt,       // Option<정수나 실수>를 돌려준다. lowering이 아래 둘로 풀어서 만든다
     StrParseOk,     // 그 타입으로 읽을 수 있는가
     StrParseValue,  // 읽은 값
+    StrConcat,      // [str]의 조각을 한 번에 잇는다 (문자열 보간)
     // 변환
     IntConv,   // 숫자 타입끼리: x.to_u8(), n.to_f64(). 정수끼리는 감싸고, 실수→정수는 끝값으로 고정한다
     WrapAdd,   // a.wrapping_add(b): -g에서도 늘 감싼다. lowering이 Binary로 바꾼다
@@ -123,6 +124,14 @@ struct BoolLit {
 
 struct StrLit {
     std::string value;  // 이스케이프를 푼 바이트열
+};
+
+// 보간이 있는 문자열 "a{x}b". parts는 식 사이의 문자열이라 식보다 하나 많다(빈 문자열일 수 있다).
+// exprs[i]는 파서가 x를 x.to_str() 호출로 감싼 CallExpr다
+struct InterpExpr {
+    std::vector<std::string> parts;
+    std::vector<ExprPtr> exprs;
+    Type parts_type = Type::Error;  // sema가 채움. 조각을 모아 둘 배열 [str]
 };
 
 // () 값. Ok(())처럼 타입 인자가 ()인 자리에 쓴다
@@ -275,7 +284,7 @@ struct TryExpr {
 
 struct Expr {
     Span span;
-    std::variant<IntLit, FloatLit, BoolLit, StrLit, UnitLit, NameExpr, UnaryExpr, BinaryExpr, CallExpr, FieldExpr, IndexExpr,
+    std::variant<IntLit, FloatLit, BoolLit, StrLit, InterpExpr, UnitLit, NameExpr, UnaryExpr, BinaryExpr, CallExpr, FieldExpr, IndexExpr,
                  StructLit, EnumLit, ArrayLit, ArrayFill, IfExpr, BlockExpr, MatchExpr, TryExpr>
         kind;
     Type type = Type::Error;  // sema가 채움

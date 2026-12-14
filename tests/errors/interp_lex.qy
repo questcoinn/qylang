@@ -1,0 +1,8 @@
+import std.io
+
+fn main() {
+    let n = 1
+    io.print("lone } brace")
+    io.print("open {n and never closed)
+    io.print("missing brace {n")
+}

@@ -16,6 +16,11 @@ enum class TokenKind {
     Int,
     Float,  // 1.5 (소수점 뒤에 숫자가 있어야 한다)
     Str,  // 따옴표를 포함한 원문. 값은 decode_string_literal()로 얻는다
+    // 보간이 있는 문자열 "a{x}b{y}c"는 StrHead("a{) 식 StrMid(}b{) 식 StrTail(}c")로 나뉜다.
+    // 조각마다 앞뒤 구분 글자가 하나씩이라 값은 똑같이 decode_string_literal()로 얻는다
+    StrHead,
+    StrMid,
+    StrTail,
     Ident,
 
     // 키워드
@@ -91,7 +96,8 @@ struct Token {
 std::string describe(const Token& tok);
 std::string describe(TokenKind kind);
 
-// 문자열 리터럴 원문("...")을 실제 바이트열로 바꾼다. 이스케이프는 lexer가 이미 검사했다.
+// 문자열 리터럴 원문("...")이나 보간 조각("...{, }...{, }...")을 실제 바이트열로 바꾼다.
+// 앞뒤 한 글자씩을 떼어 낸다. 이스케이프는 lexer가 이미 검사했다.
 std::string decode_string_literal(std::string_view text);
 
 }  // namespace qy

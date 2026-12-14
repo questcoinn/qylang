@@ -1,0 +1,44 @@
+import std.io
+
+struct Point {
+    x: int,
+    y: int,
+}
+
+impl Display for Point {
+    fn to_str(self) => str { "({self.x}, {self.y})" }
+}
+
+fn show<T: Display>(label: str, v: T) => str {
+    "{label}={v}"
+}
+
+fn main() {
+    let name = "qylang"
+    let n = 42
+    io.print("hello, {name}!")
+    io.print("{n} + 1 = {n + 1}")
+    io.print("{n}{n}")
+    io.print("{1.5} {true} {-7}")
+    let small: i8 = -128
+    let big: u64 = 18446744073709551615
+    let half: f32 = 0.5
+    io.print("{small} {big} {half}")
+    io.print("{name.len()} bytes, prefix: {name.starts_with("qy")}")
+    let p = Point { x: 1, y: -2 }
+    io.print("p = {p}, p.x = {p.x}")
+    io.print(show("n", n))
+    io.print(show("p", p))
+    io.print("{"nested {n}"}")
+    io.print("sign: {if n > 0 { "positive" } else { "not positive" }}")
+    io.print("escaped: \{n\} and {n}")
+    io.print("한글 {name} 사이")
+    let parts = ["a", "b"]
+    io.print("{parts[0]}{parts[1]}")
+    let mut out = ""
+    for i in 0..3 {
+        out = "{out}[{i}]"
+    }
+    io.print(out)
+    io.print("no interpolation")
+}

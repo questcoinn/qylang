@@ -1,4 +1,4 @@
-tests/errors/bad_escape.qy:4:19: error: unsupported escape '\q' (supported: \n \t \r \\ \")
+tests/errors/bad_escape.qy:4:19: error: unsupported escape '\q' (supported: \n \t \r \\ \" \{ \})
  4 |     io.print("bad \q escape")
    |                   ^^
 aborting due to 1 error

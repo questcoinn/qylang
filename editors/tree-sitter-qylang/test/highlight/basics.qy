@@ -40,6 +40,12 @@ fn main() {
     let s = Shape.Circle(2)
 //          ^^^^^ constructor
 //                ^^^^^^ constructor
+    let m = "n={1}"
+//          ^^^ string
+//             ^ punctuation.special
+//              ^ number
+//               ^ punctuation.special
+//                ^ string
     match s {
 //  ^^^^^ keyword.conditional
         Shape.Circle(r) => r

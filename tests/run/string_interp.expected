@@ -1,0 +1,16 @@
+hello, qylang!
+42 + 1 = 43
+4242
+1.5 true -7
+-128 18446744073709551615 0.5
+6 bytes, prefix: true
+p = (1, -2), p.x = 1
+n=42
+p=(1, -2)
+nested 42
+sign: positive
+escaped: {n} and 42
+한글 qylang 사이
+ab
+[0][1][2]
+no interpolation
