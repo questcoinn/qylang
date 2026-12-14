@@ -1,0 +1,46 @@
+// std.map: 지우고 다시 넣기를 반복해도 찾기·순서·개수가 맞다
+import std.map
+import std.io
+
+fn main() {
+    // 지운 키를 다시 넣으면 순서의 맨 뒤로 간다
+    let mut m: map.Map<str, int> = map.new()
+    m.set("a", 1)
+    m.set("b", 2)
+    m.set("c", 3)
+    m.remove("a")
+    m.set("a", 4)
+    for k in m.keys() {
+        io.print(k + "=" + m.get(k).unwrap().to_str())
+    }
+
+    // 넣고 지우기를 여러 번 반복한다. 짝수 키만 남긴다
+    let mut churn: map.Map<int, int> = map.new()
+    for round in 0..20 {
+        for i in 0..500 {
+            churn.set(i, i + round)
+        }
+        for i in 0..500 {
+            if i % 2 == 1 {
+                let _gone = churn.remove(i)
+            }
+        }
+    }
+    io.print(churn.len())
+    let mut ok = true
+    for i in 0..500 {
+        let v = churn.get(i)
+        if i % 2 == 0 && v.unwrap() != i + 19 {
+            ok = false
+        }
+        if i % 2 == 1 && v.is_some() {
+            ok = false
+        }
+    }
+    io.print(ok)
+    let ks = churn.keys()
+    io.print(ks.len())
+    io.print(ks[0])
+    io.print(ks[249])
+
+}

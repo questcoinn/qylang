@@ -1,30 +1,49 @@
 // 해시 맵. 키는 Hash와 Eq를 구현한 타입이다 (docs/spec/stdlib.md#stdmap).
-// 구현: 항목은 넣은 순서대로 배열에 쌓고 버킷은 항목 번호 목록이다. remove는 alive만 false로 바꾼다.
+// 구현: 항목은 넣은 순서대로 entries에 쌓고, slots는 개방 주소법(선형 탐사) 표다.
+// 키 하나를 찾을 때 slots와 entries 두 배열만 읽는다 (docs/internals/performance.md#원인-분석).
+
+// 항목 하나. 해시를 저장해 두면 해시가 다른 키는 키를 비교하지 않고 넘기고, 표를 키울 때 다시 계산하지 않는다.
+// 지운 항목은 hash를 -1로 바꾼다. 키의 해시는 음수가 아니므로 찾을 때 저절로 걸러진다
+struct Entry<K, V> {
+    key: K,
+    value: V,
+    hash: int,
+}
 
 export struct Map<K: Hash + Eq, V> {
-    keys_: [K],
-    values: [V],
-    alive: [bool],
-    buckets: [[int]],
+    entries: [Entry<K, V>],
+    // 항목 번호 + 1. 0이면 빈 자리다. remove한 항목의 자리는 비우지 않아서, 탐사가 그 뒤로 이어진다
+    slots: [int],
     count: int,
 } impl {
     fn new() => Map<K, V> {
-        Map { keys_: [], values: [], alive: [], buckets: [[]; 16], count: 0 }
+        Map { entries: [], slots: [0; 16], count: 0 }
     }
 
     fn len(self) => int {
         self.count
     }
 
-    // 키의 항목 번호. 없으면 -1
-    fn find(self, key: K) => int {
-        let b = key.hash() % self.buckets.len()
-        for i in self.buckets[b] {
-            if self.alive[i] && self.keys_[i] == key {
-                return i
+    // 키가 있는 자리, 없으면 탐사가 멈춘 빈 자리. 해시는 음수가 아니다
+    fn probe(self, key: K, h: int) => int {
+        let n = self.slots.len()
+        let mut j = h % n
+        while self.slots[j] != 0 {
+            let i = self.slots[j] - 1
+            if self.entries[i].hash == h && self.entries[i].key == key {
+                return j
+            }
+            j += 1
+            if j == n {
+                j = 0
             }
         }
-        -1
+        j
+    }
+
+    // 키의 항목 번호. 없으면 -1
+    fn find(self, key: K) => int {
+        self.slots[self.probe(key, key.hash())] - 1
     }
 
     fn contains(self, key: K) => bool {
@@ -36,25 +55,24 @@ export struct Map<K: Hash + Eq, V> {
         if i < 0 {
             return None
         }
-        Some(self.values[i])
+        Some(self.entries[i].value)
     }
 
     // 값을 넣는다. 키가 이미 있으면 값을 바꾼다
     fn set(mut self, key: K, value: V) {
-        let i = self.find(key)
-        if i >= 0 {
-            self.values[i] = value
+        let h = key.hash()
+        let mut j = self.probe(key, h)
+        if self.slots[j] != 0 {
+            self.entries[self.slots[j] - 1].value = value
             return
         }
-        if self.keys_.len() >= self.buckets.len() * 2 {
+        // 지운 항목도 자리를 차지하므로 entries 길이로 표가 반 넘게 찼는지 본다
+        if (self.entries.len() + 1) * 2 > self.slots.len() {
             self.grow()
+            j = self.probe(key, h)
         }
-        let n = self.keys_.len()
-        self.keys_.push(key)
-        self.values.push(value)
-        self.alive.push(true)
-        let b = key.hash() % self.buckets.len()
-        self.buckets[b].push(n)
+        self.entries.push(Entry { key: key, value: value, hash: h })
+        self.slots[j] = self.entries.len()
         self.count += 1
     }
 
@@ -64,32 +82,52 @@ export struct Map<K: Hash + Eq, V> {
         if i < 0 {
             return None
         }
-        self.alive[i] = false
+        self.entries[i].hash = -1
         self.count -= 1
-        Some(self.values[i])
+        Some(self.entries[i].value)
     }
 
     // 살아 있는 키를 넣은 순서대로
     fn keys(self) => [K] {
         let mut out: [K] = []
-        for i, k in self.keys_ {
-            if self.alive[i] {
-                out.push(k)
+        for e in self.entries {
+            if e.hash >= 0 {
+                out.push(e.key)
             }
         }
         out
     }
 
-    // 버킷 수를 두 배로 늘리고 항목을 다시 나눈다
+    // 표를 새로 만든다. 지운 항목이 있으면 빼고 순서대로 다시 쌓는다.
+    // 살아 있는 항목이 표의 1/4 아래가 되게 크기를 정한다. 지운 항목이 많았으면 크기가 그대로일 수 있다
     fn grow(mut self) {
-        let size = self.buckets.len() * 2
-        let mut buckets: [[int]] = [[]; size]
-        for i, k in self.keys_ {
-            if self.alive[i] {
-                buckets[k.hash() % size].push(i)
-            }
+        let mut size = self.slots.len()
+        while (self.count + 1) * 4 > size {
+            size *= 2
         }
-        self.buckets = buckets
+        // 지운 항목이 없으면 entries를 그대로 쓴다. 새 배열을 만들면 커질 때마다 항목 배열 두 개가 함께 살아 있다.
+        // self가 가변이라 for e in self.entries는 배열을 통째로 복사하므로 번호로 돈다
+        if self.count < self.entries.len() {
+            let mut entries: [Entry<K, V>] = []
+            for i in 0..self.entries.len() {
+                if self.entries[i].hash >= 0 {
+                    entries.push(self.entries[i])
+                }
+            }
+            self.entries = entries
+        }
+        let mut slots = [0; size]
+        for i in 0..self.entries.len() {
+            let mut j = self.entries[i].hash % size
+            while slots[j] != 0 {
+                j += 1
+                if j == size {
+                    j = 0
+                }
+            }
+            slots[j] = i + 1
+        }
+        self.slots = slots
     }
 }
 
