@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace qy::json {
@@ -47,7 +48,10 @@ public:
     std::string dump() const;
 
 private:
-    struct Member;
+    // 객체의 필드: (이름, 값). 클래스 밖에서 정의하는 구조체로 두면 안 된다.
+    // 클래스 안의 인라인 생성자가 vector<Member>의 소멸자를 만드는데, 그때 Member가 불완전 타입이라
+    // 새 libc++(Apple clang 21)가 컴파일을 거부한다. pair는 클래스 안에서 바로 완전한 타입이다
+    using Member = std::pair<std::string, Value>;
     void dump_to(std::string& out) const;
 
     Kind kind_ = Kind::Null;
@@ -56,11 +60,6 @@ private:
     std::string string_;
     std::vector<Value> items_;
     std::vector<Member> members_;
-};
-
-struct Value::Member {
-    std::string key;
-    Value value;
 };
 
 // 문법이 틀렸으면 nullopt

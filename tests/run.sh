@@ -138,14 +138,16 @@ for src in "$ROOT"/tests/lsp/*.jsonl; do
         while [[ "$line" =~ \{\{FILE:([^}]*)\}\} ]]; do
             file="${BASH_REMATCH[1]}"
             text="$(json_text "$ROOT/$file")"
-            line="${line//"{{FILE:$file}}"/"$text"}"
+            # ${line//pat/"$text"}는 macOS 기본 bash 3.2에서 따옴표까지 넣으므로 앞뒤를 잘라 붙인다
+            pat="{{FILE:$file}}"
+            line="${line%%"$pat"*}$text${line#*"$pat"}"
         done
         line="${line//\{\{ROOT\}\}/$ROOT}"
         printf 'Content-Length: %d\r\n\r\n%s' "${#line}" "$line"
      done < "$src") | "$QYLANG" lsp > "$OUT/$name.raw" 2> "$OUT/$name.stderr"
     code=$?
     { LC_ALL=C sed -e 's/Content-Length: [0-9]*\r$//' -e '/^\r\{0,1\}$/d' "$OUT/$name.raw" |
-        sed -e "s|$ROOT|{{ROOT}}|g" -e '$a\'; echo "exit code $code"; } > "$OUT/$name.actual"
+        sed -e "s|$ROOT|{{ROOT}}|g" | awk 1; echo "exit code $code"; } > "$OUT/$name.actual"
     check_output "$name" "${src%.jsonl}.expected" "$OUT/$name.actual"
 done
 

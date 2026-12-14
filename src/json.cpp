@@ -9,7 +9,7 @@ namespace qy::json {
 const Value* Value::get(std::string_view key) const {
     if (kind_ != Kind::Object) return nullptr;
     for (const Member& m : members_) {
-        if (m.key == key) return &m.value;
+        if (m.first == key) return &m.second;
     }
     return nullptr;
 }
@@ -21,8 +21,8 @@ Value& Value::push(Value v) {
 
 Value& Value::set(std::string key, Value v) {
     for (Member& m : members_) {
-        if (m.key == key) {
-            m.value = std::move(v);
+        if (m.first == key) {
+            m.second = std::move(v);
             return *this;
         }
     }
@@ -90,9 +90,9 @@ void Value::dump_to(std::string& out) const {
             out.push_back('{');
             for (size_t i = 0; i < members_.size(); ++i) {
                 if (i) out.push_back(',');
-                dump_string(members_[i].key, out);
+                dump_string(members_[i].first, out);
                 out.push_back(':');
-                members_[i].value.dump_to(out);
+                members_[i].second.dump_to(out);
             }
             out.push_back('}');
             break;
