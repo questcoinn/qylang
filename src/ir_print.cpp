@@ -178,7 +178,7 @@ private:
             case Builtin::StrSplitWs: return "str_split_whitespace";
             case Builtin::StrLines: return "str_lines";
             case Builtin::StrTrim: return "str_trim";
-            case Builtin::StrConcat: return "str_concat";
+            case Builtin::StrJoin: return "str_join";
             case Builtin::StrContains: return "str_contains";
             case Builtin::StrStartsWith: return "str_starts_with";
             case Builtin::IntToStr: return "int_to_str";

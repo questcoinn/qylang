@@ -1,0 +1,15 @@
+import std.io
+
+fn main() {
+    let nums = [1, 2, 3]
+    io.print(nums.join(","))
+    let words = ["a", "b"]
+    io.print(words.join(1))
+    io.print(words.join())
+    let unknown = []
+    io.print(unknown.join(","))
+}
+
+fn generic<T>(xs: [T]) => str {
+    xs.join(",")
+}

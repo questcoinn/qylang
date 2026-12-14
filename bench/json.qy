@@ -179,15 +179,6 @@ fn sum(j: Json) => int {
     }
 }
 
-// 조각들을 이어 붙인다. 반씩 나눠 붙여서 O(n log n)이 되게 한다
-fn join(parts: [str], lo: int, hi: int) => str {
-    if hi - lo == 1 {
-        return parts[lo]
-    }
-    let mid = lo + (hi - lo) / 2
-    join(parts, lo, mid) + join(parts, mid, hi)
-}
-
 fn make_text(n: int) => str {
     let mut parts: [str] = ["["]
     for i in 0..n {
@@ -196,7 +187,8 @@ fn make_text(n: int) => str {
         parts.push("{sep}\{\"id\": {s}, \"name\": \"item{s}\", \"active\": true, \"tags\": [\"a\", \"b\", null], \"values\": [{s}, -{s}, 7], \"nested\": \{\"x\": 1, \"y\": \{\"z\": [{s}]\}\}\}")
     }
     parts.push("]")
-    join(parts, 0, parts.len())
+    // "[" + items.join(",\n") + "]"로 쓰면 15MB 텍스트를 두 번 더 복사한다. 한 배열에 모아 한 번에 잇는다
+    parts.join("")
 }
 
 fn main() {

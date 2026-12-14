@@ -63,8 +63,8 @@ qy_arr qy_arr_copy(qy_arr a, int64_t size);
 /* ---- 문자열 ---- */
 
 qy_str qy_str_concat(qy_str a, qy_str b);
-/* [str]의 조각을 모두 잇는다. 길이를 먼저 더해 한 번만 할당한다 (문자열 보간) */
-qy_str qy_str_concat_all(qy_arr parts);
+/* [str]의 조각 사이에 sep을 넣어 잇는다. 길이를 먼저 더해 한 번만 할당한다 ([str].join, 문자열 보간) */
+qy_str qy_str_join(qy_arr parts, qy_str sep);
 bool qy_str_eq(qy_str a, qy_str b);
 int64_t qy_str_byte_at(qy_str s, int64_t i, qy_loc loc);
 /* 바이트 [a, b) 부분 문자열. 범위를 벗어나거나 UTF-8 글자 중간을 자르면 패닉한다 */

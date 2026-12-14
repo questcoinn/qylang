@@ -1,0 +1,18 @@
+import std.io
+
+fn main() {
+    let words = ["a", "bb", "ccc"]
+    io.print(words.join(", "))
+    io.print(words.join(""))
+    io.print("[" + ["한글", "문자열"].join(" · ") + "]")
+    io.print(["only"].join("-"))
+    let empty: [str] = []
+    io.print("<" + empty.join(",") + ">")
+    io.print("<" + ["", ""].join(",") + ">")
+    let mut lines: [str] = []
+    for i in 0..4 {
+        lines.push("line {i}")
+    }
+    io.print(lines.join("\n"))
+    io.print(lines.join(", ").len())
+}

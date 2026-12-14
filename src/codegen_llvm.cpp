@@ -891,8 +891,8 @@ private:
             case Builtin::StrSplitWs: return out_call("qyl_str_split_ws", arr_ty_, {ptr_}, {sarg(0)});
             case Builtin::StrLines: return out_call("qyl_str_lines", arr_ty_, {ptr_}, {sarg(0)});
             case Builtin::StrTrim: return out_call("qyl_str_trim", str_ty_, {ptr_}, {sarg(0)});
-            case Builtin::StrConcat:
-                return out_call("qyl_str_concat_all", str_ty_, {ptr_}, {spill(coerce(arg(0), arr_ty_))});
+            case Builtin::StrJoin:
+                return out_call("qyl_str_join", str_ty_, {ptr_, ptr_}, {spill(coerce(arg(0), arr_ty_)), sarg(1)});
             case Builtin::StrContains:
                 return truthy(b_.CreateCall(rt("qyl_str_contains", i64_, {ptr_, ptr_}), {sarg(0), sarg(1)}));
             case Builtin::StrStartsWith:

@@ -2425,7 +2425,17 @@ private:
             return diverges ? Type::Never : sig->ret;
         }
 
-        if (recv.is_struct() && tt_.sdef(recv).field_index.count(field.name)) {
+        if (recv.is_array() && field.name == "join") {
+            // join은 [str]에만 있다. "메서드가 없다"고 하면 join이 아예 없는 것처럼 읽히므로 따로 알린다
+            Type elem = shallow(tt_.elem(recv));
+            if (elem.is_var() && !is_int_var(elem) && !is_float_var(elem)) {
+                diag_.error(field.name_span, "cannot find the method because the array's element type is unknown: 'join'",
+                            "add a type annotation to the variable (e.g. let xs: [str] = [])");
+            } else {
+                diag_.error(field.name_span, "'join' needs an array of strings, found '" + type_name(recv) + "'",
+                            "convert the elements to str first (e.g. with \"{x}\")");
+            }
+        } else if (recv.is_struct() && tt_.sdef(recv).field_index.count(field.name)) {
             diag_.error(field.name_span, "a field cannot be called: '" + field.name + "'");
         } else if (recv.is_adt()) {
             const auto& methods = recv.is_enum() ? tt_.edef(recv).methods : tt_.sdef(recv).methods;
@@ -2460,6 +2470,7 @@ private:
             if (name == "len") return BuiltinSig{Builtin::ArrLen, {}, Type::Int};
             if (name == "push") return BuiltinSig{Builtin::ArrPush, {elem}, Type::Unit, true};
             if (name == "pop") return BuiltinSig{Builtin::ArrPop, {}, elem, true};
+            if (name == "join" && shallow(elem) == Type::Str) return BuiltinSig{Builtin::StrJoin, {Type::Str}, Type::Str};
             return std::nullopt;
         }
         if (recv == Type::Str) {
@@ -2516,7 +2527,10 @@ private:
     }
 
     std::vector<std::string> builtin_method_names(Type recv) const {
-        if (recv.is_array()) return {"len", "push", "pop"};
+        if (recv.is_array()) {
+            if (tt_.elem(recv) == Type::Str) return {"len", "push", "pop", "join"};
+            return {"len", "push", "pop"};
+        }
         std::vector<std::string> convs;
         for (const IntTypeName& n : kIntTypes) convs.push_back(std::string("to_") + n.name);
         if (recv == Type::Str) {

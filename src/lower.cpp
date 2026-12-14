@@ -521,8 +521,8 @@ private:
         }
         Type arr = interp.parts_type;
         ir::Value parts = assign_temp(arr, ir::ArrayLit{arr, std::move(pieces)});
-        return assign_temp(Type::Str,
-                           ir::Intrinsic{Builtin::StrConcat, {parts}, std::nullopt, Type::Str, loc(e.span), Type::Str});
+        return assign_temp(Type::Str, ir::Intrinsic{Builtin::StrJoin, {parts, ir::ConstStr{""}}, std::nullopt, Type::Str,
+                                                    loc(e.span), Type::Str});
     }
     std::optional<ir::Value> lower(const Expr&, const UnitLit&) { return std::nullopt; }
     std::optional<ir::Value> lower(const Expr&, const NameExpr& name) { return ir::Local{name.local}; }

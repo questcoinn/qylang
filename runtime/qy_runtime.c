@@ -112,13 +112,19 @@ qy_str qy_str_concat(qy_str a, qy_str b) {
     return (qy_str){buf, a.len + b.len};
 }
 
-qy_str qy_str_concat_all(qy_arr parts) {
+qy_str qy_str_join(qy_arr parts, qy_str sep) {
     const qy_str *p = parts.data;
-    int64_t len = 0;
+    if (parts.len == 0) return (qy_str){"", 0};
+    if (parts.len == 1) return p[0];  /* 문자열은 불변이라 공유해도 된다 */
+    int64_t len = sep.len * (parts.len - 1);
     for (int64_t i = 0; i < parts.len; ++i) len += p[i].len;
     char *buf = qy_alloc_bytes(len);
     int64_t at = 0;
     for (int64_t i = 0; i < parts.len; ++i) {
+        if (i > 0 && sep.len > 0) {
+            memcpy(buf + at, sep.ptr, (size_t)sep.len);
+            at += sep.len;
+        }
         if (p[i].len > 0) memcpy(buf + at, p[i].ptr, (size_t)p[i].len);
         at += p[i].len;
     }
