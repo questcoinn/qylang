@@ -10,16 +10,13 @@
 #
 # 환경 변수:
 #   RUNS=10                 실행 횟수 (기본 5). 중앙값과 최솟값을 보여 준다
-#   QY_CC=clang             생성된 C 코드를 컴파일할 C 컴파일러 (기본 cc)
+#   QY_CC=clang             런타임을 컴파일하고 링크할 C 컴파일러 (기본 cc)
 #   QYLANG=...              쓸 컴파일러 (기본 build/qylang)
-#   BACKEND=c               쓸 백엔드 (기본은 컴파일러의 기본 백엔드)
 
 set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 QYLANG="${QYLANG:-$ROOT/build/qylang}"
-BUILD_FLAGS=()
-[ -n "${BACKEND:-}" ] && BUILD_FLAGS=("--backend=$BACKEND")
 OUT="$ROOT/bench/.out"
 RUNS="${RUNS:-5}"
 FILTER="${1:-}"
@@ -51,7 +48,6 @@ wall_time() {
     { time "$1" > /dev/null 2>&1; } 2>&1
 }
 
-echo "backend: ${BACKEND:-default}"
 echo "C compiler: ${QY_CC:-cc} ($("${QY_CC:-cc}" --version 2>/dev/null | head -n 1))"
 echo "runs: $RUNS"
 echo
@@ -64,7 +60,7 @@ for src in "$ROOT"/bench/*.qy; do
     case "$name" in *"$FILTER"*) ;; *) continue ;; esac
     exe="$OUT/$name"
 
-    if ! "$QYLANG" build ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} "$src" -o "$exe" 2> "$OUT/$name.build.err"; then
+    if ! "$QYLANG" build "$src" -o "$exe" 2> "$OUT/$name.build.err"; then
         echo "| $name | compile failed | | |"
         sed 's/^/     /' "$OUT/$name.build.err" >&2
         failed=1

@@ -37,7 +37,7 @@ struct Local {
 
 using Value = std::variant<ConstInt, ConstFloat, ConstBool, ConstStr, Local>;
 
-// qylang 소스 위치. 패닉 메시지와 디버그 정보(#line)에 쓴다. line이 0이면 위치가 없다
+// qylang 소스 위치. 패닉 메시지와 디버그 정보(DWARF)에 쓴다. line이 0이면 위치가 없다
 struct SrcLoc {
     uint32_t file = 0;  // Program::files의 인덱스
     uint32_t line = 0;

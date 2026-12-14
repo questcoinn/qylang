@@ -10,7 +10,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Debug)
 endif()
 
-# 생성된 C 코드를 빌드할 때 쓸 Boehm GC 위치.
+# 실행 파일을 링크할 때 쓸 Boehm GC 위치.
 # 컴파일러 자체는 GC를 링크하지 않고, 드라이버가 clang에 경로만 넘긴다.
 # macOS는 Homebrew 경로를, Linux는 시스템 기본 경로(/usr/include, /usr/lib/...)를 찾는다.
 # 다른 곳에 설치했다면 -DCMAKE_PREFIX_PATH=<설치 경로>로 알려 준다.
@@ -41,37 +41,35 @@ add_executable(qylang
   src/sema.cpp
   src/lower.cpp
   src/ir_print.cpp
-  src/codegen_c.cpp
+  src/codegen_llvm.cpp
   src/json.cpp
   src/lsp.cpp
 )
 
-# LLVM 백엔드는 선택 사항이다. LLVM을 찾으면 --backend=llvm을 쓸 수 있고, 없으면 C 백엔드만 쓴다.
+# 코드 생성은 LLVM으로 한다(D9). LLVM 개발 패키지가 꼭 필요하다.
 # Debian/Ubuntu는 sudo apt install llvm-dev, macOS는 brew install llvm. 다른 곳에 있으면 -DLLVM_DIR=<.../lib/cmake/llvm>.
-option(QY_WITH_LLVM "Build the LLVM backend (only if LLVM is found)" ON)
-if(QY_WITH_LLVM)
-  # LLVMConfig.cmake가 LibEdit을 찾으며 C 헤더 검사(check_include_file)를 한다(Homebrew LLVM 23).
-  # C를 켜 두지 않으면 처음 설정할 때 "try_compile() works only for enabled languages"로 실패한다
-  enable_language(C)
-  find_package(LLVM CONFIG QUIET
-    HINTS /usr/lib/llvm-21/lib/cmake/llvm /opt/homebrew/opt/llvm/lib/cmake/llvm /usr/local/opt/llvm/lib/cmake/llvm)
-endif()
-if(LLVM_FOUND)
-  message(STATUS "LLVM ${LLVM_PACKAGE_VERSION}: building the LLVM backend (${LLVM_DIR})")
-  target_sources(qylang PRIVATE src/codegen_llvm.cpp)
-  target_include_directories(qylang SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
-  separate_arguments(QY_LLVM_DEFS NATIVE_COMMAND ${LLVM_DEFINITIONS})
-  target_compile_definitions(qylang PRIVATE ${QY_LLVM_DEFS} QY_HAVE_LLVM=1)
-  if(LLVM_LINK_LLVM_DYLIB OR TARGET LLVM)
-    target_link_libraries(qylang PRIVATE LLVM)
+# LLVMConfig.cmake가 LibEdit을 찾으며 C 헤더 검사(check_include_file)를 한다(Homebrew LLVM 23).
+# C를 켜 두지 않으면 처음 설정할 때 "try_compile() works only for enabled languages"로 실패한다
+enable_language(C)
+find_package(LLVM CONFIG QUIET
+  HINTS /usr/lib/llvm-21/lib/cmake/llvm /opt/homebrew/opt/llvm/lib/cmake/llvm /usr/local/opt/llvm/lib/cmake/llvm)
+if(NOT LLVM_FOUND)
+  if(APPLE)
+    message(FATAL_ERROR "LLVM not found. Run: brew install llvm")
   else()
-    llvm_map_components_to_libnames(QY_LLVM_LIBS core support passes target native)
-    target_link_libraries(qylang PRIVATE ${QY_LLVM_LIBS})
+    message(FATAL_ERROR "LLVM not found. Run sudo apt install llvm-dev (Debian/Ubuntu), "
+      "or pass -DLLVM_DIR=<.../lib/cmake/llvm>.")
   endif()
-elseif(QY_WITH_LLVM)
-  message(STATUS "LLVM not found: building the C backend only")
+endif()
+message(STATUS "LLVM ${LLVM_PACKAGE_VERSION}: ${LLVM_DIR}")
+target_include_directories(qylang SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
+separate_arguments(QY_LLVM_DEFS NATIVE_COMMAND ${LLVM_DEFINITIONS})
+target_compile_definitions(qylang PRIVATE ${QY_LLVM_DEFS})
+if(LLVM_LINK_LLVM_DYLIB OR TARGET LLVM)
+  target_link_libraries(qylang PRIVATE LLVM)
 else()
-  message(STATUS "QY_WITH_LLVM=OFF: building the C backend only")
+  llvm_map_components_to_libnames(QY_LLVM_LIBS core support passes target native)
+  target_link_libraries(qylang PRIVATE ${QY_LLVM_LIBS})
 endif()
 
 target_compile_options(qylang PRIVATE -Wall -Wextra -Wpedantic)

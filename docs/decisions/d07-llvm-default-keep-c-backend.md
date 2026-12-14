@@ -1,7 +1,7 @@
 # D7. 기본 백엔드: LLVM, C 백엔드는 남긴다
 
 - 일자: 2026-12-12 (6단계)
-- 상태: 결정
+- 상태: 바뀜 (→ D9)
 
 ## 배경
 
@@ -9,7 +9,7 @@
 
 그때의 상황:
 
-- LLVM 백엔드는 sieve, sort, word_count에서 C 백엔드(gcc)보다 12~40% 빠르고 json은 같다. fib만 35% 느린데, 같은 C 코드를 clang으로 컴파일해도 같은 차이가 나서 qylang이 아니라 gcc와 LLVM의 차이다([llvm.md](../internals/llvm.md#성능)).
+- LLVM 백엔드는 sieve, sort, word_count에서 C 백엔드(gcc)보다 12~40% 빠르고 json은 같다. fib만 35% 느린데, 같은 C 코드를 clang으로 컴파일해도 같은 차이가 나서 qylang이 아니라 gcc와 LLVM의 차이다([D9](d09-llvm-only-remove-c-backend.md#배경)에 표가 있다).
 - LLVM은 빌드할 때 선택 사항이다. LLVM 개발 패키지가 없으면 C 백엔드만 들어간다.
 - LLVM 백엔드는 아직 `-g`(디버그 정보)를 만들지 못한다.
 

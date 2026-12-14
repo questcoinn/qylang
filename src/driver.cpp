@@ -16,10 +16,7 @@
 #include <algorithm>
 #include <vector>
 
-#include "codegen_c.hpp"
-#ifdef QY_HAVE_LLVM
 #include "codegen_llvm.hpp"
-#endif
 #include "diagnostic.hpp"
 #include "ir.hpp"
 #include "lexer.hpp"
@@ -85,9 +82,8 @@ std::vector<std::string> gc_link_args() {
     return args;
 }
 
-// C 컴파일러로 inputs와 런타임을 컴파일해 실행 파일을 만든다. 실패하면 keep_on_error 파일을 남긴다
-int run_cc(const std::vector<std::string>& inputs, const std::string& output, bool debug,
-           const std::string& keep_on_error) {
+// C 컴파일러로 inputs와 런타임을 컴파일해 실행 파일을 만든다
+int run_cc(const std::vector<std::string>& inputs, const std::string& output, bool debug) {
     const char* env_cc = std::getenv("QY_CC");
     std::string cc = (env_cc && *env_cc) ? env_cc : "cc";
     std::string runtime_dir = QY_RUNTIME_DIR;
@@ -116,7 +112,6 @@ int run_cc(const std::vector<std::string>& inputs, const std::string& output, bo
     }
     if (exit_code != 0) {
         std::fprintf(stderr, "qylang: C compiler failed (exit code %d)\n", exit_code);
-        if (!keep_on_error.empty()) std::fprintf(stderr, "        generated file kept at: %s\n", keep_on_error.c_str());
         return 1;
     }
     return 0;
@@ -134,19 +129,6 @@ std::optional<std::string> temp_path(const std::string& suffix) {
     return path;
 }
 
-int compile_c(const std::string& c_code, const std::string& output, bool debug) {
-    std::optional<std::string> c_path = temp_path(".c");
-    if (!c_path) return 1;
-    if (!write_file(*c_path, c_code)) {
-        std::fprintf(stderr, "qylang: cannot write temporary file: %s\n", c_path->c_str());
-        return 1;
-    }
-    int rc = run_cc({*c_path}, output, debug, *c_path);
-    if (rc == 0) fs::remove(*c_path);
-    return rc;
-}
-
-#ifdef QY_HAVE_LLVM
 // LLVM으로 오브젝트 파일을 만들고, C 컴파일러로 런타임과 함께 링크한다
 int compile_llvm(const ir::Program& program, const std::string& output, bool debug) {
     std::optional<std::string> obj = temp_path(".o");
@@ -157,11 +139,10 @@ int compile_llvm(const ir::Program& program, const std::string& output, bool deb
         fs::remove(*obj);
         return 1;
     }
-    int rc = run_cc({*obj, std::string(QY_RUNTIME_DIR) + "/qy_runtime_llvm.c"}, output, debug, "");
+    int rc = run_cc({*obj, std::string(QY_RUNTIME_DIR) + "/qy_runtime_llvm.c"}, output, debug);
     fs::remove(*obj);
     return rc;
 }
-#endif
 
 // 표준 라이브러리 폴더. 환경 변수 QY_STD로 바꿀 수 있다
 std::string std_dir() {
@@ -289,7 +270,7 @@ private:
     std::vector<int> visiting_;
 };
 
-// --emit-c, --emit-ir 결과를 -o 파일이나 표준 출력에 쓴다
+// --emit-ir 결과를 -o 파일이나 표준 출력에 쓴다
 int emit_text(const std::string& text, const BuildOptions& opts) {
     if (!opts.output_given) {
         std::fwrite(text.data(), 1, text.size(), stdout);
@@ -303,14 +284,6 @@ int emit_text(const std::string& text, const BuildOptions& opts) {
 }
 
 }  // namespace
-
-bool have_llvm() {
-#ifdef QY_HAVE_LLVM
-    return true;
-#else
-    return false;
-#endif
-}
 
 bool check_program(const std::string& path, const OpenFiles& open_files, SourceMap& sources, Diagnostics& diag,
                    Program& program, std::string& error) {
@@ -364,23 +337,13 @@ int run_build(const BuildOptions& opts) {
     ir::Program ir_program = lower(program, sources, /*check_overflow=*/opts.debug);
     if (opts.emit_ir) return emit_text(ir::to_string(ir_program), opts);
 
-    if (opts.llvm) {
-#ifdef QY_HAVE_LLVM
-        if (opts.emit_llvm) {
-            std::string err = generate_llvm(ir_program, LlvmOptions{opts.output_given ? opts.output : "-", true, !opts.debug, opts.debug});
-            if (!err.empty()) std::fprintf(stderr, "qylang: %s\n", err.c_str());
-            return err.empty() ? 0 : 1;
-        }
-        return compile_llvm(ir_program, opts.output, opts.debug);
-#else
-        return 1;  // main()이 미리 막는다
-#endif
+    if (opts.emit_llvm) {
+        std::string err =
+            generate_llvm(ir_program, LlvmOptions{opts.output_given ? opts.output : "-", true, !opts.debug, opts.debug});
+        if (!err.empty()) std::fprintf(stderr, "qylang: %s\n", err.c_str());
+        return err.empty() ? 0 : 1;
     }
-
-    std::string c_code = generate_c(ir_program, opts.debug);
-    if (opts.emit_c) return emit_text(c_code, opts);
-
-    return compile_c(c_code, opts.output, opts.debug);
+    return compile_llvm(ir_program, opts.output, opts.debug);
 }
 
 }  // namespace qy

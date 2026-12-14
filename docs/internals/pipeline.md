@@ -1,11 +1,11 @@
 # 컴파일 과정
 
-`qylang build foo.qy`는 소스를 LLVM IR로 바꾸고 LLVM으로 오브젝트 파일을 만든 뒤, 시스템 C 컴파일러로 런타임과 함께 링크한다([llvm.md](llvm.md)). `--backend=c`이면, 또는 LLVM 없이 빌드한 qylang이면 LLVM 대신 C 코드를 만들어 C 컴파일러로 컴파일한다([D7](../decisions/d07-llvm-default-keep-c-backend.md)). 아래 그림은 C 백엔드의 과정이다. LLVM 백엔드는 `codegen_c` 자리에 `codegen_llvm`이 들어간다. 이 문서는 각 단계가 무엇을 하고 어느 파일에 있는지 적는다.
+`qylang build foo.qy`는 소스를 LLVM IR로 바꾸고 LLVM으로 오브젝트 파일을 만든 뒤, 시스템 C 컴파일러로 런타임과 함께 링크한다([llvm.md](llvm.md)). 이 문서는 각 단계가 무엇을 하고 어느 파일에 있는지 적는다.
 
 ```
-소스(.qy) ─ lexer ─ parser ─ sema ─ lower ─ codegen_c ─ C 코드 ─ cc ─ 실행 파일
-            토큰     AST    타입이   IR                         + runtime/qy_runtime.c
-                            붙은 AST                            + libgc
+소스(.qy) ─ lexer ─ parser ─ sema ─ lower ─ codegen_llvm ─ 오브젝트 파일 ─ cc ─ 실행 파일
+            토큰     AST    타입이   IR      LLVM IR                       + runtime/qy_runtime*.c
+                            붙은 AST                                       + libgc
 ```
 
 | 단계 | 파일 | 하는 일 |
@@ -15,9 +15,8 @@
 | 구문 분석 | [src/parser.cpp](../../src/parser.cpp) | AST를 만든다. 문장·선언은 재귀 하향, 식은 Pratt 파싱 |
 | 의미 분석 | [src/sema.cpp](../../src/sema.cpp) | 이름 해석, 타입 검사와 추론, `match` 검사, 경고, 이름 제안 |
 | IR 변환 | [src/lower.cpp](../../src/lower.cpp) | AST를 고수준 IR로 바꾼다. 단형화와 값 복사를 여기서 한다 ([ir.md](ir.md)) |
-| C 코드 생성 | [src/codegen_c.cpp](../../src/codegen_c.cpp) | IR을 C 코드로 출력한다 |
-| LLVM 코드 생성 | [src/codegen_llvm.cpp](../../src/codegen_llvm.cpp) | 기본 백엔드. IR을 LLVM IR로 바꾸고 오브젝트 파일을 만든다 ([llvm.md](llvm.md)) |
-| C 컴파일 | [src/driver.cpp](../../src/driver.cpp) | C 컴파일러를 불러 런타임, GC와 함께 링크한다 |
+| LLVM 코드 생성 | [src/codegen_llvm.cpp](../../src/codegen_llvm.cpp) | IR을 LLVM IR로 바꾸고 오브젝트 파일을 만든다 ([llvm.md](llvm.md)) |
+| 링크 | [src/driver.cpp](../../src/driver.cpp) | C 컴파일러를 불러 런타임을 컴파일하고 GC와 함께 링크한다 |
 
 ## 모듈 읽기
 
@@ -71,45 +70,17 @@
 
 제네릭 함수와 타입은 쓰인 타입 인자마다 따로 만든다. `lower`가 `main`에서 시작해 부르는 함수 인스턴스(함수 + 타입 인자)를 차례로 만든다. 함수 안의 모든 타입은 타입 매개변수를 실제 타입으로 바꿔 쓰고, 트레잇 메서드 호출은 실제 타입의 구현으로 바꾼다.
 
-## C 코드 생성
-
-이름 규칙 ([src/codegen_c.cpp](../../src/codegen_c.cpp) 맨 위 주석):
-
-| qylang | C |
-|---|---|
-| 함수 `main` | `qy_main` (런타임의 C `main()`이 부른다) |
-| 그 밖의 함수 (IR 번호 3) | `qyf3_이름`, 예: `qyf3_Point_dist2` |
-| 구조체 (번호 2) | `qys2_Point`, 필드 `x` → `f_x` |
-| 열거형 (번호 5) | `qye5_Shape` = `{tag, u}` 또는 `{tag, p}` ([runtime.md](runtime.md#열거형)), 변형 k의 값 → `qyev5_k`, 공용체 멤버 `u.vk` |
-| 매개변수 `n` | `p_n` (`mut self`와 `mut` 매개변수는 포인터 `p_self`, `p_n`) |
-| 변수 `x` (번호 3) | `v3_x` |
-| 임시 변수 (번호 7) | `t7` |
-
-- 배열이 든 타입마다 깊은 복사 함수(`qy_copy_*`)를, `==`로 비교하는 타입마다 비교 함수(`qy_eq_*`)를 만든다.
-- `()` 값은 `uint8_t`로 담고, 반환 타입이 `()`인 함수는 `void`다.
-- 배열 원소에 접근할 때는 원소 타입으로 캐스팅한다.
-- 지역 변수는 모두 함수 맨 앞에서 0으로 초기화해 선언한다. IR의 변수 번호가 함수 안에서 유일하므로 C의 블록 범위를 신경 쓰지 않아도 된다. 쓰지 않는 변수에는 `QY_UNUSED`를 붙여 C 컴파일러 경고를 끈다.
-- 생성된 C 코드는 `-Wall -Wextra -Wpedantic`에서 경고가 없어야 한다.
-
 ## 디버그 정보
 
-`-g`로 빌드하면 qylang 소스의 줄을 디버그 정보(DWARF)에 넣는다. LLVM 백엔드는 LLVM의 `DIBuilder`로 직접 넣는다([llvm.md](llvm.md#디버그-정보)). 아래는 두 백엔드가 함께 쓰는 위치 정보와 C 백엔드의 방식이다.
+`-g`로 빌드하면 qylang 소스의 줄을 디버그 정보(DWARF)에 넣는다. LLVM의 `DIBuilder`로 넣는 방법은 [llvm.md](llvm.md#디버그-정보)에 있다. 여기서는 IR이 주는 위치 정보를 적는다.
 
 - IR 문장마다 그 문장을 만든 qylang 문장이나 식의 위치(`ir::Stmt::loc`)가 있다. `lower`가 문장, 블록의 마지막 식, 함수 본문의 마지막 식을 내릴 때 그 위치를 단다.
 - `match`는 갈래를 검사하는 문장에 그 갈래의 위치를 단다. 그래야 디버거에서 한 줄씩 실행할 때 검사하는 갈래의 줄에 멈춘다.
 
-C 백엔드는 생성된 C 코드에 `#line 줄 "파일.qy"` 지시어를 넣는다. 그러면 C 컴파일러가 디버그 정보(DWARF)에 C 줄 대신 qylang 줄을 적는다.
-
-- 코드 생성기는 문장마다 `#line`을 다시 쓴다. `#line` 뒤의 C 줄은 하나씩 다음 qylang 줄로 세어지기 때문이다.
-- 함수 이름 줄에도 `#line`을 넣고, 지역 변수 선언은 함수 이름과 같은 C 줄에 쓴다. 선언을 여러 줄에 쓰면 그 줄들이 qylang의 다음 줄로 잡혀 중단점이 엉뚱한 곳에 걸린다.
-- `-g`가 없으면 `#line`을 넣지 않는다. 생성된 C 코드를 읽기 쉽고, C 컴파일 에러가 C 파일의 줄을 가리킨다.
-
 ## 드라이버
 
-- C 코드를 임시 파일에 쓰고 C 컴파일러를 `-std=c11 -O2`로 부른다. `-g`면 `-O0 -g`로 부른다. C 컴파일러는 환경 변수 `QY_CC`, 없으면 PATH의 `cc`다. `QY_CC`에는 실행 파일 하나만 쓰고 인자는 붙일 수 없다.
-- C 컴파일러가 실패하면 생성된 C 파일을 지우지 않고 경로를 알려 준다.
+- LLVM이 만든 오브젝트 파일을 임시 파일에 쓰고, C 컴파일러로 `qy_runtime.c`, `qy_runtime_llvm.c`와 함께 링크한다. 런타임은 `-std=c11 -O2`로, `-g`면 `-O0 -g`로 컴파일한다. `-g`면 LLVM 최적화도 끈다.
+- C 컴파일러는 환경 변수 `QY_CC`, 없으면 PATH의 `cc`다. `QY_CC`에는 실행 파일 하나만 쓰고 인자는 붙일 수 없다.
 - Boehm GC는 정적 라이브러리(`libgc.a`)가 있으면 그것으로 링크해, 만든 실행 파일이 GC 패키지 없이도 돌게 한다. Linux에서는 `-lpthread`를 함께 넘긴다. GC 위치는 빌드할 때 CMake가 찾는다.
-- `--emit-ir`은 IR을, `--emit-c`는 C 코드를, `--emit-llvm`은 LLVM IR을 출력하고 실행 파일은 만들지 않는다.
-- 백엔드는 `--backend`로 고른다. 고르지 않으면 LLVM이고, `--emit-c`를 주었거나 LLVM 없이 빌드했으면 C다.
-- LLVM 백엔드도 `-g`면 LLVM 최적화를 끄고, 런타임을 `-O0 -g`로 컴파일한다.
-- LLVM 백엔드는 LLVM이 만든 오브젝트 파일을 C 컴파일러로 `qy_runtime.c`, `qy_runtime_llvm.c`와 함께 링크한다.
+- `--emit-ir`은 IR을, `--emit-llvm`은 LLVM IR을 출력하고 실행 파일은 만들지 않는다.
+- 모르는 옵션(`-`로 시작하는 인자)은 에러다. 없앤 옵션(`--backend`, `--emit-c`)을 입력 파일 이름으로 읽지 않게 하려는 것이다.

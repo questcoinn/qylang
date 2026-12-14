@@ -1,6 +1,6 @@
 # 런타임
 
-생성된 C 코드와 함께 컴파일되는 C 코드다. [runtime/qy_runtime.h](../../runtime/qy_runtime.h), [runtime/qy_runtime.c](../../runtime/qy_runtime.c)에 있다. 생성된 C 코드는 `qy_runtime.h`만 include 한다.
+LLVM이 만든 오브젝트 파일과 함께 링크되는 C 코드다. [runtime/qy_runtime.h](../../runtime/qy_runtime.h), [runtime/qy_runtime.c](../../runtime/qy_runtime.c)에 있다. 생성된 코드는 구조체를 포인터로 넘기는 감싸는 함수([runtime/qy_runtime_llvm.c](../../runtime/qy_runtime_llvm.c))를 거쳐 부른다. 이유는 [llvm.md](llvm.md#런타임-호출)에 있다.
 
 ## 시작
 
@@ -13,7 +13,7 @@ C `main()`이 `GC_INIT()`을 부르고 명령줄 인자를 저장한 뒤 qylang�
 
 ## 값 표현
 
-| qylang | C 표현 |
+| qylang | 런타임의 C 표현 |
 |---|---|
 | `int` | `int64_t` |
 | `i8` ~ `i32`, `u8` ~ `u64` | `int8_t` ~ `int32_t`, `uint8_t` ~ `uint64_t` |
@@ -27,7 +27,7 @@ C `main()`이 `GC_INIT()`을 부르고 명령줄 인자를 저장한 뒤 qylang�
 
 ## 열거형
 
-열거형은 자기 자신을 값으로 담는지에 따라 두 가지로 나타낸다(D6). 표현은 코드 생성기([src/codegen_c.cpp](../../src/codegen_c.cpp)의 `boxed()`)가 정한다.
+열거형은 자기 자신을 값으로 담는지에 따라 두 가지로 나타낸다(D6). 어느 쪽인지는 `TypeTable::enum_boxed`([src/types.cpp](../../src/types.cpp))가 정한다. LLVM 타입은 [llvm.md](llvm.md#값-표현)에 있다.
 
 | 열거형 | C 표현 | 예 |
 |---|---|---|
@@ -40,17 +40,12 @@ C `main()`이 `GC_INIT()`을 부르고 명령줄 인자를 저장한 뒤 qylang�
 
 ## 정수 연산
 
-부호 있는 정수 오버플로가 C의 미정의 동작이 되지 않도록 `qy_add` 같은 함수가 부호 없는 정수로 계산한다. 나눗셈·나머지 함수는 0으로 나누기와 `INT64_MIN / -1`을 따로 처리한다.
+정수 연산과 `-g` 빌드의 오버플로 검사는 런타임에 없고 LLVM 명령으로 만든다([llvm.md](llvm.md#런타임-호출)).
 
-- 좁은 부호 있는 정수(`i8` ~ `i32`)는 `int64_t`로 넓혀 같은 함수로 계산한 뒤 타입으로 잘라 감싼다. C에서 `int8_t`끼리 계산하면 `int`로 넓어지므로 `i32`의 오버플로가 미정의 동작이 될 수 있기 때문이다.
-- 부호 없는 정수는 `uint64_t`로 넓혀 계산한 뒤 자른다. `uint16_t * uint16_t`도 `int`로 넓어져 오버플로할 수 있어서다. 나눗셈·나머지는 `qy_divu`, `qy_modu`가 0으로 나누기만 검사한다.
-- `-g` 빌드의 오버플로 검사는 `qy_add_i8`, `qy_sub_u64`, `qy_neg_i32`, `qy_div_i64` 같은 함수다. `QY_CHECKED_OPS` 매크로가 타입마다 만들고, `__builtin_add_overflow` 같은 GCC·Clang 내장 함수로 검사한다.
 - 문자열에서 정수 읽기(`qy_str_parse_ok`)는 타입의 비트 수와 부호를 받아 범위를 검사한다. 읽은 값은 `int64_t`의 2의 보수 비트로 돌려주고, 생성된 코드가 타입으로 자른다.
 
 ## 실수
 
-- 실수 상수는 C의 16진 실수 표기(`0x1.8p+0`)로 써서 값이 정확히 같게 한다.
-- 실수 → 정수 변환은 `qy_f2i`, `qy_f2u`가 끝값으로 고정하고 NaN을 0으로 만든다. C에서 범위를 넘는 실수를 정수로 바꾸면 미정의 동작이기 때문이다.
 - `qy_float_to_str`는 유효 숫자를 1개부터 늘려 가며 `%.*e`로 써 보고, `strtod`(f32는 `strtof`)로 다시 읽어 같은 값이 되는 가장 짧은 개수를 찾는다. 그다음 지수에 따라 소수점 표기나 지수 표기로 쓴다.
 - 문자열에서 실수를 읽을 때(`to_f64()`)는 `qy_str_parse_float_ok`가 형식을 직접 검사한 뒤 `strtod`로 읽는다. `strtod`는 앞 공백, `0x10` 같은 16진 표기, `nan`·`infinity`도 받아서 qylang이 정한 형식보다 넓기 때문이다. `to_f32()`는 `strtof`로 바로 읽는다. `double`로 읽은 뒤 `float`로 줄이면 반올림을 두 번 해서 가장 가까운 값이 아닐 수 있다.
 

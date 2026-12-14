@@ -1,4 +1,4 @@
-// IR → LLVM IR → 오브젝트 파일 (docs/internals/llvm.md). LLVM을 찾았을 때만 빌드한다 (QY_HAVE_LLVM)
+// IR → LLVM IR → 오브젝트 파일 (docs/internals/llvm.md)
 #pragma once
 
 #include <string>

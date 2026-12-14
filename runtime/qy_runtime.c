@@ -44,13 +44,6 @@ void qy_print_str(qy_str value) {
 
 /* ---- 배열 ---- */
 
-void *qy_arr_at(qy_arr *a, int64_t i, int64_t size, qy_loc loc) {
-    if (i < 0 || i >= a->len) {
-        qy_panicf(loc, "index out of bounds (index %lld, length %lld)", (long long)i, (long long)a->len);
-    }
-    return (char *)a->data + i * size;
-}
-
 static void qy_arr_reserve(qy_arr *a, int64_t need, int64_t size) {
     if (need <= a->cap) return;
     int64_t cap = a->cap < 4 ? 4 : a->cap * 2;
@@ -130,8 +123,6 @@ qy_str qy_str_join(qy_arr parts, qy_str sep) {
     }
     return (qy_str){buf, len};
 }
-
-bool qy_str_eq(qy_str a, qy_str b) { return a.len == b.len && (a.len == 0 || memcmp(a.ptr, b.ptr, (size_t)a.len) == 0); }
 
 int64_t qy_str_byte_at(qy_str s, int64_t i, qy_loc loc) {
     if (i < 0 || i >= s.len) {
@@ -266,19 +257,6 @@ qy_str qy_float_to_str(double v, bool is_f32) {
     char *buf = qy_alloc_bytes((int64_t)n);
     memcpy(buf, tmp, n);
     return (qy_str){buf, (int64_t)n};
-}
-
-int64_t qy_f2i(double v, int64_t min, int64_t max) {
-    if (isnan(v)) return 0;
-    if (v <= (double)min) return min;
-    if (v >= (double)max) return max; /* (double)INT64_MAX는 2^63이라 같거나 크면 끝값이다 */
-    return (int64_t)v;
-}
-
-uint64_t qy_f2u(double v, uint64_t max) {
-    if (isnan(v) || v <= 0) return 0;
-    if (v >= (double)max) return max;
-    return (uint64_t)v;
 }
 
 qy_str qy_bool_to_str(bool v) { return v ? (qy_str){"true", 4} : (qy_str){"false", 5}; }

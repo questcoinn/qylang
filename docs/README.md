@@ -23,10 +23,10 @@
 
 컴파일러와 런타임을 고치는 사람이 읽는 문서다.
 
-- [pipeline.md](internals/pipeline.md): 컴파일 단계, 드라이버, C 코드 이름 규칙
+- [pipeline.md](internals/pipeline.md): 컴파일 단계, 드라이버
 - [ir.md](internals/ir.md): 고수준 IR, 값 복사를 넣는 규칙
 - [runtime.md](internals/runtime.md): 값 표현, GC, 패닉
-- [llvm.md](internals/llvm.md): LLVM 백엔드, 런타임 호출 방식, C 백엔드와의 성능 비교
+- [llvm.md](internals/llvm.md): LLVM 백엔드, 런타임 호출 방식, 디버그 정보
 - [performance.md](internals/performance.md): 벤치마크 수치와 최적화 기록
 - [editors.md](internals/editors.md): VS Code 확장, tree-sitter 문법, 문법 강조 규칙
 - [lsp.md](internals/lsp.md): 언어 서버, 진단, 정의로 이동, 자동 완성

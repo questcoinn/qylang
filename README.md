@@ -1,6 +1,6 @@
 # qylang
 
-정적 타입 컴파일 언어. qylang 소스를 LLVM으로 컴파일해 실행 파일을 만든다. LLVM이 없으면 C 코드로 변환하고 시스템 C 컴파일러로 컴파일한다.
+정적 타입 컴파일 언어. qylang 소스를 LLVM으로 컴파일해 실행 파일을 만든다.
 
 ```
 import std.io
@@ -19,12 +19,12 @@ fn main() {
 macOS와 Linux를 지원한다.
 
 ```bash
-# macOS (llvm은 선택 사항)
+# macOS
 brew install cmake bdw-gc llvm
 ```
 
 ```bash
-# Debian/Ubuntu (llvm-dev는 선택 사항)
+# Debian/Ubuntu
 sudo apt install build-essential cmake libgc-dev llvm-dev
 ```
 

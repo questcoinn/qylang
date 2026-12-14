@@ -4,28 +4,23 @@ qylang 컴파일러를 빌드하고, 테스트하고, 고칠 때 필요한 것�
 
 ## 준비
 
-macOS와 Linux를 지원한다. C 컴파일러(`cc`, clang 또는 gcc), CMake, Boehm GC가 필요하다.
+macOS와 Linux를 지원한다. C 컴파일러(`cc`, clang 또는 gcc), CMake, Boehm GC, LLVM 개발 패키지가 필요하다. C 컴파일러는 런타임을 컴파일하고 실행 파일을 링크하는 데 쓴다.
 
 macOS:
 
 ```bash
-brew install cmake bdw-gc
+brew install cmake bdw-gc llvm
 ```
 
 Linux (Debian/Ubuntu):
 
 ```bash
-sudo apt install build-essential cmake libgc-dev
+sudo apt install build-essential cmake libgc-dev llvm-dev
 ```
 
 Fedora는 `sudo dnf install gcc cmake gc-devel`, Arch는 `sudo pacman -S base-devel cmake gc`로 설치한다. GC를 다른 경로에 설치했다면 `cmake -S . -B build -DCMAKE_PREFIX_PATH=<설치 경로>`로 알려 준다.
 
-기본 백엔드인 LLVM 백엔드를 쓰려면 LLVM 개발 패키지도 설치한다. 없으면 C 백엔드만 빌드된다. CMake가 찾았는지는 설정할 때 출력하는 `LLVM ...: building the LLVM backend` 줄로 알 수 있다. 빌드 폴더를 만든 뒤에 LLVM을 설치했으면 `cmake -S . -B build`를 다시 실행해야 찾는다(`cmake --build`만으로는 다시 찾지 않는다).
-
-```bash
-sudo apt install llvm-dev   # Debian/Ubuntu
-brew install llvm           # macOS
-```
+Fedora와 Arch에서는 LLVM도 함께 설치한다(`llvm-devel`, `llvm`). CMake가 LLVM을 찾지 못하면 설정 단계에서 멈춘다. 다른 경로에 설치했다면 `-DLLVM_DIR=<.../lib/cmake/llvm>`로 알려 준다.
 
 ## 빌드
 
@@ -44,13 +39,10 @@ cmake --build build
 | 옵션·환경 변수 | 설명 |
 |---|---|
 | `-o <파일>` | 출력 파일 |
-| `--backend=llvm` | LLVM으로 코드를 만든다 ([internals/llvm.md](internals/llvm.md)). LLVM을 넣고 빌드했을 때의 기본값이다 |
-| `--backend=c` | C 코드를 만들어 C 컴파일러로 컴파일한다. LLVM 없이 빌드했을 때의 기본값이다 |
 | `--emit-llvm` | 실행 파일 대신 LLVM IR을 출력한다 |
 | `-g` | 디버그 정보를 넣는다. 디버거에서 qylang 소스 줄과 변수를 본다. 정수 연산이 범위를 넘으면 패닉한다([오버플로](spec/types.md#연산)). 최적화하지 않는다 |
-| `--emit-c` | 실행 파일 대신 생성한 C 코드를 출력한다 |
 | `--emit-ir` | 실행 파일 대신 중간 표현(IR)을 출력한다 |
-| `QY_CC` | 생성한 C 코드를 컴파일할 C 컴파일러 (기본값 `cc`) |
+| `QY_CC` | 런타임을 컴파일하고 링크할 C 컴파일러 (기본값 `cc`) |
 | `QY_STD` | 표준 라이브러리 폴더 (기본값은 빌드할 때 정한 저장소의 `std/`) |
 
 `qylang lsp`는 에디터가 띄우는 언어 서버다([internals/lsp.md](internals/lsp.md)). 직접 실행할 일은 없다.
@@ -74,9 +66,7 @@ gdb ./arith
 (gdb) p *nums.data@nums.len    # 배열 원소
 ```
 
-LLVM 백엔드(기본)는 함수와 변수를 qylang 이름으로 보여 준다. 타입이 어떻게 보이는지는 [internals/llvm.md](internals/llvm.md#디버그-정보)에 있다.
-
-C 백엔드(`--backend=c`)에서는 함수와 변수가 생성된 C 이름으로 보인다. 매개변수 `n`은 `p_n`, 변수 `x`는 `v3_x`처럼 번호가 붙고, 임시 변수는 `t1`처럼 보인다. 이름 규칙은 [internals/pipeline.md](internals/pipeline.md#c-코드-생성)에 있다.
+함수와 변수는 qylang 이름으로 보인다. 타입이 어떻게 보이는지는 [internals/llvm.md](internals/llvm.md#디버그-정보)에 있다.
 
 ## 테스트
 
@@ -87,11 +77,10 @@ tests/run.sh
 - `tests/run/*.qy`: 컴파일·실행한 출력을 같은 이름의 `.expected`와 비교한다. 같은 이름의 `.stdin`은 표준 입력으로, `.args`는 한 줄에 하나씩 명령행 인자로 넘긴다. `.flags`가 있으면 그 내용(예: `-g`, `#` 뒤는 주석)을 빌드 옵션으로 쓰고 `DEBUG=1`을 따르지 않는다. 오버플로를 감싸는지, 패닉하는지 보는 테스트가 쓴다. 테스트 프로그램은 저장소 루트에서 실행된다.
 - `tests/errors/*.qy`: 컴파일이 실패해야 하며, 에러 메시지를 `.expected`와 비교한다.
 - `tests/warnings/*.qy`: 컴파일이 성공해야 하며, 경고 메시지를 `.expected`와 비교한다.
-- `tests/lsp/*.jsonl`: 한 줄에 하나씩 쓴 LSP 메시지를 `qylang lsp`에 보내고, 받은 메시지와 종료 코드를 `.expected`와 비교한다. `#`으로 시작하는 줄은 주석이다. `{{ROOT}}`는 저장소 경로로, `{{FILE:경로}}`는 그 파일의 내용(JSON 문자열 안에 넣을 수 있게 이스케이프한 것)으로 바뀐다. 백엔드와 상관없다.
+- `tests/lsp/*.jsonl`: 한 줄에 하나씩 쓴 LSP 메시지를 `qylang lsp`에 보내고, 받은 메시지와 종료 코드를 `.expected`와 비교한다. `#`으로 시작하는 줄은 주석이다. `{{ROOT}}`는 저장소 경로로, `{{FILE:경로}}`는 그 파일의 내용(JSON 문자열 안에 넣을 수 있게 이스케이프한 것)으로 바뀐다. `DEBUG=1`과 상관없다.
 - `tests/run.sh fib`처럼 이름 일부를 주면 해당 테스트만 실행한다.
 - `UPDATE=1 tests/run.sh`는 실제 출력으로 `.expected`를 덮어쓴다.
-- `BACKEND=c tests/run.sh`로 C 백엔드로 돌린다.
-- `DEBUG=1 tests/run.sh`로 모든 테스트를 `-g`로 빌드한다. `BACKEND=c`와 함께 쓸 수 있다.
+- `DEBUG=1 tests/run.sh`로 모든 테스트를 `-g`로 빌드한다.
 - `QY_CC=clang tests/run.sh`처럼 C 컴파일러를 바꿔 돌릴 수 있다.
 
 ## 벤치마크
@@ -165,7 +154,7 @@ EOF
 | 폴더 | 내용 |
 |---|---|
 | `src/` | 컴파일러 (C++20). 단계별 파일은 [internals/pipeline.md](internals/pipeline.md) |
-| `runtime/` | 생성된 C 코드와 함께 링크되는 런타임 (C) |
+| `runtime/` | 생성된 코드와 함께 링크되는 런타임 (C) |
 | `std/` | 표준 라이브러리 (qylang) |
 | `examples/` | 예제 프로그램 |
 | `tests/` | 테스트 하네스와 테스트 케이스 |

@@ -1,4 +1,4 @@
-/* qylang 런타임. qylang이 생성한 C 코드는 이 헤더만 include 한다. */
+/* qylang 런타임. LLVM이 만든 코드는 qy_runtime_llvm.c의 감싸는 함수를 거쳐 부른다 (docs/internals/llvm.md#런타임-호출) */
 #ifndef QY_RUNTIME_H
 #define QY_RUNTIME_H
 
@@ -6,9 +6,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-
-/* 생성된 코드가 쓰지 않을 수도 있는 선언에 붙여 C 컴파일러 경고를 끈다. */
-#define QY_UNUSED __attribute__((unused))
 
 /* qylang str: 불변 UTF-8 바이트열. 널 문자로 끝나지 않을 수 있으므로 길이를 함께 가진다. */
 typedef struct {
@@ -47,8 +44,6 @@ void qy_main(void);
 
 /* ---- 배열 ---- */
 
-/* i번째 원소의 주소. 범위를 벗어나면 패닉한다 */
-void *qy_arr_at(qy_arr *a, int64_t i, int64_t size, qy_loc loc);
 /* 끝에 자리를 하나 늘리고 그 주소를 돌려준다. 호출한 쪽이 값을 쓴다 */
 void *qy_arr_push(qy_arr *a, int64_t size);
 /* 마지막 원소를 빼고 그 주소를 돌려준다(다음 push 전까지 유효). 비어 있으면 패닉한다 */
@@ -65,7 +60,6 @@ qy_arr qy_arr_copy(qy_arr a, int64_t size);
 qy_str qy_str_concat(qy_str a, qy_str b);
 /* [str]의 조각 사이에 sep을 넣어 잇는다. 길이를 먼저 더해 한 번만 할당한다 ([str].join, 문자열 보간) */
 qy_str qy_str_join(qy_arr parts, qy_str sep);
-bool qy_str_eq(qy_str a, qy_str b);
 int64_t qy_str_byte_at(qy_str s, int64_t i, qy_loc loc);
 /* 바이트 [a, b) 부분 문자열. 범위를 벗어나거나 UTF-8 글자 중간을 자르면 패닉한다 */
 qy_str qy_str_slice(qy_str s, int64_t a, int64_t b, qy_loc loc);
@@ -79,9 +73,6 @@ qy_str qy_int_to_str(int64_t v);
 qy_str qy_u64_to_str(uint64_t v);
 /* 실수를 다시 읽으면 같은 값이 되는 가장 짧은 표기로. 정수 값이어도 ".0"을 붙인다. is_f32면 f32 기준 */
 qy_str qy_float_to_str(double v, bool is_f32);
-/* 실수 → 정수. 0 쪽으로 버리고, 범위를 넘으면 끝값, NaN은 0 */
-int64_t qy_f2i(double v, int64_t min, int64_t max);
-uint64_t qy_f2u(double v, uint64_t max);
 qy_str qy_bool_to_str(bool v);
 
 /* 정수로 읽을 수 있는가 (앞뒤 공백 없이 [+-]숫자). bits 비트 정수 타입의 범위 안이어야 한다 */
@@ -109,78 +100,5 @@ qy_str qy_read_line(void);
 bool qy_stdin_eof(void);
 qy_str qy_io_error(void);
 
-/* 정수 연산. 부호 없는 정수로 계산해 오버플로를 감싼다 (docs/internals/runtime.md#정수-연산) */
-static inline int64_t qy_add(int64_t a, int64_t b) { return (int64_t)((uint64_t)a + (uint64_t)b); }
-static inline int64_t qy_sub(int64_t a, int64_t b) { return (int64_t)((uint64_t)a - (uint64_t)b); }
-static inline int64_t qy_mul(int64_t a, int64_t b) { return (int64_t)((uint64_t)a * (uint64_t)b); }
-static inline int64_t qy_neg(int64_t a) { return (int64_t)(0 - (uint64_t)a); }
-
-/* 부호 없는 정수 나눗셈·나머지. 0으로 나누면 패닉한다 */
-static inline uint64_t qy_divu(uint64_t a, uint64_t b, qy_loc loc) {
-    if (b == 0) qy_panic(loc, "division by zero");
-    return a / b;
-}
-static inline uint64_t qy_modu(uint64_t a, uint64_t b, qy_loc loc) {
-    if (b == 0) qy_panic(loc, "remainder by zero");
-    return a % b;
-}
-
-/* 나눗셈은 0 쪽으로 버린다(C와 같음). 0으로 나누면 패닉한다. */
-static inline int64_t qy_div(int64_t a, int64_t b, qy_loc loc) {
-    if (b == 0) qy_panic(loc, "division by zero");
-    if (b == -1) return qy_neg(a); /* INT64_MIN / -1 오버플로 방지 */
-    return a / b;
-}
-
-/* 나머지의 부호는 왼쪽 피연산자를 따른다(C와 같음). */
-static inline int64_t qy_mod(int64_t a, int64_t b, qy_loc loc) {
-    if (b == 0) qy_panic(loc, "remainder by zero");
-    if (b == -1) return 0; /* INT64_MIN % -1 오버플로 방지 */
-    return a % b;
-}
-
-/* 오버플로를 검사하는 정수 연산 (-g 빌드). 결과가 타입 범위를 넘으면 패닉한다.
-   qy_add_i8 같은 함수를 타입마다 만든다. NAME은 메시지에 보일 qylang 타입 이름이다 */
-#define QY_CHECKED_OPS(T, SUFFIX, NAME)                                                                   \
-    static inline T qy_add_##SUFFIX(T a, T b, qy_loc loc) {                                              \
-        T r;                                                                                             \
-        if (__builtin_add_overflow(a, b, &r)) qy_panic(loc, "addition overflowed " NAME); \
-        return r;                                                                                        \
-    }                                                                                                    \
-    static inline T qy_sub_##SUFFIX(T a, T b, qy_loc loc) {                                              \
-        T r;                                                                                             \
-        if (__builtin_sub_overflow(a, b, &r)) qy_panic(loc, "subtraction overflowed " NAME); \
-        return r;                                                                                        \
-    }                                                                                                    \
-    static inline T qy_mul_##SUFFIX(T a, T b, qy_loc loc) {                                              \
-        T r;                                                                                             \
-        if (__builtin_mul_overflow(a, b, &r)) qy_panic(loc, "multiplication overflowed " NAME); \
-        return r;                                                                                        \
-    }
-/* 부호 있는 정수만: 부호 바꾸기와 나눗셈 (최솟값 / -1) */
-#define QY_CHECKED_SIGNED_OPS(T, SUFFIX, NAME)                                                             \
-    static inline T qy_neg_##SUFFIX(T a, qy_loc loc) {                                                     \
-        T r;                                                                                               \
-        if (__builtin_sub_overflow((T)0, a, &r)) qy_panic(loc, "negation overflowed " NAME); \
-        return r;                                                                                          \
-    }                                                                                                      \
-    static inline T qy_div_##SUFFIX(T a, T b, qy_loc loc) {                                                \
-        if (b == 0) qy_panic(loc, "division by zero");                                                   \
-        T r;                                                                                               \
-        if (b == -1 && __builtin_sub_overflow((T)0, a, &r)) qy_panic(loc, "division overflowed " NAME); \
-        return b == -1 ? r : (T)(a / b);                                                                   \
-    }
-QY_CHECKED_OPS(int8_t, i8, "i8")
-QY_CHECKED_OPS(int16_t, i16, "i16")
-QY_CHECKED_OPS(int32_t, i32, "i32")
-QY_CHECKED_OPS(int64_t, i64, "int")
-QY_CHECKED_OPS(uint8_t, u8, "u8")
-QY_CHECKED_OPS(uint16_t, u16, "u16")
-QY_CHECKED_OPS(uint32_t, u32, "u32")
-QY_CHECKED_OPS(uint64_t, u64, "u64")
-QY_CHECKED_SIGNED_OPS(int8_t, i8, "i8")
-QY_CHECKED_SIGNED_OPS(int16_t, i16, "i16")
-QY_CHECKED_SIGNED_OPS(int32_t, i32, "i32")
-QY_CHECKED_SIGNED_OPS(int64_t, i64, "int")
 
 #endif /* QY_RUNTIME_H */

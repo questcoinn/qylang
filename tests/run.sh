@@ -16,7 +16,6 @@
 #   tests/run.sh fib        파일 이름에 fib 가 들어간 테스트만 실행
 #
 # 기대 출력 갱신: UPDATE=1 tests/run.sh  (실제 출력으로 .expected 를 덮어쓴다)
-# 백엔드 고르기: BACKEND=c tests/run.sh  (기본은 컴파일러의 기본 백엔드)
 # -g로 빌드하기: DEBUG=1 tests/run.sh  (디버그 정보와 오버플로 검사를 켠다)
 
 set -u
@@ -24,7 +23,6 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 QYLANG="${QYLANG:-$ROOT/build/qylang}"
 BUILD_FLAGS=()
-[ -n "${BACKEND:-}" ] && BUILD_FLAGS=("--backend=$BACKEND")
 [ "${DEBUG:-0}" = "1" ] && BUILD_FLAGS+=("-g")
 OUT="$ROOT/tests/.out"
 FILTER="${1:-}"
@@ -73,7 +71,6 @@ for src in "$ROOT"/tests/run/*.qy; do
     if [ -e "${src%.qy}.flags" ]; then
         # 테스트가 정한 옵션: 백엔드는 그대로 두고 -g 여부는 파일을 따른다
         flags=()
-        [ -n "${BACKEND:-}" ] && flags=("--backend=$BACKEND")
         read -r -a extra <<< "$(sed 's/#.*//' "${src%.qy}.flags" | tr '\n' ' ')"
         flags+=(${extra[@]+"${extra[@]}"})
     fi

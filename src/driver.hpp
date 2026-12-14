@@ -1,5 +1,5 @@
 // 컴파일 전체 흐름:
-//   읽기 → lexer → 파서 → 의미 분석 → IR 변환 → C 코드 생성 → C 컴파일러 호출
+//   읽기 → lexer → 파서 → 의미 분석 → IR 변환 → LLVM으로 오브젝트 파일 → C 컴파일러로 런타임과 링크
 #pragma once
 
 #include <map>
@@ -15,15 +15,10 @@ struct BuildOptions {
     std::string input;
     std::string output = "a.out";
     bool output_given = false;  // -o를 직접 줬는지
-    bool emit_c = false;        // 실행 파일 대신 생성한 C 코드를 출력한다
     bool emit_ir = false;       // 실행 파일 대신 IR을 출력한다
     bool debug = false;         // -g: 디버그 정보를 넣고 최적화하지 않는다
-    bool llvm = false;          // LLVM으로 코드를 만든다. false면 C 백엔드 (main()이 기본값을 정한다)
     bool emit_llvm = false;     // 실행 파일 대신 LLVM IR을 출력한다
 };
-
-// LLVM 백엔드를 넣고 빌드했는가
-bool have_llvm();
 
 // 에디터에 열린 파일: 디스크 경로 → 저장하지 않은 내용
 using OpenFiles = std::map<std::string, std::string>;

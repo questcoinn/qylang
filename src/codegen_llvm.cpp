@@ -33,7 +33,7 @@ namespace {
 // nullptr를 돌려주지 않고 assert로 멈추므로 마지막 명령을 직접 본다
 bool terminated(const llvm::BasicBlock* bb) { return !bb->empty() && bb->back().isTerminator(); }
 
-// 함수 이름에 쓸 수 있는 글자만 남긴다 (C 백엔드와 같은 이름을 쓰면 디버거·프로파일러에서 알아보기 쉽다)
+// 링크 이름에 쓸 수 있는 글자만 남긴다 (qyf3_fib처럼 qylang 이름이 보이면 프로파일러에서 알아보기 쉽다)
 std::string ident(const std::string& s) {
     std::string out;
     for (char c : s) {
