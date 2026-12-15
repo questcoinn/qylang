@@ -114,7 +114,7 @@ private:
         llvm::Value* d = b_.CreateLoad(i64_, trace_depth_);
         llvm::Value* frame = frame_at(d);
         b_.CreateStore(cstr(fn.name), b_.CreateStructGEP(frame_ty_, frame, 0));
-        b_.CreateStore(llvm::ConstantPointerNull::get(ptr_), b_.CreateStructGEP(frame_ty_, frame, 1));
+        b_.CreateStore(llvm::Constant::getNullValue(ptr_), b_.CreateStructGEP(frame_ty_, frame, 1));
         b_.CreateStore(b_.CreateAdd(d, llvm::ConstantInt::get(i64_, 1)), trace_depth_);
     }
 
