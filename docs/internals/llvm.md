@@ -4,9 +4,9 @@ qylang의 유일한 백엔드다. 고수준 IR을 LLVM IR로 바꾸고, LLVM으�
 
 ## 빌드
 
-LLVM은 빌드에 꼭 필요하다. CMake가 LLVM(`LLVMConfig.cmake`)을 찾지 못하면 설정 단계에서 설치 방법을 알려 주고 멈춘다. 설치 방법은 [development.md](../development.md#준비)에 있다.
+LLVM 23.1이 빌드에 꼭 필요하다. 버전을 하나로 고정한 이유는 [D10](../decisions/d10-pin-llvm-23.md)에, 설치 방법은 [development.md](../development.md#준비)에 있다. CMake가 LLVM 23.1(`LLVMConfig.cmake`)을 찾지 못하면 설정 단계에서 멈춘다.
 
-- Linux(x86_64)의 LLVM 21과 macOS(arm64)의 Homebrew LLVM 23으로 확인했다.
+- Linux(x86_64)의 LLVM 23(apt.llvm.org)과 macOS(arm64)의 Homebrew LLVM 23으로 확인했다.
 - 블록이 끝났는지는 `getTerminator()` 대신 마지막 명령으로 본다(`terminated`). LLVM 23부터 `getTerminator()`는 끝나지 않은 블록에서 `nullptr`를 돌려주지 않고 assert로 멈춘다.
 - CMake에서 C 언어를 켠 뒤 LLVM을 찾는다. Homebrew LLVM 23의 `LLVMConfig.cmake`가 LibEdit을 찾으며 C 헤더를 검사해서, C가 꺼져 있으면 처음 설정할 때 실패한다.
 

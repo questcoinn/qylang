@@ -56,20 +56,17 @@ add_executable(qylang
   src/lsp.cpp
 )
 
-# 코드 생성은 LLVM으로 한다(D9). LLVM 개발 패키지가 꼭 필요하다.
-# Debian/Ubuntu는 sudo apt install llvm-dev, macOS는 brew install llvm. 다른 곳에 있으면 -DLLVM_DIR=<.../lib/cmake/llvm>.
-# LLVMConfig.cmake가 LibEdit을 찾으며 C 헤더 검사(check_include_file)를 한다(Homebrew LLVM 23).
-# C를 켜 두지 않으면 처음 설정할 때 "try_compile() works only for enabled languages"로 실패한다
+# 코드 생성은 LLVM으로 한다(D9). LLVM은 23.1 하나로 고정한다(D10). 설치 방법은 docs/development.md.
+# LLVMConfig.cmake가 C 헤더 검사를 하므로(Homebrew LLVM 23) C를 먼저 켠다
 enable_language(C)
-find_package(LLVM CONFIG QUIET
-  HINTS /usr/lib/llvm-21/lib/cmake/llvm /opt/homebrew/opt/llvm/lib/cmake/llvm /usr/local/opt/llvm/lib/cmake/llvm)
+set(QY_LLVM_VERSION 23.1)
+find_package(LLVM ${QY_LLVM_VERSION} CONFIG QUIET
+  HINTS /usr/lib/llvm-23/lib/cmake/llvm
+        /opt/homebrew/opt/llvm@23/lib/cmake/llvm /opt/homebrew/opt/llvm/lib/cmake/llvm
+        /usr/local/opt/llvm@23/lib/cmake/llvm /usr/local/opt/llvm/lib/cmake/llvm)
 if(NOT LLVM_FOUND)
-  if(APPLE)
-    message(FATAL_ERROR "LLVM not found. Run: brew install llvm")
-  else()
-    message(FATAL_ERROR "LLVM not found. Run sudo apt install llvm-dev (Debian/Ubuntu), "
-      "or pass -DLLVM_DIR=<.../lib/cmake/llvm>.")
-  endif()
+  message(FATAL_ERROR "LLVM ${QY_LLVM_VERSION} not found. See docs/development.md for how to install it, "
+    "or pass -DLLVM_DIR=<.../lib/cmake/llvm>.")
 endif()
 message(STATUS "LLVM ${LLVM_PACKAGE_VERSION}: ${LLVM_DIR}")
 # src/sema/ 같은 하위 폴더의 파일도 "ast.hpp"처럼 src/ 기준으로 include 한다

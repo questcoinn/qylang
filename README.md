@@ -16,17 +16,7 @@ fn main() {
 
 ## 빠른 시작
 
-macOS와 Linux를 지원한다.
-
-```bash
-# macOS
-brew install cmake bdw-gc llvm
-```
-
-```bash
-# Debian/Ubuntu
-sudo apt install build-essential cmake libgc-dev llvm-dev
-```
+macOS와 Linux를 지원한다. CMake, Boehm GC, LLVM 23이 필요하다. 설치 방법은 [개발 안내](docs/development.md#준비)에 있다.
 
 ```bash
 cmake -S . -B build

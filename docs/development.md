@@ -4,23 +4,39 @@ qylang 컴파일러를 빌드하고, 테스트하고, 고칠 때 필요한 것�
 
 ## 준비
 
-macOS와 Linux를 지원한다. C 컴파일러(`cc`, clang 또는 gcc), CMake, Boehm GC, LLVM 개발 패키지가 필요하다. C 컴파일러는 런타임을 컴파일하고 실행 파일을 링크하는 데 쓴다.
+macOS와 Linux를 지원한다. C 컴파일러(`cc`, clang 또는 gcc), CMake, Boehm GC, LLVM 23 개발 패키지가 필요하다. C 컴파일러는 런타임을 컴파일하고 실행 파일을 링크하는 데 쓴다.
+
+LLVM은 23.1만 쓴다([D10](decisions/d10-pin-llvm-23.md)). 다른 버전이 있으면 CMake가 설정 단계에서 멈춘다.
 
 macOS:
 
 ```bash
-brew install cmake bdw-gc llvm
+brew install cmake bdw-gc llvm@23
 ```
 
-Linux (Debian/Ubuntu):
+Homebrew의 `llvm`은 최신 버전을 따라가므로 버전을 붙인 `llvm@23`을 설치한다.
+
+Linux (Debian/Ubuntu): 배포판 apt에는 LLVM 23이 없을 수 있다(Ubuntu 26.04는 22까지 있다). LLVM 프로젝트의 apt 저장소([apt.llvm.org](https://apt.llvm.org/))를 추가해 설치한다.
 
 ```bash
-sudo apt install build-essential cmake libgc-dev llvm-dev
+sudo apt install build-essential cmake libgc-dev wget lsb-release gnupg
 ```
 
-Fedora는 `sudo dnf install gcc cmake gc-devel`, Arch는 `sudo pacman -S base-devel cmake gc`로 설치한다. GC를 다른 경로에 설치했다면 `cmake -S . -B build -DCMAKE_PREFIX_PATH=<설치 경로>`로 알려 준다.
+```bash
+wget https://apt.llvm.org/llvm.sh
+```
 
-Fedora와 Arch에서는 LLVM도 함께 설치한다(`llvm-devel`, `llvm`). CMake가 LLVM을 찾지 못하면 설정 단계에서 멈춘다. 다른 경로에 설치했다면 `-DLLVM_DIR=<.../lib/cmake/llvm>`로 알려 준다.
+```bash
+sudo bash llvm.sh 23
+```
+
+```bash
+sudo apt install llvm-23-dev
+```
+
+`llvm.sh`는 저장소를 추가하고 clang 23 등을 설치한다. CMake가 찾는 개발 패키지 `llvm-23-dev`는 따로 설치한다.
+
+Fedora는 `sudo dnf install gcc cmake gc-devel`, Arch는 `sudo pacman -S base-devel cmake gc`로 설치하고, LLVM 23은 배포판 패키지나 직접 빌드로 준비한다. GC를 다른 경로에 설치했다면 `cmake -S . -B build -DCMAKE_PREFIX_PATH=<설치 경로>`로, LLVM을 다른 경로에 설치했다면 `-DLLVM_DIR=<.../lib/cmake/llvm>`로 알려 준다.
 
 ## 빌드
 
