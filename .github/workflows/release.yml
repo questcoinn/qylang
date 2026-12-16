@@ -1,0 +1,86 @@
+# v로 시작하는 태그를 push하면 OS별 설치 묶음을 만들어 draft 릴리스에 올린다.
+# 릴리스 절차는 docs/development.md#릴리스에 있다
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  # 묶음을 올릴 draft 릴리스를 먼저 만든다. 빌드 작업들이 각자 묶음을 올리므로 릴리스가 하나만 생기게 한다
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # 같은 태그로 다시 돌리면 이미 만든 릴리스에 올린다
+          gh release view "$TAG" > /dev/null 2>&1 ||
+            gh release create "$TAG" --draft --verify-tag --title "qylang ${TAG#v}" --generate-notes
+
+  build:
+    needs: draft
+    name: build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 묶음은 빌드한 배포판보다 오래된 glibc에서 돌지 않으므로, 지원하는 Ubuntu 중 가장 오래된 것에서 빌드한다
+          - os: ubuntu-22.04
+            target: linux-x86_64
+          - os: macos-latest
+            target: macos-arm64
+    runs-on: ${{ matrix.os }}
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/install-deps
+
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j
+
+      # 태그와 CMakeLists.txt의 버전이 다르면 qylang --version이 틀린 묶음이 나온다
+      - name: Check version
+        run: |
+          actual="$(build/qylang --version)"
+          if [ "$actual" != "qylang ${TAG#v}" ]; then
+            echo "::error::tag $TAG does not match '$actual' (project VERSION in CMakeLists.txt)"
+            exit 1
+          fi
+
+      - name: Test
+        run: |
+          tests/run.sh
+          DEBUG=1 tests/run.sh
+
+      - name: Package
+        run: |
+          name="qylang-${TAG#v}-${{ matrix.target }}"
+          cmake --install build --prefix "dist/$name"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
+          echo "NAME=$name" >> "$GITHUB_ENV"
+
+      # 저장소와 빌드 폴더 밖에 풀어서, 묶음만으로 프로그램을 빌드하고 실행하는지 본다
+      - name: Check package
+        run: |
+          check="$RUNNER_TEMP/check"
+          mkdir -p "$check"
+          tar -C "$check" -xzf "dist/$NAME.tar.gz"
+          "$check/$NAME/bin/qylang" build tests/home/hello.qy -o "$check/hello"
+          "$check/hello"
+
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "dist/$NAME.tar.gz" "dist/$NAME.tar.gz.sha256" --clobber
