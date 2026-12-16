@@ -27,31 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # LLVM은 23.1만 쓴다 (docs/decisions/d10-pin-llvm-23.md). 배포판 apt에는 없어 apt.llvm.org에서 받는다.
-      # apt.llvm.org는 가끔 응답하지 않는다. 그러면 llvm.sh는 배포판을 지원하지 않는다는 에러로 끝나므로,
-      # 받기부터 설치까지 30초 간격으로 세 번까지 시도한다
-      - name: Install dependencies (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential cmake libgc-dev wget lsb-release gnupg
-          for attempt in 1 2 3; do
-            if wget -q -O llvm.sh https://apt.llvm.org/llvm.sh &&
-               sudo bash llvm.sh 23 &&
-               sudo apt-get install -y llvm-23-dev; then
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "::error::LLVM install failed 3 times"
-              exit 1
-            fi
-            echo "LLVM install failed (attempt $attempt), retrying in 30s"
-            sleep 30
-          done
-
-      - name: Install dependencies (macOS)
-        if: runner.os == 'macOS'
-        run: brew install bdw-gc llvm@23
+      - uses: ./.github/actions/install-deps
 
       - name: Build
         run: |

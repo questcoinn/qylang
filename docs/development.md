@@ -119,10 +119,35 @@ tests/run.sh
 
 GitHub Actions([.github/workflows/ci.yml](../.github/workflows/ci.yml))가 `main`에 푸시할 때와 풀 리퀘스트마다 다음을 돌린다.
 
-- **컴파일러:** Ubuntu와 macOS에서 위의 준비 방법대로 의존성을 설치하고 빌드한 뒤, `tests/run.sh`와 `DEBUG=1 tests/run.sh`를 돌린다. 두 플랫폼을 다 돌리는 까닭은 LLVM 패키지와 C 컴파일러(gcc, clang)가 달라 한쪽에서만 깨질 수 있기 때문이다.
+- **컴파일러:** Ubuntu와 macOS에서 위의 준비 방법대로 의존성을 설치하고([.github/actions/install-deps](../.github/actions/install-deps/action.yml). 릴리스 워크플로도 쓴다) 빌드한 뒤, `tests/run.sh`와 `DEBUG=1 tests/run.sh`를 돌린다. 두 플랫폼을 다 돌리는 까닭은 LLVM 패키지와 C 컴파일러(gcc, clang)가 달라 한쪽에서만 깨질 수 있기 때문이다.
 - **에디터 문법:** `editors/vscode/`와 `editors/tree-sitter-qylang/`에서 `npm ci`와 `npm test`를 돌린다. tree-sitter는 테스트하면서 `grammar.js`로 `src/`를 다시 만드므로, 그 뒤 `src/`에 차이가 있으면 실패한다. `grammar.js`만 고치고 만든 파서를 커밋하지 않은 경우를 잡는다.
 
 벤치마크는 실행 시간이 기계마다 달라 CI에서 돌리지 않는다.
+
+## 릴리스
+
+`v`로 시작하는 태그를 push하면 [.github/workflows/release.yml](../.github/workflows/release.yml)이 OS별 설치 묶음을 만들어 draft 릴리스에 올린다.
+
+1. `CMakeLists.txt`의 `project(qylang VERSION ...)`을 릴리스할 버전으로 바꿔 main에 합친다. 이 값이 `qylang --version`이 된다.
+2. main의 CI가 통과하면 그 커밋에 태그를 달고 push한다.
+
+   ```bash
+   git tag -a v0.1.0 -m "qylang 0.1.0"
+   ```
+
+   ```bash
+   git push origin v0.1.0
+   ```
+
+3. 워크플로가 끝나면 GitHub의 draft 릴리스에서 노트를 고친다. 노트 초안은 지난 릴리스 뒤의 풀 리퀘스트 목록으로 만들어져 있다. 받는 사람이 LLVM 23.1과 C 컴파일러를 직접 설치해야 한다는 것([준비](#준비))을 적는다.
+4. 빌드하지 않은 기계에서 묶음을 받아 풀고, `bin/qylang`으로 hello를 빌드해 실행해 본 뒤 공개한다.
+
+워크플로가 하는 일:
+
+- **묶음:** Linux x86_64는 가장 오래된 Ubuntu에서, macOS arm64는 GitHub의 최신 macOS에서 Release로 빌드한다. `cmake --install`로 만든 [설치](#설치) 묶음을 `qylang-<버전>-<OS>-<CPU>.tar.gz`로 압축하고, SHA-256 체크섬 파일(`.sha256`)과 함께 올린다.
+- **가장 오래된 Ubuntu에서 빌드하는 까닭:** 묶음의 `qylang`과 런타임 라이브러리는 빌드한 배포판보다 오래된 glibc에서 돌지 않는다. 그래서 GitHub 러너가 있고 apt.llvm.org가 LLVM 23을 내는 Ubuntu 가운데 가장 오래된 것에서 빌드한다. 지금 쓰는 버전은 release.yml의 `os`에 있다. GitHub가 그 러너를 없애면 그때 남은 가장 오래된 Ubuntu로 바꾼다.
+- **검사:** 태그와 `qylang --version`이 다르면 멈춘다. 묶음을 올리기 전에 `tests/run.sh`, `DEBUG=1 tests/run.sh`를 돌리고, 묶음을 저장소 밖에 풀어 hello를 빌드해 실행해 본다.
+- 같은 태그로 다시 돌리면 이미 있는 draft 릴리스에 묶음을 덮어쓴다.
 
 ## 벤치마크
 
