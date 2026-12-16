@@ -12,6 +12,8 @@
 #                     끝날 때의 종료 코드를 .expected 와 비교한다. #으로 시작하는 줄은 주석이다.
 #                     {{ROOT}}는 저장소 경로로, {{FILE:경로}}는 그 파일 내용을 JSON 문자열 안에 넣을 수
 #                     있게 이스케이프한 것으로 바꾼다
+# tests/home/        컴파일러를 빌드 폴더 밖으로 복사해 hello.qy를 빌드하고 실행한 출력을 .expected와 비교한다
+#                     (lib/qylang/ 묶음, 심볼릭 링크, QY_HOME, 묶음이 빠진 경우)
 #
 # 사용법:
 #   tests/run.sh            전체 실행
@@ -171,6 +173,36 @@ for src in "$ROOT"/tests/lsp/*.jsonl; do
         sed -e "s|$ROOT|{{ROOT}}|g" | awk 1; echo "exit code $code"; } > "$OUT/$name.actual"
     check_output "$name" "${src%.jsonl}.expected" "$OUT/$name.actual"
 done
+
+# 설치 위치 테스트. 컴파일러를 빌드 폴더 밖으로 옮겨도 <실행 파일>/../lib/qylang/이나 QY_HOME에서
+# 표준 라이브러리와 런타임을 찾는지 본다. 출력의 테스트 폴더 경로는 {{OUT}}으로 바꿔 비교한다
+HOME_OUT="$OUT/home"
+# $1: 테스트 이름, $2: 기대 파일, 나머지: 실행할 qylang. tests/home/hello.qy를 빌드하고 실행한다
+home_test() {
+    local name="home_$1" expected="$2"
+    shift 2
+    case "$name" in *"$FILTER"*) ;; *) return ;; esac
+    { (cd "$ROOT" && "$@" build tests/home/hello.qy -o "$HOME_OUT/$name.exe") 2>&1 && "$HOME_OUT/$name.exe"
+      status=$?; [ "$status" -ne 0 ] && echo "[exit code $status]"; } |
+        sed "s|$(cd "$HOME_OUT" && pwd -P)|{{OUT}}|g" > "$OUT/$name.actual"
+    check_output "$name" "$ROOT/tests/home/$expected" "$OUT/$name.actual"
+}
+rm -rf "$HOME_OUT"
+mkdir -p "$HOME_OUT"/bare/bin "$HOME_OUT"/bundle/bin "$HOME_OUT"/bundle/lib/qylang "$HOME_OUT"/link \
+         "$HOME_OUT"/no_runtime/bin "$HOME_OUT"/no_runtime/lib/qylang
+cp "$QYLANG" "$HOME_OUT/bare/bin/qylang"
+cp "$QYLANG" "$HOME_OUT/bundle/bin/qylang"
+cp "$QYLANG" "$HOME_OUT/no_runtime/bin/qylang"
+ln -s "$ROOT/std" "$HOME_OUT/bundle/lib/qylang/std"
+ln -s "$ROOT/runtime" "$HOME_OUT/bundle/lib/qylang/runtime"
+ln -s "$ROOT/std" "$HOME_OUT/no_runtime/lib/qylang/std"
+# Homebrew처럼 다른 폴더에 실행 파일의 심볼릭 링크만 두는 경우. 링크를 따라간 위치에서 찾아야 한다
+ln -s "$HOME_OUT/bundle/bin/qylang" "$HOME_OUT/link/qylang"
+home_test missing missing.expected "$HOME_OUT/bare/bin/qylang"
+home_test bundle hello.expected "$HOME_OUT/bundle/bin/qylang"
+home_test symlink hello.expected "$HOME_OUT/link/qylang"
+home_test env hello.expected env QY_HOME="$ROOT" "$HOME_OUT/bare/bin/qylang"
+home_test no_runtime no_runtime.expected "$HOME_OUT/no_runtime/bin/qylang"
 
 echo
 echo "passed $pass, failed $fail"

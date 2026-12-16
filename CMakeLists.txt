@@ -10,7 +10,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Debug)
 endif()
 
-# 실행 파일을 링크할 때 쓸 Boehm GC 위치.
+# 실행 파일을 링크할 때 쓸 Boehm GC 위치. 라이브러리 폴더에 gc/가 있으면 그쪽을 쓴다.
 # 컴파일러 자체는 GC를 링크하지 않고, 드라이버가 clang에 경로만 넘긴다.
 # macOS는 Homebrew 경로를, Linux는 시스템 기본 경로(/usr/include, /usr/lib/...)를 찾는다.
 # 다른 곳에 설치했다면 -DCMAKE_PREFIX_PATH=<설치 경로>로 알려 준다.
@@ -84,8 +84,9 @@ endif()
 target_compile_options(qylang PRIVATE -Wall -Wextra -Wpedantic)
 target_compile_definitions(qylang PRIVATE
   QY_VERSION="${PROJECT_VERSION}"
-  QY_RUNTIME_DIR="${CMAKE_SOURCE_DIR}/runtime"
-  QY_STD_DIR="${CMAKE_SOURCE_DIR}/std"
+  # 빌드 폴더에서 실행할 때만 저장소를 라이브러리 폴더로 쓴다(docs/internals/pipeline.md#라이브러리-폴더)
+  QY_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  QY_BUILD_DIR="${CMAKE_CURRENT_BINARY_DIR}"
   QY_GC_INCLUDE_DIR="${QY_GC_INCLUDE_DIR}"
   QY_GC_LIB_DIR="${QY_GC_LIB_DIR}"
 )

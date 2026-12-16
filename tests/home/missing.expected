@@ -1,0 +1,3 @@
+qylang: cannot find standard library: {{OUT}}/bare/lib/qylang/std/prelude.qy
+        set QY_HOME to the qylang library folder (the one with std/ and runtime/)
+[exit code 1]

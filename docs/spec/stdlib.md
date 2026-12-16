@@ -1,6 +1,6 @@
 # 표준 라이브러리
 
-표준 라이브러리는 [std/](../../std/) 폴더에 qylang으로 쓰여 있다. `import std.이름`으로 가져온다. 컴파일러는 빌드할 때 정한 폴더에서 찾고, 환경 변수 `QY_STD`로 다른 폴더를 쓸 수 있다.
+표준 라이브러리는 [std/](../../std/) 폴더에 qylang으로 쓰여 있다. `import std.이름`으로 가져온다. 컴파일러는 [라이브러리 폴더](../internals/pipeline.md#라이브러리-폴더)의 `std/`에서 찾는다.
 
 내장 함수는 `panic` 하나뿐이다([diagnostics.md](diagnostics.md#실행-중-패닉)). 출력도 `std.io`의 함수다.
 

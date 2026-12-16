@@ -1,0 +1,6 @@
+// 옮긴 컴파일러가 표준 라이브러리(prelude, std.io)와 런타임을 찾아 빌드하는지 본다
+import std.io
+
+fn main() {
+    io.print("hello from a relocated compiler")
+}

@@ -27,6 +27,7 @@ void print_usage() {
         "  --emit-ir        print the intermediate representation (IR) instead of an executable (stdout without -o)\n"
         "  --emit-llvm      print LLVM IR instead of an executable (stdout without -o)\n"
         "  QY_CC            C compiler that builds the runtime and links (default: cc)\n"
+        "  QY_HOME          library folder with std/ and runtime/ (default: <qylang>/../lib/qylang)\n"
         "\n"
         "  lsp              run a language server for editors over stdin/stdout\n"
     );

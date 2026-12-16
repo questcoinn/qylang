@@ -3,6 +3,9 @@
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 #include <cerrno>
 #include <cstdio>
@@ -66,14 +69,61 @@ int spawn_and_wait(const std::vector<std::string>& args, int& exit_code) {
     return 0;
 }
 
+// 이 qylang 실행 파일의 경로. 심볼릭 링크를 따라간 실제 위치다
+std::optional<fs::path> exe_path() {
+#ifdef __APPLE__
+    uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    std::string buf(size, '\0');
+    if (_NSGetExecutablePath(buf.data(), &size) != 0) return std::nullopt;
+    fs::path path(buf.c_str());
+#else
+    fs::path path = "/proc/self/exe";
+#endif
+    std::error_code ec;
+    fs::path real = fs::canonical(path, ec);
+    if (ec) return std::nullopt;
+    return real;
+}
+
+// 라이브러리 폴더: std/, runtime/, gc/를 담는다 (docs/internals/pipeline.md#라이브러리-폴더).
+// QY_HOME, 빌드 폴더에서 실행하면 저장소, 아니면 <실행 파일 폴더>/../lib/qylang 순서로 정한다
+const fs::path& home_dir() {
+    static const fs::path home = [] {
+        if (const char* env = std::getenv("QY_HOME"); env && *env) return fs::path(env);
+        std::optional<fs::path> exe = exe_path();
+        if (!exe) return fs::path("lib/qylang");
+        std::error_code ec;
+        if (fs::equivalent(exe->parent_path(), QY_BUILD_DIR, ec)) return fs::path(QY_SOURCE_DIR);
+        return (exe->parent_path() / ".." / "lib" / "qylang").lexically_normal();
+    }();
+    return home;
+}
+
+// 라이브러리 폴더를 찾지 못했을 때 에러 뒤에 붙이는 안내
+void print_home_hint() {
+    std::fprintf(stderr, "        set QY_HOME to the qylang library folder (the one with std/ and runtime/)\n");
+}
+
+// Boehm GC 폴더: 라이브러리 폴더에 gc/가 있으면 그것을, 없으면 빌드할 때 CMake가 찾은 곳을 쓴다
+fs::path gc_include_dir() {
+    fs::path gc = home_dir() / "gc";
+    return fs::exists(gc) ? gc / "include" : fs::path(QY_GC_INCLUDE_DIR);
+}
+
+fs::path gc_lib_dir() {
+    fs::path gc = home_dir() / "gc";
+    return fs::exists(gc) ? gc / "lib" : fs::path(QY_GC_LIB_DIR);
+}
+
 // 정적 libgc.a가 있으면 그것을 링크한다. Linux에서는 -lpthread도 넘긴다 (docs/internals/pipeline.md#드라이버).
 std::vector<std::string> gc_link_args() {
     std::vector<std::string> args;
-    fs::path static_lib = fs::path(QY_GC_LIB_DIR) / "libgc.a";
+    fs::path static_lib = gc_lib_dir() / "libgc.a";
     if (fs::exists(static_lib)) {
         args.push_back(static_lib.string());
     } else {
-        args.push_back(std::string("-L") + QY_GC_LIB_DIR);
+        args.push_back("-L" + gc_lib_dir().string());
         args.push_back("-lgc");
     }
 #ifdef __linux__
@@ -86,14 +136,14 @@ std::vector<std::string> gc_link_args() {
 int run_cc(const std::vector<std::string>& inputs, const std::string& output, bool debug) {
     const char* env_cc = std::getenv("QY_CC");
     std::string cc = (env_cc && *env_cc) ? env_cc : "cc";
-    std::string runtime_dir = QY_RUNTIME_DIR;
+    std::string runtime_dir = (home_dir() / "runtime").string();
 
     std::vector<std::string> args = {
         cc,
         "-std=c11",
         debug ? "-O0" : "-O2",
         "-I" + runtime_dir,
-        std::string("-I") + QY_GC_INCLUDE_DIR,
+        "-I" + gc_include_dir().string(),
     };
     for (const std::string& in : inputs) args.push_back(in);
     args.push_back(runtime_dir + "/qy_runtime.c");
@@ -131,6 +181,12 @@ std::optional<std::string> temp_path(const std::string& suffix) {
 
 // LLVM으로 오브젝트 파일을 만들고, C 컴파일러로 런타임과 함께 링크한다
 int compile_llvm(const ir::Program& program, const std::string& output, bool debug) {
+    fs::path runtime = home_dir() / "runtime" / "qy_runtime.c";
+    if (!fs::exists(runtime)) {
+        std::fprintf(stderr, "qylang: cannot find runtime: %s\n", runtime.string().c_str());
+        print_home_hint();
+        return 1;
+    }
     std::optional<std::string> obj = temp_path(".o");
     if (!obj) return 1;
     std::string err = generate_llvm(program, LlvmOptions{*obj, false, !debug, debug});
@@ -139,16 +195,13 @@ int compile_llvm(const ir::Program& program, const std::string& output, bool deb
         fs::remove(*obj);
         return 1;
     }
-    int rc = run_cc({*obj, std::string(QY_RUNTIME_DIR) + "/qy_runtime_llvm.c"}, output, debug);
+    int rc = run_cc({*obj, (home_dir() / "runtime" / "qy_runtime_llvm.c").string()}, output, debug);
     fs::remove(*obj);
     return rc;
 }
 
-// 표준 라이브러리 폴더. 환경 변수 QY_STD로 바꿀 수 있다
-std::string std_dir() {
-    const char* env = std::getenv("QY_STD");
-    return (env && *env) ? env : QY_STD_DIR;
-}
+// 표준 라이브러리 폴더
+std::string std_dir() { return (home_dir() / "std").string(); }
 
 // import를 따라가며 모듈 파일을 모두 읽고 파싱한다 (docs/internals/pipeline.md#모듈-읽기).
 class ModuleLoader {
@@ -160,6 +213,7 @@ public:
         std::string error;
         if (load_program(entry_path, entry_text, error)) return true;
         std::fprintf(stderr, "qylang: %s\n", error.c_str());
+        if (std_missing_) print_home_hint();
         return false;
     }
 
@@ -176,6 +230,7 @@ public:
             std::optional<std::string> prelude = read(prelude_path);
             if (!prelude) {
                 error = "cannot find standard library: " + prelude_path;
+                std_missing_ = true;
                 return false;
             }
             prelude_module = add_module("std.prelude", "std/prelude.qy", *prelude, true);
@@ -268,6 +323,7 @@ private:
     fs::path root_;
     std::map<std::string, int> by_path_;
     std::vector<int> visiting_;
+    bool std_missing_ = false;
 };
 
 // --emit-ir 결과를 -o 파일이나 표준 출력에 쓴다
