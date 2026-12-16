@@ -34,7 +34,7 @@ sudo bash llvm.sh 23
 sudo apt install llvm-23-dev
 ```
 
-`llvm.sh`는 저장소를 추가하고 clang 23 등을 설치한다. CMake가 찾는 개발 패키지 `llvm-23-dev`는 따로 설치한다.
+`llvm.sh`는 저장소를 추가하고 clang 23 등을 설치한다. CMake가 찾는 개발 패키지 `llvm-23-dev`는 따로 설치한다. `llvm.sh`가 배포판을 지원하지 않는다(`is not supported by this script`)며 끝나면, apt.llvm.org가 그때 응답하지 않은 것일 수 있다. 스크립트는 먼저 그 배포판의 저장소 주소에 접속해 보고, 실패하면 지원하지 않는 배포판으로 본다. 잠시 뒤 다시 실행한다. CI는 세 번까지 다시 시도한다.
 
 Fedora는 `sudo dnf install gcc cmake gc-devel`, Arch는 `sudo pacman -S base-devel cmake gc`로 설치하고, LLVM 23은 배포판 패키지나 직접 빌드로 준비한다. GC를 다른 경로에 설치했다면 `cmake -S . -B build -DCMAKE_PREFIX_PATH=<설치 경로>`로, LLVM을 다른 경로에 설치했다면 `-DLLVM_DIR=<.../lib/cmake/llvm>`로 알려 준다.
 
