@@ -198,7 +198,8 @@ elif ! cmake --install "$BUILD_DIR" --prefix "$HOME_OUT/install" > "$OUT/home_in
     sed 's/^/     /' "$OUT/home_install.log"
 else
     case "home_install_files" in *"$FILTER"*)
-        (cd "$HOME_OUT/install" && find . | sort) > "$OUT/home_install_files.actual"
+        # 정렬 순서가 로캘에 따라 달라지지 않게 바이트 순서로 정렬한다(en_US.UTF-8은 '_'를 '.'보다 앞에 둔다)
+        (cd "$HOME_OUT/install" && find . | LC_ALL=C sort) > "$OUT/home_install_files.actual"
         check_output home_install_files "$ROOT/tests/home/install_files.expected" "$OUT/home_install_files.actual"
     esac
     cp "$QYLANG" "$HOME_OUT/bare/bin/qylang"
