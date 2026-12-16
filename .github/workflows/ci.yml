@@ -1,0 +1,82 @@
+# 푸시와 풀 리퀘스트마다 컴파일러를 빌드해 테스트하고, 에디터 문법을 테스트한다.
+# 하는 일은 docs/development.md의 빌드·테스트 방법과 같다.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# 같은 브랜치에 다시 푸시하면 앞의 실행은 멈춘다
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compiler:
+    name: compiler (${{ matrix.os }})
+    strategy:
+      # 한 플랫폼이 실패해도 다른 플랫폼 결과를 본다. LLVM과 C 컴파일러가 플랫폼마다 달라 따로 깨질 수 있다
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # LLVM은 23.1만 쓴다 (docs/decisions/d10-pin-llvm-23.md). 배포판 apt에는 없어 apt.llvm.org에서 받는다
+      - name: Install dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake libgc-dev wget lsb-release gnupg
+          wget -q https://apt.llvm.org/llvm.sh
+          sudo bash llvm.sh 23
+          sudo apt-get install -y llvm-23-dev
+
+      - name: Install dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: brew install bdw-gc llvm@23
+
+      - name: Build
+        run: |
+          cmake -S . -B build
+          cmake --build build -j
+
+      - name: Test
+        run: tests/run.sh
+
+      # 코드 생성, 디버그 정보, 오버플로 검사, 패닉의 호출 경로는 -g 빌드에서 따로 검사한다
+      - name: Test with -g
+        run: DEBUG=1 tests/run.sh
+
+  editors:
+    name: editors (${{ matrix.dir }})
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [editors/vscode, editors/tree-sitter-qylang]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: ${{ matrix.dir }}/package-lock.json
+
+      - run: npm ci
+
+      - run: npm test
+
+      # tree-sitter의 npm test는 grammar.js로 src/를 다시 만든다. 저장소의 src/가 grammar.js와 맞는지 본다
+      - name: Check generated parser is committed
+        if: matrix.dir == 'editors/tree-sitter-qylang'
+        run: git diff --exit-code -- src/

@@ -99,6 +99,15 @@ tests/run.sh
 - `DEBUG=1 tests/run.sh`로 모든 테스트를 `-g`로 빌드한다. `-g` 빌드는 패닉할 때 호출 경로를 출력하므로, `.flags`가 없는 테스트는 호출 경로 줄(`  at ...`, `  ... N frames omitted`)을 빼고 비교한다. 그래야 같은 `.expected`를 두 빌드에 쓸 수 있다. 호출 경로는 `.flags`로 `-g`를 정한 `tests/run/trace_*.qy`가 검사한다.
 - `QY_CC=clang tests/run.sh`처럼 C 컴파일러를 바꿔 돌릴 수 있다.
 
+### CI
+
+GitHub Actions([.github/workflows/ci.yml](../.github/workflows/ci.yml))가 `main`에 푸시할 때와 풀 리퀘스트마다 다음을 돌린다.
+
+- **컴파일러:** Ubuntu와 macOS에서 위의 준비 방법대로 의존성을 설치하고 빌드한 뒤, `tests/run.sh`와 `DEBUG=1 tests/run.sh`를 돌린다. 두 플랫폼을 다 돌리는 까닭은 LLVM 패키지와 C 컴파일러(gcc, clang)가 달라 한쪽에서만 깨질 수 있기 때문이다.
+- **에디터 문법:** `editors/vscode/`와 `editors/tree-sitter-qylang/`에서 `npm ci`와 `npm test`를 돌린다. tree-sitter는 테스트하면서 `grammar.js`로 `src/`를 다시 만드므로, 그 뒤 `src/`에 차이가 있으면 실패한다. `grammar.js`만 고치고 만든 파서를 커밋하지 않은 경우를 잡는다.
+
+벤치마크는 실행 시간이 기계마다 달라 CI에서 돌리지 않는다.
+
 ## 벤치마크
 
 ```bash
