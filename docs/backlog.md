@@ -48,6 +48,8 @@
 - **문법 에러가 있어도 의미 분석하기:** 지금은 문법 에러가 있으면 의미 분석을 하지 않는다. 그래서 LSP의 정의로 이동이 되지 않고, 자동 완성은 키워드만 보낸다([lsp.md](internals/lsp.md#자동-완성)). 파서가 에러에서 회복한 불완전한 AST를 의미 분석이 받아도 되는지 검증해야 해서 일이 크다.
 - **패키지 관리와 빌드 설정 파일:** 지금은 `import`가 파일 경로로 모듈을 찾고, 받아 올 외부 패키지도 없다. 작은 범위로 끝까지 가는 목적([D1](decisions/d01-learning-first-small-scope.md))에 비해 일이 크다.
 - **self-hosting:** 컴파일러를 qylang으로 다시 짠다([D2](decisions/d02-compiler-in-cpp20.md)).
+- **컴파일러 배포:** `cmake --install`로 만든 묶음([설치](development.md#설치))은 다른 기계로 옮길 수 있지만, LLVM 공유 라이브러리를 빌드한 기계의 경로로 동적 링크한다. LLVM을 정적으로 링크하거나 `libLLVM`을 묶음에 넣고 rpath로 찾게 하면, LLVM이 없는 기계에서도 쓸 수 있다. 어느 쪽이든 묶음이 수십~수백 MB로 커지므로, 실제로 배포할 때(OS별 묶음을 CI에서 만들어 GitHub Releases에 올리는 일 등) 지원할 OS, CPU와 함께 정한다.
+  - **C 컴파일러는 계속 있어야 한다:** 실행 파일을 링크하려면 macOS는 시스템 SDK(`libSystem`)가, Linux는 `crt1.o`와 libc 개발 파일이 있어야 한다. 둘 다 C 컴파일러(Xcode Command Line Tools, gcc)와 함께 설치되므로, LLVM의 `lld`를 넣어도 사용자가 설치할 것은 줄지 않는다. 줄이려면 Zig처럼 libc까지 묶음에 넣어야 한다.
 
 ## 런타임과 백엔드
 

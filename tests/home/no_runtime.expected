@@ -1,0 +1,3 @@
+qylang: cannot find runtime: {{OUT}}/no_runtime/lib/qylang/runtime/libqyrt.a
+        set QY_HOME to the qylang library folder (the one with std/ and runtime/)
+[exit code 1]

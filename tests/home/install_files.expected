@@ -1,0 +1,15 @@
+.
+./bin
+./bin/qylang
+./lib
+./lib/qylang
+./lib/qylang/runtime
+./lib/qylang/runtime/libgc.a
+./lib/qylang/runtime/libqyrt.a
+./lib/qylang/runtime/libqyrt_g.a
+./lib/qylang/std
+./lib/qylang/std/env.qy
+./lib/qylang/std/fs.qy
+./lib/qylang/std/io.qy
+./lib/qylang/std/map.qy
+./lib/qylang/std/prelude.qy
