@@ -2,7 +2,7 @@
   "name": "tree-sitter-qylang",
   "version": "0.1.0",
   "description": "qylang grammar for tree-sitter",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "generate": "tree-sitter generate",
