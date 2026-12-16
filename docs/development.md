@@ -74,7 +74,7 @@ rm -rf ~/.local/lib/qylang
 | `-g` | 디버그 정보를 넣는다. 디버거에서 qylang 소스 줄과 변수를 본다. 정수 연산이 범위를 넘으면 패닉한다([오버플로](spec/types.md#연산)). 최적화하지 않는다 |
 | `--emit-ir` | 실행 파일 대신 중간 표현(IR)을 출력한다 |
 | `QY_CC` | 실행 파일을 링크할 C 컴파일러 (기본값 `cc`) |
-| `QY_HOME` | 라이브러리 폴더. `std/`, `runtime/`, `gc/`를 담는다. 기본값은 `<qylang이 있는 폴더>/../lib/qylang`이고, `build/qylang`을 빌드한 자리에서 실행하면 저장소다([라이브러리 폴더](internals/pipeline.md#라이브러리-폴더)) |
+| `QY_HOME` | 라이브러리 폴더. `std/`와 `runtime/`을 담는다. 기본값은 `<qylang이 있는 폴더>/../lib/qylang`이고, `build/qylang`을 빌드한 자리에서 실행하면 저장소다([라이브러리 폴더](internals/pipeline.md#라이브러리-폴더)) |
 
 `qylang lsp`는 에디터가 띄우는 언어 서버다([internals/lsp.md](internals/lsp.md)). 직접 실행할 일은 없다.
 
