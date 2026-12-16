@@ -90,3 +90,20 @@ target_compile_definitions(qylang PRIVATE
   QY_GC_INCLUDE_DIR="${QY_GC_INCLUDE_DIR}"
   QY_GC_LIB_DIR="${QY_GC_LIB_DIR}"
 )
+
+# 설치 묶음: cmake --install build --prefix <폴더>
+# <폴더>/bin/qylang과 라이브러리 폴더 <폴더>/lib/qylang/을 만든다(docs/internals/pipeline.md#라이브러리-폴더)
+install(TARGETS qylang RUNTIME DESTINATION bin)
+install(DIRECTORY std/ DESTINATION lib/qylang/std)
+install(DIRECTORY runtime/ DESTINATION lib/qylang/runtime)
+# GC는 정적 라이브러리가 있을 때만 넣는다. 공유 라이브러리만 있으면 만든 실행 파일이 그 파일을 찾아야 해서
+# 묶음에 넣어도 혼자 돌지 않는다. 이때는 gc/를 만들지 않아 빌드할 때 찾은 GC를 쓴다.
+# 헤더는 런타임이 쓰는 gc.h와 그것이 가져오는 gc/만 넣는다. Linux에서는 QY_GC_INCLUDE_DIR이 /usr/include다
+if(EXISTS "${QY_GC_LIB_DIR}/libgc.a")
+  install(FILES "${QY_GC_INCLUDE_DIR}/gc.h" DESTINATION lib/qylang/gc/include)
+  install(DIRECTORY "${QY_GC_INCLUDE_DIR}/gc" DESTINATION lib/qylang/gc/include)
+  install(FILES "${QY_GC_LIB_DIR}/libgc.a" DESTINATION lib/qylang/gc/lib)
+endif()
+# 설치한 qylang이 LLVM 공유 라이브러리를 빌드할 때와 같은 곳에서 찾게 한다.
+# CMake는 설치할 때 빌드용 RPATH를 지우므로, Linux에서 /usr/lib/llvm-23/lib 같은 경로를 잃는다
+set_target_properties(qylang PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)

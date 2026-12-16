@@ -13,7 +13,7 @@
 #                     {{ROOT}}는 저장소 경로로, {{FILE:경로}}는 그 파일 내용을 JSON 문자열 안에 넣을 수
 #                     있게 이스케이프한 것으로 바꾼다
 # tests/home/        컴파일러를 빌드 폴더 밖으로 복사해 hello.qy를 빌드하고 실행한 출력을 .expected와 비교한다
-#                     (lib/qylang/ 묶음, 심볼릭 링크, QY_HOME, 묶음이 빠진 경우)
+#                     (lib/qylang/ 묶음, 심볼릭 링크, QY_HOME, 묶음이 빠진 경우, cmake --install로 만든 묶음)
 #
 # 사용법:
 #   tests/run.sh            전체 실행
@@ -203,6 +203,23 @@ home_test bundle hello.expected "$HOME_OUT/bundle/bin/qylang"
 home_test symlink hello.expected "$HOME_OUT/link/qylang"
 home_test env hello.expected env QY_HOME="$ROOT" "$HOME_OUT/bare/bin/qylang"
 home_test no_runtime no_runtime.expected "$HOME_OUT/no_runtime/bin/qylang"
+# cmake --install로 만든 묶음. 설치된 파일 목록과, 설치한 컴파일러로 빌드한 출력을 본다.
+# GC 헤더는 플랫폼마다 파일이 달라 gc/include 폴더만 목록에 넣는다
+case "home_install" in *"$FILTER"*)
+    BUILD_DIR="$(dirname "$QYLANG")"
+    if [ ! -f "$BUILD_DIR/cmake_install.cmake" ]; then
+        report_fail "home_install (not a CMake build folder: $BUILD_DIR)"
+    elif ! cmake --install "$BUILD_DIR" --prefix "$HOME_OUT/install" > "$OUT/home_install.log" 2>&1; then
+        report_fail "home_install (cmake --install failed)"
+        sed 's/^/     /' "$OUT/home_install.log"
+    else
+        (cd "$HOME_OUT/install" && find . \( -path ./lib/qylang/gc/include -print -prune \) -o -print | sort) \
+            > "$OUT/home_install_files.actual"
+        check_output home_install_files "$ROOT/tests/home/install_files.expected" "$OUT/home_install_files.actual"
+        home_test install hello.expected "$HOME_OUT/install/bin/qylang"
+    fi
+    ;;
+esac
 
 echo
 echo "passed $pass, failed $fail"
