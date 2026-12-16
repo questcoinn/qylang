@@ -50,6 +50,11 @@
 - **self-hosting:** 컴파일러를 qylang으로 다시 짠다([D2](decisions/d02-compiler-in-cpp20.md)).
 - **컴파일러 배포:** `cmake --install`로 만든 묶음([설치](development.md#설치))은 다른 기계로 옮길 수 있지만, LLVM 공유 라이브러리를 빌드한 기계의 경로로 동적 링크한다. LLVM을 정적으로 링크하거나 `libLLVM`을 묶음에 넣고 rpath로 찾게 하면, LLVM이 없는 기계에서도 쓸 수 있다. 어느 쪽이든 묶음이 수십~수백 MB로 커지므로, 실제로 배포할 때(OS별 묶음을 CI에서 만들어 GitHub Releases에 올리는 일 등) 지원할 OS, CPU와 함께 정한다.
   - **C 컴파일러는 계속 있어야 한다:** 실행 파일을 링크하려면 macOS는 시스템 SDK(`libSystem`)가, Linux는 `crt1.o`와 libc 개발 파일이 있어야 한다. 둘 다 C 컴파일러(Xcode Command Line Tools, gcc)와 함께 설치되므로, LLVM의 `lld`를 넣어도 사용자가 설치할 것은 줄지 않는다. 줄이려면 Zig처럼 libc까지 묶음에 넣어야 한다.
+- **첫 릴리스:** LLVM을 묶기 전에 릴리스 절차부터 만든다. 받는 사람은 LLVM 23과 C 컴파일러를 직접 설치해야 하고, 이 조건을 릴리스 노트에 적는다. 아래 순서로 한다.
+  1. **라이선스:** 저장소 루트에 MIT `LICENSE`를 둔다. 저작권자 이름은 아직 정하지 않았다. `editors/vscode/`와 `editors/tree-sitter-qylang/`의 `package.json`, `package-lock.json`, `tree-sitter.json`에 있는 `"license": "UNLICENSED"`도 `"MIT"`로 바꾼다.
+  2. **버전:** `CMakeLists.txt`의 `project(qylang VERSION ...)`이 `qylang --version`의 값이 된다. 지금은 `0.0.1`이다. 첫 릴리스 버전을 정해 바꾼다.
+  3. **릴리스 워크플로:** `.github/workflows/release.yml`을 `v*` 태그 push로 돌린다. linux-x86_64와 macos-arm64에서 빌드하고, `cmake --install`로 만든 묶음을 `qylang-<버전>-<OS>-<CPU>.tar.gz`로 압축한다. 체크섬 파일과 함께 draft 릴리스에 올린다(`permissions: contents: write`). Linux 묶음은 빌드한 배포판보다 오래된 glibc에서 돌지 않으므로, 어느 Ubuntu에서 빌드할지 정한다.
+  4. **태그와 공개:** main의 CI가 통과하면 그 커밋에 `git tag -a v<버전>`을 달고 태그를 push한다. 워크플로가 만든 draft 릴리스에 노트를 쓰고(GitHub의 "Generate release notes"로 초안을 만든다), 빌드하지 않은 환경에서 받아 hello를 실행해 본 뒤 공개한다.
 
 ## 런타임과 백엔드
 
