@@ -10,8 +10,8 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Debug)
 endif()
 
-# 실행 파일을 링크할 때 쓸 Boehm GC 위치. 라이브러리 폴더에 gc/가 있으면 그쪽을 쓴다.
-# 컴파일러 자체는 GC를 링크하지 않고, 드라이버가 clang에 경로만 넘긴다.
+# Boehm GC 위치. 런타임 라이브러리를 컴파일할 때 헤더를 쓰고, 실행 파일을 링크할 때
+# 라이브러리 폴더에 libgc.a가 없으면 이 라이브러리를 쓴다. 컴파일러 자체는 GC를 링크하지 않는다.
 # macOS는 Homebrew 경로를, Linux는 시스템 기본 경로(/usr/include, /usr/lib/...)를 찾는다.
 # 다른 곳에 설치했다면 -DCMAKE_PREFIX_PATH=<설치 경로>로 알려 준다.
 find_path(QY_GC_INCLUDE_DIR gc.h
@@ -87,22 +87,33 @@ target_compile_definitions(qylang PRIVATE
   # 빌드 폴더에서 실행할 때만 저장소를 라이브러리 폴더로 쓴다(docs/internals/pipeline.md#라이브러리-폴더)
   QY_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
   QY_BUILD_DIR="${CMAKE_CURRENT_BINARY_DIR}"
-  QY_GC_INCLUDE_DIR="${QY_GC_INCLUDE_DIR}"
   QY_GC_LIB_DIR="${QY_GC_LIB_DIR}"
 )
+
+# 런타임 라이브러리(docs/internals/pipeline.md#드라이버). 일반 빌드용 libqyrt.a와 -g 빌드용 libqyrt_g.a를
+# 빌드 폴더의 runtime/에 만든다. 프로그램을 빌드할 때마다 런타임을 컴파일하지 않으려는 것이다.
+# C 옵션은 컴파일러의 빌드 종류(Debug, Release)와 상관없이 아래에 적은 것만 쓴다
+foreach(cfg DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+  set(CMAKE_C_FLAGS_${cfg} "")
+endforeach()
+foreach(variant qyrt qyrt_g)
+  add_library(${variant} STATIC runtime/qy_runtime.c runtime/qy_runtime_llvm.c)
+  target_include_directories(${variant} PRIVATE ${QY_GC_INCLUDE_DIR})
+  set_target_properties(${variant} PROPERTIES ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/runtime)
+  add_dependencies(qylang ${variant})
+endforeach()
+target_compile_options(qyrt PRIVATE -std=c11 -O2)
+target_compile_options(qyrt_g PRIVATE -std=c11 -O0 -g)
 
 # 설치 묶음: cmake --install build --prefix <폴더>
 # <폴더>/bin/qylang과 라이브러리 폴더 <폴더>/lib/qylang/을 만든다(docs/internals/pipeline.md#라이브러리-폴더)
 install(TARGETS qylang RUNTIME DESTINATION bin)
 install(DIRECTORY std/ DESTINATION lib/qylang/std)
-install(DIRECTORY runtime/ DESTINATION lib/qylang/runtime)
+install(TARGETS qyrt qyrt_g ARCHIVE DESTINATION lib/qylang/runtime)
 # GC는 정적 라이브러리가 있을 때만 넣는다. 공유 라이브러리만 있으면 만든 실행 파일이 그 파일을 찾아야 해서
-# 묶음에 넣어도 혼자 돌지 않는다. 이때는 gc/를 만들지 않아 빌드할 때 찾은 GC를 쓴다.
-# 헤더는 런타임이 쓰는 gc.h와 그것이 가져오는 gc/만 넣는다. Linux에서는 QY_GC_INCLUDE_DIR이 /usr/include다
+# 묶음에 넣어도 혼자 돌지 않는다. 이때는 빌드할 때 찾은 GC를 쓴다
 if(EXISTS "${QY_GC_LIB_DIR}/libgc.a")
-  install(FILES "${QY_GC_INCLUDE_DIR}/gc.h" DESTINATION lib/qylang/gc/include)
-  install(DIRECTORY "${QY_GC_INCLUDE_DIR}/gc" DESTINATION lib/qylang/gc/include)
-  install(FILES "${QY_GC_LIB_DIR}/libgc.a" DESTINATION lib/qylang/gc/lib)
+  install(FILES "${QY_GC_LIB_DIR}/libgc.a" DESTINATION lib/qylang/runtime)
 endif()
 # 설치한 qylang이 LLVM 공유 라이브러리를 빌드할 때와 같은 곳에서 찾게 한다.
 # CMake는 설치할 때 빌드용 RPATH를 지우므로, Linux에서 /usr/lib/llvm-23/lib 같은 경로를 잃는다

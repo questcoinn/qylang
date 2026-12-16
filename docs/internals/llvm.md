@@ -16,7 +16,7 @@ LLVM 23.1이 빌드에 꼭 필요하다. 버전을 하나로 고정한 이유는
 2. `verifyModule`로 LLVM IR을 검사한다. 실패하면 컴파일러 버그다.
 3. LLVM의 O2 최적화 파이프라인을 돌린다.
 4. 이 기계의 대상(triple)으로 오브젝트 파일을 만든다. CPU는 `generic`이고 위치 독립 코드(PIC)다.
-5. C 컴파일러로 오브젝트 파일, `qy_runtime.c`, `qy_runtime_llvm.c`를 함께 링크한다.
+5. C 컴파일러로 오브젝트 파일과 미리 컴파일한 런타임 라이브러리를 함께 링크한다([드라이버](pipeline.md#드라이버)).
 
 `--emit-llvm`은 3단계까지 한 LLVM IR을 출력한다.
 

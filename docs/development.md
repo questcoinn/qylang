@@ -4,7 +4,7 @@ qylang 컴파일러를 빌드하고, 테스트하고, 고칠 때 필요한 것�
 
 ## 준비
 
-macOS와 Linux를 지원한다. C 컴파일러(`cc`, clang 또는 gcc), CMake, Boehm GC, LLVM 23 개발 패키지가 필요하다. C 컴파일러는 런타임을 컴파일하고 실행 파일을 링크하는 데 쓴다.
+macOS와 Linux를 지원한다. C 컴파일러(`cc`, clang 또는 gcc), CMake, Boehm GC, LLVM 23 개발 패키지가 필요하다. C 컴파일러는 컴파일러를 빌드할 때 런타임을 컴파일하고, qylang 프로그램을 빌드할 때 실행 파일을 링크하는 데 쓴다.
 
 LLVM은 23.1만 쓴다([D10](decisions/d10-pin-llvm-23.md)). 다른 버전이 있으면 CMake가 설정 단계에서 멈춘다.
 
@@ -51,7 +51,7 @@ cmake --build build
 cmake --install build --prefix ~/.local
 ```
 
-`<prefix>/bin/qylang`과 [라이브러리 폴더](internals/pipeline.md#라이브러리-폴더) `<prefix>/lib/qylang/`을 만든다. 이 둘을 함께 옮기면 다른 폴더나 같은 OS의 다른 기계에서도 쓸 수 있다. 그 기계에는 LLVM 23.1과 C 컴파일러가 빌드한 기계와 같은 경로에 있어야 한다. `--prefix`를 빼면 `/usr/local`에 설치한다.
+`<prefix>/bin/qylang`과 [라이브러리 폴더](internals/pipeline.md#라이브러리-폴더) `<prefix>/lib/qylang/`을 만든다. 이 둘을 함께 옮기면 다른 폴더나 같은 OS의 다른 기계에서도 쓸 수 있다. 그 기계에는 LLVM 23.1이 빌드한 기계와 같은 경로에 있어야 하고, 링크할 C 컴파일러가 있어야 한다. `--prefix`를 빼면 `/usr/local`에 설치한다.
 
 지울 때는 두 곳을 지운다. CMake가 남기는 `build/install_manifest.txt`는 쓰지 않는다. `tests/run.sh`가 테스트 폴더에 설치하면서 이 파일을 덮어쓴다.
 
@@ -73,7 +73,7 @@ rm -rf ~/.local/lib/qylang
 | `--emit-llvm` | 실행 파일 대신 LLVM IR을 출력한다 |
 | `-g` | 디버그 정보를 넣는다. 디버거에서 qylang 소스 줄과 변수를 본다. 정수 연산이 범위를 넘으면 패닉한다([오버플로](spec/types.md#연산)). 최적화하지 않는다 |
 | `--emit-ir` | 실행 파일 대신 중간 표현(IR)을 출력한다 |
-| `QY_CC` | 런타임을 컴파일하고 링크할 C 컴파일러 (기본값 `cc`) |
+| `QY_CC` | 실행 파일을 링크할 C 컴파일러 (기본값 `cc`) |
 | `QY_HOME` | 라이브러리 폴더. `std/`, `runtime/`, `gc/`를 담는다. 기본값은 `<qylang이 있는 폴더>/../lib/qylang`이고, `build/qylang`을 빌드한 자리에서 실행하면 저장소다([라이브러리 폴더](internals/pipeline.md#라이브러리-폴더)) |
 
 `qylang lsp`는 에디터가 띄우는 언어 서버다([internals/lsp.md](internals/lsp.md)). 직접 실행할 일은 없다.
@@ -109,7 +109,7 @@ tests/run.sh
 - `tests/errors/*.qy`: 컴파일이 실패해야 하며, 에러 메시지를 `.expected`와 비교한다.
 - `tests/warnings/*.qy`: 컴파일이 성공해야 하며, 경고 메시지를 `.expected`와 비교한다.
 - `tests/lsp/*.jsonl`: 한 줄에 하나씩 쓴 LSP 메시지를 `qylang lsp`에 보내고, 받은 메시지와 종료 코드를 `.expected`와 비교한다. `#`으로 시작하는 줄은 주석이다. `{{ROOT}}`는 저장소 경로로, `{{FILE:경로}}`는 그 파일의 내용(JSON 문자열 안에 넣을 수 있게 이스케이프한 것)으로 바뀐다. `DEBUG=1`과 상관없다.
-- `tests/home/`: 컴파일러를 테스트 폴더로 복사해 `hello.qy`를 빌드하고 실행한 출력을 `.expected`와 비교한다. `lib/qylang/` 묶음, 실행 파일의 심볼릭 링크, `QY_HOME`, 묶음이 빠졌을 때의 에러를 본다. 컴파일러가 있는 빌드 폴더에서 `cmake --install`도 실행해, 설치된 파일 목록을 `install_files.expected`와 비교하고 설치한 컴파일러로 빌드해 본다. 출력의 테스트 폴더 경로는 `{{OUT}}`으로 바뀐다.
+- `tests/home/`: 컴파일러를 테스트 폴더로 복사해 `hello.qy`를 빌드하고 실행한 출력을 `.expected`와 비교한다. 컴파일러가 있는 빌드 폴더에서 `cmake --install`을 실행해 설치된 파일 목록을 `install_files.expected`와 비교하고, 설치한 컴파일러(일반, `-g`), 실행 파일의 심볼릭 링크, `QY_HOME`, 묶음이 빠졌을 때의 에러를 본다. 출력의 테스트 폴더 경로는 `{{OUT}}`으로 바뀐다.
 - `tests/run.sh fib`처럼 이름 일부를 주면 해당 테스트만 실행한다.
 - `UPDATE=1 tests/run.sh`는 실제 출력으로 `.expected`를 덮어쓴다.
 - `DEBUG=1 tests/run.sh`로 모든 테스트를 `-g`로 빌드한다. `-g` 빌드는 패닉할 때 호출 경로를 출력하므로, `.flags`가 없는 테스트는 호출 경로 줄(`  at ...`, `  ... N frames omitted`)을 빼고 비교한다. 그래야 같은 `.expected`를 두 빌드에 쓸 수 있다. 호출 경로는 `.flags`로 `-g`를 정한 `tests/run/trace_*.qy`가 검사한다.

@@ -3,14 +3,10 @@
 ./bin/qylang
 ./lib
 ./lib/qylang
-./lib/qylang/gc
-./lib/qylang/gc/include
-./lib/qylang/gc/lib
-./lib/qylang/gc/lib/libgc.a
 ./lib/qylang/runtime
-./lib/qylang/runtime/qy_runtime.c
-./lib/qylang/runtime/qy_runtime.h
-./lib/qylang/runtime/qy_runtime_llvm.c
+./lib/qylang/runtime/libgc.a
+./lib/qylang/runtime/libqyrt.a
+./lib/qylang/runtime/libqyrt_g.a
 ./lib/qylang/std
 ./lib/qylang/std/env.qy
 ./lib/qylang/std/fs.qy

@@ -10,7 +10,7 @@
 #
 # 환경 변수:
 #   RUNS=10                 실행 횟수 (기본 5). 중앙값과 최솟값을 보여 준다
-#   QY_CC=clang             런타임을 컴파일하고 링크할 C 컴파일러 (기본 cc)
+#   QY_CC=clang             실행 파일을 링크할 C 컴파일러 (기본 cc)
 #   QYLANG=...              쓸 컴파일러 (기본 build/qylang)
 
 set -u
