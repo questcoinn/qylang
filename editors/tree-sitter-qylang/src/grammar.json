@@ -1387,18 +1387,6 @@
         },
         {
           "type": "STRING",
-          "value": "impl"
-        },
-        {
-          "type": "FIELD",
-          "name": "trait",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_trait_ref"
-          }
-        },
-        {
-          "type": "STRING",
           "value": "for"
         },
         {
@@ -1407,6 +1395,18 @@
           "content": {
             "type": "SYMBOL",
             "name": "_type"
+          }
+        },
+        {
+          "type": "STRING",
+          "value": "impl"
+        },
+        {
+          "type": "FIELD",
+          "name": "trait",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_trait_ref"
           }
         },
         {

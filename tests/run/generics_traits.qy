@@ -5,13 +5,13 @@ trait Show {
     fn show(self) => str
 }
 
-impl Show for int {
+for int impl Show {
     fn show(self) => str {
         "#" + self.to_str()
     }
 }
 
-impl Show for bool {
+for bool impl Show {
     fn show(self) => str {
         if self { "참" } else { "거짓" }
     }
@@ -22,7 +22,7 @@ struct Point {
     y: int,
 }
 
-impl Show for Point {
+for Point impl Show {
     fn show(self) => str {
         "(" + self.x.to_str() + ", " + self.y.to_str() + ")"
     }
@@ -37,7 +37,7 @@ struct Tally {
     n: int,
 }
 
-impl Counter for Tally {
+for Tally impl Counter {
     fn bump(mut self) {
         self.n += 1
     }

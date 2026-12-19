@@ -36,7 +36,7 @@ trait Show {
 }
 
 @impl_attr
-impl Show for Shape {
+for Shape impl Show {
     @impl_method_attr
     fn show(self) => str {
         "shape"

@@ -42,7 +42,7 @@ trait Named {
 }
 
 @allow(unused)
-impl Show for Point {
+for Point impl Show {
     fn show(self) => str {
         ""
     }

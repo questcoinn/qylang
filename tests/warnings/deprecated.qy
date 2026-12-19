@@ -44,7 +44,7 @@ enum OldColor {
     Red
 }
 
-impl OldShow for Shape {
+for Shape impl OldShow {
     fn old_show(self) => str {
         "shape"
     }

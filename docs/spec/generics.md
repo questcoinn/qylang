@@ -14,7 +14,7 @@ struct Pair<A, B> {
     }
 }
 
-impl Show for int {
+for int impl Show {
     fn show(self) => str { self.to_str() }
 }
 
@@ -37,9 +37,9 @@ fn show_all<T: Show>(items: [T]) => str {
 ## 트레잇
 
 - `trait 이름 { fn 메서드(self, ...) => 타입 }`으로 선언한다. `self`를 받는 메서드 선언만 둔다. 기본 구현과 정적 메서드는 없다.
-- 구현은 최상위 어디에서나 `impl Show for Point { ... }`로 쓴다. `int`, `str`, `bool` 같은 기본 타입에도 구현할 수 있다.
+- 구현은 최상위 어디에서나 `for Point impl Show { ... }`로 쓴다. 타입이 앞, `impl`이 뒤라 구조체에 붙은 `impl { }`과 같은 순서로 읽힌다. `impl Show for Point`로 쓰면 이 모양으로 쓰라는 에러가 난다. `int`, `str`, `bool` 같은 기본 타입에도 구현할 수 있다.
 - 트레잇이나 타입 중 하나는 구현을 쓴 모듈에 선언되어 있어야 한다.
-- 제네릭 타입, 배열, `()`에는 구현할 수 없다(`impl Show for Pair<int, str>`는 에러).
+- 제네릭 타입, 배열, `()`에는 구현할 수 없다(`for Pair<int, str> impl Show`는 에러).
 - 제약은 `T: Show`, 여러 개는 `T: Show + Eq`로 쓴다.
 - 트레잇 메서드 호출은 컴파일할 때 정해진다. 트레잇 객체(동적 디스패치)는 없다.
 - 타입 자체의 메서드(`impl { }`)와 트레잇 메서드가 같은 이름이면 에러다.
@@ -52,7 +52,7 @@ trait Source<T> {
     fn next(mut self) => Option<T>
 }
 
-impl Source<int> for Count {
+for Count impl Source<int> {
     fn next(mut self) => Option<int> { ... }
 }
 
@@ -63,9 +63,9 @@ count_all(Count { i: 0, end: 5 })   // I = Count, T = int
 
 - 트레잇은 `trait Source<T>`처럼 타입 매개변수를 둘 수 있다. 메서드 선언의 매개변수와 반환 타입에 쓴다.
 - 트레잇의 타입 매개변수에는 제약을 붙일 수 없다(`trait Source<T: Show>`는 에러). 트레잇 메서드에는 본문이 없어 제약으로 부를 메서드가 없기 때문이다.
-- 구현과 제약에는 타입 인자를 적는다: `impl Source<int> for Count`, `I: Source<int>`. 개수가 트레잇의 타입 매개변수와 같아야 한다.
+- 구현과 제약에는 타입 인자를 적는다: `for Count impl Source<int>`, `I: Source<int>`. 개수가 트레잇의 타입 매개변수와 같아야 한다.
 - 구현한 메서드의 시그니처는 트레잇 선언의 타입 매개변수에 구현의 타입 인자를 넣은 것과 같아야 한다. `impl Source<int>`의 `next`는 `fn next(mut self) => Option<int>`다.
-- 한 타입은 한 트레잇을 한 번만 구현한다. `impl Source<int> for Count`가 있으면 `impl Source<str> for Count`는 에러다. 그래서 타입이 정해지면 트레잇의 타입 인자도 하나로 정해진다.
+- 한 타입은 한 트레잇을 한 번만 구현한다. `for Count impl Source<int>`가 있으면 `for Count impl Source<str>`는 에러다. 그래서 타입이 정해지면 트레잇의 타입 인자도 하나로 정해진다.
 - 제약의 타입 인자에는 같은 목록의 다른 타입 매개변수를 쓸 수 있다: `fn count_all<T, I: Source<T>>(src: I)`. 부를 때 `I`가 정해지면 그 타입의 구현에서 `T`를 추론한다. 위 예에서 `Count`는 `Source<int>`를 구현하므로 `T`는 `int`다.
 - 함수 본문에서 `src.next()`의 타입은 제약의 타입 인자를 넣은 `Option<T>`다.
 

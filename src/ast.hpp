@@ -477,7 +477,7 @@ struct TraitDecl {
     std::vector<Attribute> attributes;
 };
 
-// impl Show for Point { ... }
+// for Point impl Show { ... }
 struct ImplDecl {
     TypeExpr trait;
     TypeExpr target;

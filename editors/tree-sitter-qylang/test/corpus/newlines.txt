@@ -118,7 +118,7 @@ struct P {
 impl {
     fn get(self) => int { self.x }
 }
-impl Show for P {
+for P impl Show {
     fn show(self) => str { "p" }
 }
 

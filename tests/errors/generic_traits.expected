@@ -2,15 +2,15 @@ tests/errors/generic_traits.qy:13:18: error: type parameters of a trait cannot h
  13 | trait Bounded<T: Show> {
     |                  ^^^^
 tests/errors/generic_traits.qy:43:1: error: trait 'Source' is already implemented for type 'Count'
- 43 | impl Source<str> for Count {
+ 43 | for Count impl Source<str> {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^
     = help: a type implements a trait only once, even with different type arguments (already: Source<int>)
-tests/errors/generic_traits.qy:50:6: error: trait 'Source': expected 1 type argument, found 0
- 50 | impl Source for Other {
-    |      ^^^^^^
-tests/errors/generic_traits.qy:56:6: error: trait 'Show': expected 0 type arguments, found 1
- 56 | impl Show<int> for Other {
-    |      ^^^^^^^^^
+tests/errors/generic_traits.qy:50:16: error: trait 'Source': expected 1 type argument, found 0
+ 50 | for Other impl Source {
+    |                ^^^^^^
+tests/errors/generic_traits.qy:56:16: error: trait 'Show': expected 0 type arguments, found 1
+ 56 | for Other impl Show<int> {
+    |                ^^^^^^^^^
 tests/errors/generic_traits.qy:68:8: error: method 'next' does not match its declaration in trait 'Source'
  68 |     fn next(mut self) => Option<str> {
     |        ^^^^

@@ -6,9 +6,9 @@ tests/warnings/deprecated.qy:32:19: warning: field 'name' of struct 'Account' is
  32 |         Account { name: "", owner: "" }
     |                   ^^^^
     = help: use owner
-tests/warnings/deprecated.qy:47:6: warning: trait 'OldShow' is deprecated
- 47 | impl OldShow for Shape {
-    |      ^^^^^^^
+tests/warnings/deprecated.qy:47:16: warning: trait 'OldShow' is deprecated
+ 47 | for Shape impl OldShow {
+    |                ^^^^^^^
 tests/warnings/deprecated.qy:63:15: warning: trait 'OldShow' is deprecated
  63 | fn show_it<T: OldShow>(x: T) => str {
     |               ^^^^^^^

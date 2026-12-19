@@ -3,7 +3,7 @@
 ## 소스 파일
 
 - 소스 파일은 UTF-8이고 확장자는 `.qy`다. 파일 하나가 모듈 하나다([modules.md](modules.md)).
-- 최상위에는 `import`, 함수, 구조체, 열거형, 트레잇, 트레잇 구현(`impl 트레잇 for 타입`)만 올 수 있다. 문장은 함수 안에만 쓴다.
+- 최상위에는 `import`, 함수, 구조체, 열거형, 트레잇, 트레잇 구현(`for 타입 impl 트레잇`)만 올 수 있다. 문장은 함수 안에만 쓴다.
 - 진입점은 `fn main()`이다. 프로그램에 정확히 하나 있어야 하고, 처음 컴파일한 파일에 있어야 한다. 매개변수와 반환 타입이 없다.
 
 ## 주석
@@ -107,7 +107,7 @@ enum_decl  = "enum" IDENT [ generics ] "{" [ variant { (","|NEWLINE) variant } ]
 variant    = { attr } IDENT [ "(" type { "," type } ")" ]
 impl_block = "impl" "{" { { attr } [ "export" ] fn_decl } "}"
 trait_decl = "trait" IDENT "{" { { attr } "fn" IDENT "(" params ")" [ "=>" type ] } "}"
-impl_decl  = "impl" path "for" type "{" { { attr } fn_decl } "}"
+impl_decl  = "for" type "impl" path "{" { { attr } fn_decl } "}"
 field      = { attr } [ "export" ] IDENT ":" type
 type       = path [ "<" type { "," type } ">" ] | "[" type "]" | "(" ")"
            | "fn" "(" [ [ "mut" ] type { "," [ "mut" ] type } ] ")" [ "=>" type ]     함수 타입

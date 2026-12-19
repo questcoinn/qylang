@@ -15,7 +15,7 @@ struct Logger {
     }
 }
 
-impl Handler for Logger {
+for Logger impl Handler {
     // 트레잇 시그니처를 맞추느라 받은 매개변수
     @allow(unused)
     fn on_close(self, path: str, code: int) => str {

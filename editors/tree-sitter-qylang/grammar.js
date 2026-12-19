@@ -127,7 +127,7 @@ module.exports = grammar({
     parameter: ($) => seq(optional($.mutable_specifier), field('name', $.identifier), ':', field('type', $._type)),
     mutable_specifier: (_) => 'mut',
 
-    // 뒤에 오는 impl은 이 선언의 impl 블록으로 읽는다. 다음 줄의 impl Show for ...는 scanner가 줄바꿈을 남겨 나눈다
+    // 뒤에 오는 impl { }은 이 선언의 impl 블록으로 읽는다
     struct_declaration: ($) =>
       prec.right(seq(
         optional($._attributes),
@@ -193,10 +193,10 @@ module.exports = grammar({
     impl_declaration: ($) =>
       seq(
         optional($._attributes),
-        'impl',
-        field('trait', $._trait_ref),
         'for',
         field('type', $._type),
+        'impl',
+        field('trait', $._trait_ref),
         field('body', $.declaration_list),
       ),
 

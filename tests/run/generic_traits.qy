@@ -17,7 +17,7 @@ struct Count {
     end: int,
 }
 
-impl Source<int> for Count {
+for Count impl Source<int> {
     fn next(mut self) => Option<int> {
         if self.i >= self.end {
             return None
@@ -33,7 +33,7 @@ struct Words {
     pos: int,
 }
 
-impl Source<str> for Words {
+for Words impl Source<str> {
     fn next(mut self) => Option<str> {
         if self.pos >= self.items.len() {
             return None
@@ -47,7 +47,7 @@ struct Repeat {
     times: int,
 }
 
-impl Convert<str, [str]> for Repeat {
+for Repeat impl Convert<str, [str]> {
     fn convert(self, a: str) => [str] {
         [a; self.times]
     }

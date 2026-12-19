@@ -26,34 +26,34 @@ struct Other {
     x: int,
 }
 
-impl Source<int> for Count {
+for Count impl Source<int> {
     fn next(mut self) => Option<int> {
         self.i += 1
         Some(self.i)
     }
 }
 
-impl Source<str> for Words {
+for Words impl Source<str> {
     fn next(mut self) => Option<str> {
         None
     }
 }
 
 // 같은 트레잇을 타입 인자만 바꿔 다시 구현할 수 없다
-impl Source<str> for Count {
+for Count impl Source<str> {
     fn next(mut self) => Option<str> {
         None
     }
 }
 
 // 타입 인자 개수
-impl Source for Other {
+for Other impl Source {
     fn next(mut self) => Option<int> {
         None
     }
 }
 
-impl Show<int> for Other {
+for Other impl Show<int> {
     fn show(self) => str {
         ""
     }
@@ -64,7 +64,7 @@ struct Bad {
     x: int,
 }
 
-impl Source<int> for Bad {
+for Bad impl Source<int> {
     fn next(mut self) => Option<str> {
         None
     }

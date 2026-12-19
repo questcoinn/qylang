@@ -6,7 +6,7 @@ struct Point {
     y: int,
 }
 
-impl Display for Point {
+for Point impl Display {
     fn to_str(self) => str {
         "(" + self.x.to_str() + ", " + self.y.to_str() + ")"
     }
@@ -17,7 +17,7 @@ enum Light {
     Green
 }
 
-impl Display for Light {
+for Light impl Display {
     fn to_str(self) => str {
         match self {
             Light.Red => "빨강"

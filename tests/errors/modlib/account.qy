@@ -57,7 +57,7 @@ export trait Describe {
 }
 
 // 트레잇 구현의 메서드는 따로 공개하지 않는다
-impl Describe for Point {
+for Point impl Describe {
     fn describe(self) => str {
         "(" + self.x.to_str() + ", " + self.y.to_str() + ")"
     }

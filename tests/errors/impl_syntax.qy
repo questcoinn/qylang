@@ -1,0 +1,25 @@
+// 트레잇 구현의 문법: for 타입 impl 트레잇
+trait Show {
+    fn show(self) => str
+}
+
+struct Point {
+    x: int,
+}
+
+// 옛 문법
+impl Show for Point {
+    fn show(self) => str {
+        ""
+    }
+}
+
+// 트레잇 구현은 따로 공개하지 않는다
+export for Point impl Show {
+    fn show(self) => str {
+        ""
+    }
+}
+
+fn main() {
+}

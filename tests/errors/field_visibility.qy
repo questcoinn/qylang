@@ -11,7 +11,7 @@ struct Local {
 }
 
 // 트레잇 구현의 메서드에는 export를 붙이지 않는다
-impl Show for Local {
+for Local impl Show {
     export fn show(self) => str {
         ""
     }

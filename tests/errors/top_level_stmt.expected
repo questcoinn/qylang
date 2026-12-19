@@ -1,4 +1,4 @@
-tests/errors/top_level_stmt.qy:3:1: error: only functions, structs, enums, traits, impl, and import are allowed at the top level, found identifier 'io'
+tests/errors/top_level_stmt.qy:3:1: error: only functions, structs, enums, traits, trait implementations, and import are allowed at the top level, found identifier 'io'
  3 | io.print(1)
    | ^^
 aborting due to 1 error

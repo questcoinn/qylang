@@ -10,13 +10,13 @@ struct Point {
     y: int
 }
 
-impl Show for Point {
+for Point impl Show {
     fn show(self) => str {
         "(" + self.x.to_str() + ", " + self.y.to_str() + ")"
     }
 }
 
-impl Show for int {
+for int impl Show {
     fn show(self) => str {
         self.to_str()
     }

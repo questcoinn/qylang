@@ -7,7 +7,7 @@ struct Pos {
     line: int,
 }
 
-impl Display for Pos {
+for Pos impl Display {
     fn to_str(self) => str {
         "line {self.line}"
     }

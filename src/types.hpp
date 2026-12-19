@@ -152,7 +152,7 @@ struct TraitDef {
 // impl 트레잇 for 타입
 struct ImplDef {
     int trait;
-    std::vector<Type> trait_args;  // impl Source<int> for Count의 {int}
+    std::vector<Type> trait_args;  // for Count impl Source<int>의 {int}
     Type target;
     int module;
     std::unordered_map<std::string, int> methods;  // 메서드 이름 → FnId

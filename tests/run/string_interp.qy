@@ -5,7 +5,7 @@ struct Point {
     y: int,
 }
 
-impl Display for Point {
+for Point impl Display {
     fn to_str(self) => str { "({self.x}, {self.y})" }
 }
 

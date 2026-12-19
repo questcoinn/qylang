@@ -1,0 +1,8 @@
+tests/errors/impl_syntax.qy:11:1: error: trait implementations are written as 'for Type impl Trait { ... }'
+ 11 | impl Show for Point {
+    | ^^^^^^^^^^^^^^^^^^^
+    = help: e.g. for Point impl Show { ... }
+tests/errors/impl_syntax.qy:18:1: error: trait implementations cannot be exported (they are not exported separately)
+ 18 | export for Point impl Show {
+    | ^^^^^^
+aborting due to 2 errors

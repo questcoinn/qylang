@@ -2,7 +2,7 @@
 //
 // 줄바꿈은 그 자리에서 문장이 끝날 수 있을 때만 _newline 토큰이 된다. 파서가 _newline을 받을 수 있는지
 // (valid_symbols)로 판단하므로, 연산자나 쉼표로 끝난 줄과 ( ) [ ] 안의 줄바꿈은 그냥 공백이 된다.
-// 예외로 다음 줄이 else나 impl {로 시작하면 앞 문장을 끝내지 않는다. impl Show for ...는 새 선언이므로 끝낸다.
+// 예외로 다음 줄이 else나 impl {로 시작하면 앞 문장을 끝내지 않는다. 뒤에 {가 없는 impl은 붙은 impl 블록이 아니므로 끝낸다.
 
 #include "tree_sitter/parser.h"
 
