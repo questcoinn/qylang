@@ -1,4 +1,4 @@
-// 속성: 붙일 수 있는 자리마다 쓴다. 정의된 속성이 없으므로 모두 모르는 속성 에러다
+// 속성: 붙일 수 있는 자리마다 모르는 속성을 쓴다
 @inline
 fn add(a: int, b: int) => int {
     a + b
@@ -43,7 +43,7 @@ impl Show for Shape {
     }
 }
 
-// 모르는 속성은 비슷한 이름도 제안하지 않는다. 정의된 속성이 없다
+// 비슷한 이름의 속성이 있으면 제안한다
 @alow(unused)
 fn main() {
     let a = Account { owner: "", balance: add(1, 2) }

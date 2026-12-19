@@ -314,6 +314,7 @@ void Sema::zonk_expr(Expr& e) {
 }
 
 // 쓰지 않는 변수·매개변수, 바꾸지 않는 mut 변수. 이름이 _로 시작하면 경고하지 않는다.
+// @allow(unused)가 붙은 함수는 쓰지 않는 변수·매개변수 경고만 내지 않는다.
 void Sema::warn_unused_locals(const FnDecl& fn) {
     for (size_t i = 0; i < fn.locals.size(); ++i) {
         const LocalInfo& local = fn.locals[i];
@@ -329,6 +330,7 @@ void Sema::warn_unused_locals(const FnDecl& fn) {
         // mut 매개변수는 바꾸기만 해도 부른 쪽에 전해지므로 쓴 것으로 본다
         bool used = local.used || (local.is_param && local.is_mut && local.assigned);
         if (!used) {
+            if (fn.allow_unused) continue;
             diag_.warning(local.span,
                           std::string(local.is_param ? "unused parameter" : "unused variable") + " '" +
                               local.name + "'",

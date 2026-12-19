@@ -473,23 +473,56 @@ void Sema::check_main() {
     if (!main_fn.generics.empty()) diag_.error(main_fn.generics[0].span, "main cannot have type parameters");
 }
 
-// 속성. 정의된 속성이 없으므로 모두 모르는 속성이다 (docs/spec/syntax.md#속성).
+// 속성 (docs/spec/syntax.md#속성). 아는 속성은 @allow 하나다.
 // 모르는 속성을 그냥 넘기면 이름을 잘못 쳐도 아무 일도 일어나지 않아 원인을 찾기 어렵다
 void Sema::check_attributes() {
-    auto check = [&](const std::vector<Attribute>& attrs) {
-        for (const Attribute& a : attrs) diag_.error(a.span, "unknown attribute '@" + a.name + "'");
+    // fn: 함수·메서드에 붙은 속성이면 그 선언, 아니면 nullptr
+    auto check = [&](const std::vector<Attribute>& attrs, FnDecl* fn) {
+        std::set<std::string> seen;
+        for (const Attribute& a : attrs) {
+            if (a.name != "allow") {
+                diag_.error(a.span, "unknown attribute '@" + a.name + "'", suggestion(a.name, {"allow"}));
+            } else if (!seen.insert(a.name).second) {
+                diag_.error(a.span, "attribute '@" + a.name + "' is given twice");
+            } else if (!fn) {
+                // 경고가 나는 단위에만 붙여, 붙인 곳과 효과가 나는 곳을 같게 한다
+                diag_.error(a.span, "'@allow' can only be placed on functions and methods");
+            } else {
+                check_allow(a, *fn);
+            }
+        }
     };
-    for (const FnDecl& fn : prog_.fns) check(fn.attributes);
+    for (FnDecl& fn : prog_.fns) check(fn.attributes, &fn);
     for (const StructDecl& s : prog_.structs) {
-        check(s.attributes);
-        for (const FieldDecl& f : s.fields) check(f.attributes);
+        check(s.attributes, nullptr);
+        for (const FieldDecl& f : s.fields) check(f.attributes, nullptr);
     }
     for (const EnumDecl& e : prog_.enums) {
-        check(e.attributes);
-        for (const VariantDecl& v : e.variants) check(v.attributes);
+        check(e.attributes, nullptr);
+        for (const VariantDecl& v : e.variants) check(v.attributes, nullptr);
     }
-    for (const TraitDecl& t : prog_.traits) check(t.attributes);
-    for (const ImplDecl& i : prog_.impls) check(i.attributes);
+    for (const TraitDecl& t : prog_.traits) check(t.attributes, nullptr);
+    for (const ImplDecl& i : prog_.impls) check(i.attributes, nullptr);
+}
+
+// @allow(경고 이름, ...). 끌 수 있는 경고는 unused(쓰지 않는 변수·매개변수) 하나다
+void Sema::check_allow(const Attribute& attr, FnDecl& fn) {
+    if (attr.args.empty()) {
+        diag_.error(attr.span, "'@allow' needs the name of a warning to turn off", "e.g. @allow(unused)");
+        return;
+    }
+    std::set<std::string> seen;
+    for (const AttributeArg& arg : attr.args) {
+        if (arg.is_string) {
+            diag_.error(arg.span, "warning names in '@allow' are written without quotes", "e.g. @allow(unused)");
+        } else if (arg.text != "unused") {
+            diag_.error(arg.span, "unknown warning name '" + arg.text + "' in '@allow'", suggestion(arg.text, {"unused"}));
+        } else if (!seen.insert(arg.text).second) {
+            diag_.error(arg.span, "warning name '" + arg.text + "' is given twice in '@allow'");
+        } else {
+            fn.allow_unused = true;
+        }
+    }
 }
 
 }  // namespace qy::sema

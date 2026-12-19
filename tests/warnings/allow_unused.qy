@@ -1,0 +1,53 @@
+// @allow(unused): 붙인 함수·메서드 안에서 쓰지 않는 변수·매개변수 경고만 끈다
+import std.io
+
+trait Handler {
+    fn on_close(self, path: str, code: int) => str
+}
+
+struct Logger {
+    count: int,
+} impl {
+    // 매개변수를 쓰지 않아도 경고가 없다
+    @allow(unused)
+    fn reset(mut self, reason: str) {
+        self.count = 0
+    }
+}
+
+impl Handler for Logger {
+    // 트레잇 시그니처를 맞추느라 받은 매개변수
+    @allow(unused)
+    fn on_close(self, path: str, code: int) => str {
+        "닫음"
+    }
+}
+
+// 쓰지 않는 변수 경고는 꺼지지만, mut가 필요 없다는 경고와 실행될 수 없는 코드 경고는 그대로 난다
+@allow(unused)
+fn other_warnings(n: int) {
+    let unused_local = 1
+    let mut never_changed = 2
+    io.print(never_changed)
+    return
+    io.print(n)
+}
+
+// 끌 경고가 없어도 된다
+@allow(unused)
+fn all_used(n: int) => int {
+    n + 1
+}
+
+// 속성이 없는 함수는 그대로 경고한다
+fn still_warns(n: int) {
+}
+
+fn main() {
+    let mut l = Logger { count: 1 }
+    l.reset("다시")
+    io.print(l.on_close("a.txt", 0))
+    other_warnings(1)
+    io.print(all_used(1))
+    still_warns(2)
+}

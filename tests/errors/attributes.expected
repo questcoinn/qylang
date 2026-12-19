@@ -40,4 +40,5 @@ tests/errors/attributes.qy:40:5: error: unknown attribute '@impl_method_attr'
 tests/errors/attributes.qy:47:1: error: unknown attribute '@alow'
  47 | @alow(unused)
     | ^^^^^^^^^^^^^
+    = help: a similar name exists: 'allow'
 aborting due to 14 errors

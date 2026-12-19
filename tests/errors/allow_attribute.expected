@@ -1,0 +1,37 @@
+tests/errors/allow_attribute.qy:2:1: error: '@allow' needs the name of a warning to turn off
+ 2 | @allow
+   | ^^^^^^
+   = help: e.g. @allow(unused)
+tests/errors/allow_attribute.qy:6:8: error: unknown warning name 'unusd' in '@allow'
+ 6 | @allow(unusd)
+   |        ^^^^^
+   = help: a similar name exists: 'unused'
+tests/errors/allow_attribute.qy:10:8: error: warning names in '@allow' are written without quotes
+ 10 | @allow("unused")
+    |        ^^^^^^^^
+    = help: e.g. @allow(unused)
+tests/errors/allow_attribute.qy:14:16: error: warning name 'unused' is given twice in '@allow'
+ 14 | @allow(unused, unused)
+    |                ^^^^^^
+tests/errors/allow_attribute.qy:18:16: error: attribute '@allow' is given twice
+ 18 | @allow(unused) @allow(unused)
+    |                ^^^^^^^^^^^^^^
+tests/errors/allow_attribute.qy:23:1: error: '@allow' can only be placed on functions and methods
+ 23 | @allow(unused)
+    | ^^^^^^^^^^^^^^
+tests/errors/allow_attribute.qy:25:5: error: '@allow' can only be placed on functions and methods
+ 25 |     @allow(unused)
+    |     ^^^^^^^^^^^^^^
+tests/errors/allow_attribute.qy:29:1: error: '@allow' can only be placed on functions and methods
+ 29 | @allow(unused)
+    | ^^^^^^^^^^^^^^
+tests/errors/allow_attribute.qy:31:5: error: '@allow' can only be placed on functions and methods
+ 31 |     @allow(unused)
+    |     ^^^^^^^^^^^^^^
+tests/errors/allow_attribute.qy:39:1: error: '@allow' can only be placed on functions and methods
+ 39 | @allow(unused)
+    | ^^^^^^^^^^^^^^
+tests/errors/allow_attribute.qy:44:1: error: '@allow' can only be placed on functions and methods
+ 44 | @allow(unused)
+    | ^^^^^^^^^^^^^^
+aborting due to 11 errors

@@ -411,6 +411,7 @@ struct FnDecl {
     Block body;
     bool has_body = true;  // 트레잇 선언 안의 메서드는 본문이 없다
     std::vector<Attribute> attributes;
+    bool allow_unused = false;  // @allow(unused): 쓰지 않는 변수·매개변수 경고를 내지 않는다
 
     OwnerKind owner_kind = OwnerKind::None;
     std::string owner;    // 메서드면 타입(또는 트레잇) 이름. 에러 메시지용
