@@ -13,6 +13,16 @@ fn main() {
     io.print(42.to_str() + "개")
     io.print(s.slice(0, 6))    // 바이트 0~5: "안녕"
     io.print(s != "안녕, rust")
+
+    // 글자 단위로 돌 때는 iter_chars()를 쓴다. 글자 하나는 한 글자짜리 문자열이다
+    let mut count = 0
+    for c in s.iter_chars() {
+        count += 1
+        if c == "," {
+            io.print("쉼표는 " + count.to_str() + "번째 글자")
+        }
+    }
+    io.print(count)            // 글자 수
 }
 
 // 출력:
@@ -22,3 +32,5 @@ fn main() {
 // 42개
 // 안녕
 // true
+// 쉼표는 3번째 글자
+// 11
