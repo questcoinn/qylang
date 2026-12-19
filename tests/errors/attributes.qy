@@ -1,0 +1,53 @@
+// 속성: 붙일 수 있는 자리마다 모르는 속성을 쓴다
+@inline
+fn add(a: int, b: int) => int {
+    a + b
+}
+
+@obsolete("use total()") export fn sum(xs: [int]) => int {
+    0
+}
+
+// 여러 개를 줄을 바꿔 쓰거나 한 줄에 쓴다
+@one
+@two(T) @three(K, V, "설명")
+export struct Account {
+    @field_attr
+    export owner: str,
+    balance: int,
+} impl {
+    @method_attr
+    fn check(self) => int {
+        self.balance
+    }
+}
+
+@enum_attr
+enum Shape {
+    @variant_attr
+    Circle(int)
+    Empty
+}
+
+@trait_attr
+trait Show {
+    @trait_method_attr
+    fn show(self) => str
+}
+
+@impl_attr
+impl Show for Shape {
+    @impl_method_attr
+    fn show(self) => str {
+        "shape"
+    }
+}
+
+// 비슷한 이름의 속성이 있으면 제안한다
+@alow(unused)
+fn main() {
+    let a = Account { owner: "", balance: add(1, 2) }
+    let s = Shape.Circle(a.check() + sum([]))
+    if s.show() == Shape.Empty.show() {
+    }
+}

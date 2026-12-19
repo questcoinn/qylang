@@ -1,0 +1,12 @@
+tests/warnings/allow_unused.qy:30:13: warning: variable 'never_changed' is never modified, so mut is not needed
+ 30 |     let mut never_changed = 2
+    |             ^^^^^^^^^^^^^
+tests/warnings/allow_unused.qy:33:5: warning: unreachable code
+ 33 |     io.print(n)
+    |     ^^^^^^^^^^^
+    = help: control already leaves earlier through return, break, continue, panic, or a call to a function that returns !
+tests/warnings/allow_unused.qy:43:16: warning: unused parameter 'n'
+ 43 | fn still_warns(n: int) {
+    |                ^
+    = help: if this is intentional, prefix the name with _ (e.g. '_n')
+3 warnings

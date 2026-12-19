@@ -1,0 +1,20 @@
+tests/errors/deprecated_attribute.qy:2:13: error: the argument of '@deprecated' must be a string
+ 2 | @deprecated(total)
+   |             ^^^^^
+   = help: e.g. @deprecated("use total instead")
+tests/errors/deprecated_attribute.qy:6:18: error: '@deprecated' takes at most one argument
+ 6 | @deprecated("a", "b")
+   |                  ^^^
+   = help: e.g. @deprecated("use total()")
+tests/errors/deprecated_attribute.qy:11:5: error: '@deprecated' cannot be placed on trait methods
+ 11 |     @deprecated
+    |     ^^^^^^^^^^^
+    = help: put '@deprecated' on the trait instead
+tests/errors/deprecated_attribute.qy:19:1: error: '@deprecated' cannot be placed on trait implementations
+ 19 | @deprecated
+    | ^^^^^^^^^^^
+tests/errors/deprecated_attribute.qy:21:5: error: '@deprecated' cannot be placed on trait methods
+ 21 |     @deprecated
+    |     ^^^^^^^^^^^
+    = help: put '@deprecated' on the trait instead
+aborting due to 5 errors

@@ -7,7 +7,33 @@ namespace qy::sema {
 
 // 이름을 쓴 곳과 그 선언을 기록한다 (Program::name_refs). 같은 곳을 여러 번 기록해도 된다
 void Sema::note_ref(Span use, std::optional<Span> def) {
-    if (def && use.end > use.start) prog_.name_refs.push_back({use, *def});
+    if (def && use.end > use.start) {
+        prog_.name_refs.push_back({use, *def});
+        warn_deprecated(use, *def);
+    }
+}
+
+// 이름을 적은 곳마다 부른다(note_ref). @deprecated가 붙은 선언을 가리키면 경고한다.
+// @deprecated가 붙은 선언 안에서는 경고하지 않는다. 옛 타입의 메서드는 반환 타입과 리터럴에
+// 그 타입을 적을 수밖에 없고, 옛 함수가 다른 옛 함수를 부르는 것은 함께 사라질 코드다
+void Sema::warn_deprecated(Span use, Span def) {
+    auto it = deprecated_.find(def.start);
+    if (it == deprecated_.end()) return;
+    if (deprecated_scope_ || (fn_ && in_deprecated_fn(*fn_))) return;
+    if (!deprecated_warned_.insert(use.start).second) return;
+    diag_.warning(use, it->second.what + " is deprecated", it->second.message);
+}
+
+// @deprecated가 붙은 함수·메서드, 또는 @deprecated가 붙은 구조체·열거형·트레잇의 메서드
+bool Sema::in_deprecated_fn(const FnDecl& fn) const {
+    auto has = [](const std::vector<Attribute>& attrs) { return has_attribute(attrs, "deprecated"); };
+    if (has(fn.attributes)) return true;
+    switch (fn.owner_kind) {
+        case OwnerKind::Struct: return has(prog_.structs[fn.owner_decl].attributes);
+        case OwnerKind::Enum: return has(prog_.enums[fn.owner_decl].attributes);
+        case OwnerKind::Trait: return has(prog_.traits[fn.owner_decl].attributes);
+        default: return false;
+    }
 }
 
 // 선언의 이름 위치. 기본 제공 트레잇(Eq, Hash)처럼 소스에 없으면 nullopt

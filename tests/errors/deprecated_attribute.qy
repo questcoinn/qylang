@@ -1,0 +1,36 @@
+// @deprecated의 에러: 인자와 붙이는 자리
+@deprecated(total)
+fn name_arg() {
+}
+
+@deprecated("a", "b")
+fn two_args() {
+}
+
+trait Show {
+    @deprecated
+    fn show(self) => str
+}
+
+struct Point {
+    x: int,
+}
+
+@deprecated
+impl Show for Point {
+    @deprecated
+    fn show(self) => str {
+        ""
+    }
+}
+
+fn main() {
+    name_arg()
+    two_args()
+    io_free(Point { x: 1 })
+}
+
+fn io_free(p: Point) {
+    if p.show() == "" {
+    }
+}

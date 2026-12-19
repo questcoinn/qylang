@@ -133,11 +133,14 @@ void Sema::build_import_tables() {
 void Sema::resolve_type_decls() {
     // 타입 매개변수를 먼저 모두 정해야 필드가 다른 제네릭 타입의 제약을 검사할 수 있다
     for (size_t i = 0; i < prog_.structs.size(); ++i) {
+        deprecated_scope_ = has_attribute(prog_.structs[i].attributes, "deprecated");
         tt_.structs[i].generics = resolve_generics(prog_.structs[i].generics, prog_.structs[i].module, {});
     }
     for (size_t i = 0; i < prog_.enums.size(); ++i) {
+        deprecated_scope_ = has_attribute(prog_.enums[i].attributes, "deprecated");
         tt_.enums[i].generics = resolve_generics(prog_.enums[i].generics, prog_.enums[i].module, {});
     }
+    deprecated_scope_ = false;
     for (size_t i = 0; i < prog_.structs.size(); ++i) {
         const StructDecl& s = prog_.structs[i];
         module_ = s.module;
@@ -148,7 +151,9 @@ void Sema::resolve_type_decls() {
                 diag_.error(f.name_span, "field '" + f.name + "' is already declared in this struct");
                 continue;
             }
+            deprecated_scope_ = has_attribute(s.attributes, "deprecated") || has_attribute(f.attributes, "deprecated");
             Type t = resolve_type(f.type);
+            deprecated_scope_ = false;
             StructDef& def = tt_.structs[i];
             def.field_index[f.name] = static_cast<int>(def.fields.size());
             def.fields.push_back(FieldDef{f.name, f.name_span, t, f.exported});
@@ -165,7 +170,9 @@ void Sema::resolve_type_decls() {
                 continue;
             }
             VariantDef def{v.name, v.name_span, {}};
+            deprecated_scope_ = has_attribute(e.attributes, "deprecated") || has_attribute(v.attributes, "deprecated");
             for (const TypeExpr& t : v.payload) def.payload.push_back(resolve_type(t));
+            deprecated_scope_ = false;
             EnumDef& ed = tt_.enums[i];
             ed.variant_index[v.name] = static_cast<int>(ed.variants.size());
             ed.variants.push_back(std::move(def));
@@ -287,6 +294,7 @@ void Sema::collect_signatures() {
         FnDecl& fn = prog_.fns[i];
         auto id = static_cast<FnId>(i);
         module_ = fn.module;
+        deprecated_scope_ = in_deprecated_fn(fn);
 
         std::vector<TypeParamInfo> owner_params;
         Type self_type = Type::Error;
@@ -367,6 +375,7 @@ void Sema::collect_signatures() {
                 break;
         }
     }
+    deprecated_scope_ = false;
 }
 
 // 트레잇 구현의 메서드도 구조체의 필드와 이름이 같을 수 없다 (구조체 자신의 메서드는 collect_signatures가
@@ -471,6 +480,108 @@ void Sema::check_main() {
     }
     if (main_fn.ret) diag_.error(main_fn.ret->span, "main cannot return a value");
     if (!main_fn.generics.empty()) diag_.error(main_fn.generics[0].span, "main cannot have type parameters");
+}
+
+// 속성 (docs/spec/syntax.md#속성). 아는 속성은 @allow와 @deprecated다.
+// 모르는 속성을 그냥 넘기면 이름을 잘못 쳐도 아무 일도 일어나지 않아 원인을 찾기 어렵다
+void Sema::check_attributes() {
+    // 속성이 붙은 선언. fn: 함수·메서드면 그 선언. def, what: @deprecated를 붙일 수 있으면 이름 위치와 경고 문구.
+    // no_deprecated: @deprecated를 붙일 수 없는 까닭(에러 문구)
+    struct Target {
+        FnDecl* fn = nullptr;
+        Span def{};
+        std::string what;
+        std::string no_deprecated;
+    };
+    auto check = [&](const std::vector<Attribute>& attrs, const Target& t) {
+        std::set<std::string> seen;
+        for (const Attribute& a : attrs) {
+            if (a.name != "allow" && a.name != "deprecated") {
+                diag_.error(a.span, "unknown attribute '@" + a.name + "'", suggestion(a.name, {"allow", "deprecated"}));
+            } else if (!seen.insert(a.name).second) {
+                diag_.error(a.span, "attribute '@" + a.name + "' is given twice");
+            } else if (a.name == "allow") {
+                // 경고가 나는 단위에만 붙여, 붙인 곳과 효과가 나는 곳을 같게 한다
+                if (t.fn) {
+                    check_allow(a, *t.fn);
+                } else {
+                    diag_.error(a.span, "'@allow' can only be placed on functions and methods");
+                }
+            } else if (!t.no_deprecated.empty()) {
+                bool method = t.fn != nullptr;
+                diag_.error(a.span, t.no_deprecated, method ? "put '@deprecated' on the trait instead" : "");
+            } else {
+                check_deprecated(a, t.def, t.what);
+            }
+        }
+    };
+    // 트레잇 메서드는 x.show()가 트레잇 선언의 것인지 구현의 것인지, 제네릭 함수 안에서는 어느 구현인지
+    // 바로 정할 수 없어서 @deprecated를 받지 않는다. 트레잇 구현은 이름으로 불리지 않는다
+    for (FnDecl& fn : prog_.fns) {
+        Target t{&fn, fn.name_span, (fn.is_method() ? "method '" : "function '") + fn.display_name() + "'", ""};
+        if (fn.owner_kind == OwnerKind::Trait || fn.owner_kind == OwnerKind::TraitImpl) {
+            t.no_deprecated = "'@deprecated' cannot be placed on trait methods";
+        }
+        check(fn.attributes, t);
+    }
+    for (const StructDecl& s : prog_.structs) {
+        check(s.attributes, Target{nullptr, s.name_span, "struct '" + s.name + "'", ""});
+        for (const FieldDecl& f : s.fields) {
+            check(f.attributes, Target{nullptr, f.name_span, "field '" + f.name + "' of struct '" + s.name + "'", ""});
+        }
+    }
+    for (const EnumDecl& e : prog_.enums) {
+        check(e.attributes, Target{nullptr, e.name_span, "enum '" + e.name + "'", ""});
+        for (const VariantDecl& v : e.variants) {
+            check(v.attributes, Target{nullptr, v.name_span, "variant '" + e.name + "." + v.name + "'", ""});
+        }
+    }
+    for (const TraitDecl& t : prog_.traits) check(t.attributes, Target{nullptr, t.name_span, "trait '" + t.name + "'", ""});
+    for (const ImplDecl& i : prog_.impls) {
+        check(i.attributes, Target{nullptr, {}, "", "'@deprecated' cannot be placed on trait implementations"});
+    }
+}
+
+// @deprecated 또는 @deprecated("설명"). 설명은 경고의 help 줄에 나온다
+void Sema::check_deprecated(const Attribute& attr, Span def, const std::string& what) {
+    if (attr.args.size() > 1) {
+        diag_.error(attr.args[1].span, "'@deprecated' takes at most one argument", "e.g. @deprecated(\"use total()\")");
+        return;
+    }
+    if (!attr.args.empty() && !attr.args[0].is_string) {
+        diag_.error(attr.args[0].span, "the argument of '@deprecated' must be a string",
+                    "e.g. @deprecated(\"use " + attr.args[0].text + " instead\")");
+        return;
+    }
+    deprecated_[def.start] = Deprecation{what, attr.args.empty() ? "" : attr.args[0].text};
+}
+
+// 선언에 그 이름의 속성이 붙었는가
+bool has_attribute(const std::vector<Attribute>& attrs, const std::string& name) {
+    for (const Attribute& a : attrs) {
+        if (a.name == name) return true;
+    }
+    return false;
+}
+
+// @allow(경고 이름, ...). 끌 수 있는 경고는 unused(쓰지 않는 변수·매개변수) 하나다
+void Sema::check_allow(const Attribute& attr, FnDecl& fn) {
+    if (attr.args.empty()) {
+        diag_.error(attr.span, "'@allow' needs the name of a warning to turn off", "e.g. @allow(unused)");
+        return;
+    }
+    std::set<std::string> seen;
+    for (const AttributeArg& arg : attr.args) {
+        if (arg.is_string) {
+            diag_.error(arg.span, "warning names in '@allow' are written without quotes", "e.g. @allow(unused)");
+        } else if (arg.text != "unused") {
+            diag_.error(arg.span, "unknown warning name '" + arg.text + "' in '@allow'", suggestion(arg.text, {"unused"}));
+        } else if (!seen.insert(arg.text).second) {
+            diag_.error(arg.span, "warning name '" + arg.text + "' is given twice in '@allow'");
+        } else {
+            fn.allow_unused = true;
+        }
+    }
 }
 
 }  // namespace qy::sema

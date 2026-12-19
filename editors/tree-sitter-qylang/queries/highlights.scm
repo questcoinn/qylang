@@ -72,6 +72,10 @@
 (visibility) @keyword.modifier
 (mutable_specifier) @keyword.modifier
 
+; 속성: @와 이름
+(attribute "@" @attribute)
+(attribute name: (identifier) @attribute)
+
 ; 연산자와 구두점
 [
   "+" "-" "*" "/" "%"

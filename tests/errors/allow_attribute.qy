@@ -1,0 +1,60 @@
+// @allow의 에러: 인자, 붙이는 자리, 두 번 붙이기
+@allow
+fn no_args() {
+}
+
+@allow(unusd)
+fn typo() {
+}
+
+@allow("unused")
+fn string_arg() {
+}
+
+@allow(unused, unused)
+fn twice_in_args() {
+}
+
+@allow(unused) @allow(unused)
+fn twice() {
+}
+
+// 함수와 메서드에만 붙인다
+@allow(unused)
+struct Point {
+    @allow(unused)
+    x: int,
+}
+
+@allow(unused)
+enum Shape {
+    @allow(unused)
+    Circle(int)
+}
+
+trait Show {
+    fn show(self) => str
+}
+
+@allow(unused)
+trait Named {
+    fn name(self) => str
+}
+
+@allow(unused)
+impl Show for Point {
+    fn show(self) => str {
+        ""
+    }
+}
+
+fn main() {
+    let p = Point { x: 1 }
+    if p.x == 0 && Shape.Circle(1) == Shape.Circle(2) {
+        no_args()
+        typo()
+        string_arg()
+        twice_in_args()
+        twice()
+    }
+}

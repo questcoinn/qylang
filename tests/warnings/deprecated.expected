@@ -1,0 +1,72 @@
+tests/warnings/deprecated.qy:3:24: warning: function 'sum' is deprecated
+ 3 | import modlib.old_api.{sum}
+   |                        ^^^
+   = help: use total()
+tests/warnings/deprecated.qy:32:19: warning: field 'name' of struct 'Account' is deprecated
+ 32 |         Account { name: "", owner: "" }
+    |                   ^^^^
+    = help: use owner
+tests/warnings/deprecated.qy:47:6: warning: trait 'OldShow' is deprecated
+ 47 | impl OldShow for Shape {
+    |      ^^^^^^^
+tests/warnings/deprecated.qy:63:15: warning: trait 'OldShow' is deprecated
+ 63 | fn show_it<T: OldShow>(x: T) => str {
+    |               ^^^^^^^
+tests/warnings/deprecated.qy:68:14: warning: function 'sum' is deprecated
+ 68 |     io.print(sum([1, 2]))
+    |              ^^^
+    = help: use total()
+tests/warnings/deprecated.qy:69:22: warning: function 'sum' is deprecated
+ 69 |     io.print(old_api.sum([3]))
+    |                      ^^^
+    = help: use total()
+tests/warnings/deprecated.qy:71:21: warning: function 'sum' is deprecated
+ 71 |     let f = old_api.sum
+    |                     ^^^
+    = help: use total()
+tests/warnings/deprecated.qy:74:12: warning: struct 'Acct' is deprecated
+ 74 |     let a: Acct = Acct.new()
+    |            ^^^^
+    = help: use Account
+tests/warnings/deprecated.qy:74:19: warning: struct 'Acct' is deprecated
+ 74 |     let a: Acct = Acct.new()
+    |                   ^^^^
+    = help: use Account
+tests/warnings/deprecated.qy:77:25: warning: method 'Account.make' is deprecated
+ 77 |     let mut b = Account.make()
+    |                         ^^^^
+    = help: use Account.open()
+tests/warnings/deprecated.qy:78:7: warning: field 'name' of struct 'Account' is deprecated
+ 78 |     b.name = "민지"
+    |       ^^^^
+    = help: use owner
+tests/warnings/deprecated.qy:79:16: warning: field 'name' of struct 'Account' is deprecated
+ 79 |     io.print(b.name)
+    |                ^^^^
+    = help: use owner
+tests/warnings/deprecated.qy:80:23: warning: field 'name' of struct 'Account' is deprecated
+ 80 |     let c = Account { name: "수아", owner: "수아" }
+    |                       ^^^^
+    = help: use owner
+tests/warnings/deprecated.qy:83:19: warning: variant 'Shape.Square' is deprecated
+ 83 |     let s = Shape.Square(2)
+    |                   ^^^^^^
+    = help: use Rect
+tests/warnings/deprecated.qy:85:9: warning: variant 'Shape.Square' is deprecated
+ 85 |         Shape.Square(n) => io.print(n)
+    |         ^^^^^^^^^^^^
+    = help: use Rect
+tests/warnings/deprecated.qy:89:14: warning: function 'old_area' is deprecated
+ 89 |     io.print(old_area(Shape.Rect(1, 2)))
+    |              ^^^^^^^^
+tests/warnings/deprecated.qy:90:17: warning: enum 'OldColor' is deprecated
+ 90 |     let color = OldColor.Red
+    |                 ^^^^^^^^
+tests/warnings/deprecated.qy:91:17: warning: enum 'OldColor' is deprecated
+ 91 |     if color == OldColor.Red {
+    |                 ^^^^^^^^
+tests/warnings/modlib/old_api.qy:17:5: warning: function 'sum' is deprecated
+ 17 |     sum(xs) * 2
+    |     ^^^
+    = help: use total()
+19 warnings

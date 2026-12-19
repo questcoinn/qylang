@@ -98,8 +98,14 @@ module.exports = grammar({
 
     visibility: (_) => 'export',
 
+    // 선언 앞의 @이름, @이름(인자, ...). 속성 뒤의 줄바꿈은 선언을 끝내지 않는다
+    attribute: ($) =>
+      seq('@', field('name', $.identifier), optional(seq('(', commaSep(choice($.identifier, $.string)), ')'))),
+    _attributes: ($) => repeat1(seq($.attribute, repeat($._newline))),
+
     function_declaration: ($) =>
       seq(
+        optional($._attributes),
         optional($.visibility),
         'fn',
         field('name', $.identifier),
@@ -124,6 +130,7 @@ module.exports = grammar({
     // 뒤에 오는 impl은 이 선언의 impl 블록으로 읽는다. 다음 줄의 impl Show for ...는 scanner가 줄바꿈을 남겨 나눈다
     struct_declaration: ($) =>
       prec.right(seq(
+        optional($._attributes),
         optional($.visibility),
         'struct',
         field('name', alias($.identifier, $.type_identifier)),
@@ -134,10 +141,17 @@ module.exports = grammar({
     field_declaration_list: ($) =>
       seq('{', repeat($._newline), optional(seq($.field_declaration, repeat(seq($._separator, $.field_declaration)), optional($._separator))), '}'),
     field_declaration: ($) =>
-      seq(optional($.visibility), field('name', alias($.identifier, $.field_identifier)), ':', field('type', $._type)),
+      seq(
+        optional($._attributes),
+        optional($.visibility),
+        field('name', alias($.identifier, $.field_identifier)),
+        ':',
+        field('type', $._type),
+      ),
 
     enum_declaration: ($) =>
       prec.right(seq(
+        optional($._attributes),
         optional($.visibility),
         'enum',
         field('name', alias($.identifier, $.type_identifier)),
@@ -147,13 +161,19 @@ module.exports = grammar({
       )),
     enum_variant_list: ($) =>
       seq('{', repeat($._newline), optional(seq($.enum_variant, repeat(seq($._separator, $.enum_variant)), optional($._separator))), '}'),
-    enum_variant: ($) => seq(field('name', alias($.identifier, $.type_identifier)), optional(seq('(', commaSep1($._type), ')'))),
+    enum_variant: ($) =>
+      seq(
+        optional($._attributes),
+        field('name', alias($.identifier, $.type_identifier)),
+        optional(seq('(', commaSep1($._type), ')')),
+      ),
 
     impl_block: ($) => seq('impl', $.declaration_list),
     declaration_list: ($) => seq('{', repeat($._newline), repeat(seq($.function_declaration, repeat($._newline))), '}'),
 
     trait_declaration: ($) =>
       seq(
+        optional($._attributes),
         optional($.visibility),
         'trait',
         field('name', alias($.identifier, $.type_identifier)),
@@ -162,10 +182,23 @@ module.exports = grammar({
       ),
     trait_body: ($) => seq('{', repeat($._newline), repeat(seq($.function_signature, repeat($._newline))), '}'),
     function_signature: ($) =>
-      seq('fn', field('name', $.identifier), field('parameters', $.parameters), optional(seq('=>', field('return_type', $._type)))),
+      seq(
+        optional($._attributes),
+        'fn',
+        field('name', $.identifier),
+        field('parameters', $.parameters),
+        optional(seq('=>', field('return_type', $._type))),
+      ),
 
     impl_declaration: ($) =>
-      seq('impl', field('trait', $._trait_ref), 'for', field('type', $._type), field('body', $.declaration_list)),
+      seq(
+        optional($._attributes),
+        'impl',
+        field('trait', $._trait_ref),
+        'for',
+        field('type', $._type),
+        field('body', $.declaration_list),
+      ),
 
     // ---- 타입 ----
 

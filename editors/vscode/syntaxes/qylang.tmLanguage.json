@@ -7,6 +7,7 @@
     { "include": "#comment" },
     { "include": "#string" },
     { "include": "#number" },
+    { "include": "#attribute" },
     { "include": "#declaration" },
     { "include": "#keyword" },
     { "include": "#type" },
@@ -15,6 +16,13 @@
     { "include": "#punctuation" }
   ],
   "repository": {
+    "attribute": {
+      "match": "(@)\\s*([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": { "name": "punctuation.definition.decorator.qy" },
+        "2": { "name": "entity.name.function.decorator.qy" }
+      }
+    },
     "comment": {
       "name": "comment.line.double-slash.qy",
       "match": "//.*$"

@@ -1,0 +1,18 @@
+// deprecated.qy가 가져오는 모듈
+@deprecated("use total()")
+export fn sum(xs: [int]) => int {
+    total(xs)
+}
+
+export fn total(xs: [int]) => int {
+    let mut t = 0
+    for x in xs {
+        t += x
+    }
+    t
+}
+
+// 같은 모듈의 다른 선언에서 써도 경고한다
+export fn twice(xs: [int]) => int {
+    sum(xs) * 2
+}

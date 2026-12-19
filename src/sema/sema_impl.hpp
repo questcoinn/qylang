@@ -26,6 +26,7 @@ size_t edit_distance(const std::string& a, const std::string& b);
 std::string closest_name(const std::string& name, const std::vector<std::string>& candidates);
 
 std::string suggestion(const std::string& name, const std::vector<std::string>& candidates);
+bool has_attribute(const std::vector<Attribute>& attrs, const std::string& name);
 
 template <typename Map>
 std::vector<std::string> keys_of(const Map& m) {
@@ -91,6 +92,9 @@ private:
     void check_recursive_structs();
     void resolve_impl_targets();
     void collect_signatures();
+    void check_attributes();
+    void check_allow(const Attribute& attr, FnDecl& fn);
+    void check_deprecated(const Attribute& attr, Span def, const std::string& what);
     void check_field_method_names();
     void check_impls();
     std::string signature_text(const FnDecl& fn, const std::vector<Type>& trait_args = {});
@@ -329,6 +333,17 @@ private:
     std::vector<FnCheck> fn_check_;
     std::vector<FnId> checking_;           // 검사 중인 함수들. 바깥 것이 앞이다
     std::unordered_set<FnId> recursive_;   // 반환 타입을 추론하다 순환을 만나 에러를 낸 함수
+
+    // @deprecated (docs/spec/diagnostics.md#경고). 선언의 이름 위치(Span::start) → 경고 문구와 설명
+    struct Deprecation {
+        std::string what;     // "function 'sum'"
+        std::string message;  // @deprecated("...")의 설명. 없으면 빈 문자열
+    };
+    std::unordered_map<uint32_t, Deprecation> deprecated_;
+    std::unordered_set<uint32_t> deprecated_warned_;  // 경고한 사용 위치. 같은 이름을 두 번 해석해도 한 번만 낸다
+    bool deprecated_scope_ = false;  // @deprecated가 붙은 선언의 머리(필드 타입, 시그니처)를 해석하는 중
+    bool in_deprecated_fn(const FnDecl& fn) const;
+    void warn_deprecated(Span use, Span def);
     int var_base_ = 0;                     // 지금 함수에서 처음 만든 추론 변수 번호
 
     // 지금 검사 중인 함수

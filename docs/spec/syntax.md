@@ -42,6 +42,25 @@ true false struct enum impl trait self match import export
 
 구조체 필드, 구조체 리터럴, 열거형 변형, `match` 팔은 쉼표 또는 줄바꿈으로 구분한다. 끝의 쉼표는 있어도 된다. 함수 인자와 배열 리터럴은 쉼표로 구분한다.
 
+## 속성
+
+```
+@deprecated("use total()")
+export fn sum(xs: [int]) => int { ... }
+
+@one @two(T)
+struct Account {
+    @three(K, "설명") export owner: str,
+}
+```
+
+- 속성은 `@이름` 또는 `@이름(인자, ...)`로 쓰고, 선언에 대한 정보를 컴파일러에 준다.
+- 정의된 속성은 `@allow`와 `@deprecated`다([diagnostics.md](diagnostics.md#경고)). 함수를 펼치라는 `@inline` 같은 최적화 힌트는 없다. 함수를 펼칠지는 LLVM이 정한다. 그 밖의 속성은 "모르는 속성" 에러이고, 비슷한 이름이 있으면 제안한다. 이름을 잘못 쳤을 때 아무 일도 일어나지 않으면 원인을 찾기 어렵기 때문이다.
+- 같은 속성을 한 선언에 두 번 붙이면 에러다.
+- 선언에만 붙인다: 최상위 선언(함수, 구조체, 열거형, 트레잇, 트레잇 구현), 메서드, 트레잇의 메서드 선언, 필드, 열거형 변형. 문장, 식, `import`에 붙이면 에러다.
+- 선언의 맨 앞, `export`보다 앞에 쓴다. 여러 개를 쓸 수 있고, 한 줄에 띄어 써도 줄을 바꿔 써도 된다. 속성 뒤의 줄바꿈은 선언을 끝내지 않는다.
+- 인자는 쉼표로 구분한 이름이나 문자열 리터럴이다. 보간(`"{x}"`)은 쓸 수 없다. 인자가 없으면 괄호를 쓰지 않는다. 식을 받지 않는 까닭은, 받으면 언제 어떻게 계산할지 정해야 하는데 이름과 문자열로 충분하기 때문이다.
+
 ## 연산자 우선순위
 
 낮은 것부터 높은 것 순서다. 이항 연산자는 모두 왼쪽 결합이다.
@@ -75,7 +94,9 @@ if p == (Point { x: 1, y: 2 }) {
 파서([src/parser.cpp](../../src/parser.cpp))가 따르는 문법이다. 식의 우선순위는 위 [연산자 우선순위](#연산자-우선순위)를 따른다.
 
 ```
-program    = { import | [ "export" ] ( fn_decl | struct_decl | enum_decl | trait_decl ) | impl_decl }
+program    = { import | { attr } ( [ "export" ] ( fn_decl | struct_decl | enum_decl | trait_decl ) | impl_decl ) }
+attr       = "@" IDENT [ "(" [ attr_arg { "," attr_arg } ] ")" ]     뒤에 줄바꿈 가능
+attr_arg   = IDENT | STRING                                    보간 없는 문자열
 import     = "import" IDENT { "." IDENT } [ "." "{" IDENT { "," IDENT } [ "," ] "}" ]     목록 안에서는 줄바꿈 가능
 fn_decl    = "fn" IDENT [ generics ] "(" [ params ] ")" [ "=>" type ] block
 generics   = "<" IDENT [ ":" path { "+" path } ] { "," ... } ">"
@@ -83,11 +104,11 @@ params     = param { "," param }        메서드는 첫 매개변수로 "self" 
 param      = [ "mut" ] IDENT ":" type
 struct_decl= "struct" IDENT [ generics ] "{" [ field { (","|NEWLINE) field } ] "}" [ impl_block ]
 enum_decl  = "enum" IDENT [ generics ] "{" [ variant { (","|NEWLINE) variant } ] "}" [ impl_block ]
-variant    = IDENT [ "(" type { "," type } ")" ]
-impl_block = "impl" "{" { [ "export" ] fn_decl } "}"
-trait_decl = "trait" IDENT "{" { "fn" IDENT "(" params ")" [ "=>" type ] } "}"
-impl_decl  = "impl" path "for" type "{" { fn_decl } "}"
-field      = [ "export" ] IDENT ":" type
+variant    = { attr } IDENT [ "(" type { "," type } ")" ]
+impl_block = "impl" "{" { { attr } [ "export" ] fn_decl } "}"
+trait_decl = "trait" IDENT "{" { { attr } "fn" IDENT "(" params ")" [ "=>" type ] } "}"
+impl_decl  = "impl" path "for" type "{" { { attr } fn_decl } "}"
+field      = { attr } [ "export" ] IDENT ":" type
 type       = path [ "<" type { "," type } ">" ] | "[" type "]" | "(" ")"
            | "fn" "(" [ [ "mut" ] type { "," [ "mut" ] type } ] ")" [ "=>" type ]     함수 타입
 path       = IDENT [ "." IDENT ]                              모듈 이름.타입 이름
