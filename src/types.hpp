@@ -92,11 +92,17 @@ inline constexpr Type Type::Error{Type::Kind::Error};
 constexpr int kEqTrait = 0;
 constexpr int kHashTrait = 1;
 
+// 타입 인자를 준 트레잇. Source<int>, Show (타입 매개변수가 없으면 args가 비어 있다)
+struct TraitRef {
+    int trait = -1;
+    std::vector<Type> args;
+};
+
 // 타입 매개변수. <T: Show + Eq>
 struct TypeParamInfo {
     std::string name;
     Span span;
-    std::vector<int> bounds;  // 트레잇 번호
+    std::vector<TraitRef> bounds;
 };
 
 struct FieldDef {
@@ -138,12 +144,14 @@ struct TraitDef {
     Span name_span;
     int module = -1;  // 기본 제공 트레잇은 -1
     bool exported = true;
+    std::vector<TypeParamInfo> generics;  // 트레잇의 타입 매개변수. 메서드 선언 안에서 Param(i)다
     std::unordered_map<std::string, int> methods;  // 메서드 이름 → 선언(본문 없는 FnDecl) 번호
 };
 
 // impl 트레잇 for 타입
 struct ImplDef {
     int trait;
+    std::vector<Type> trait_args;  // impl Source<int> for Count의 {int}
     Type target;
     int module;
     std::unordered_map<std::string, int> methods;  // 메서드 이름 → FnId

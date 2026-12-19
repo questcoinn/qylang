@@ -93,6 +93,68 @@ trait Show {
             (self)))))))
 
 ================================================================================
+Generic trait, implementation, and bound
+================================================================================
+
+trait Source<T> {
+    fn next(mut self) => Option<T>
+}
+
+impl Source<int> for Count {}
+
+fn count<T, I: Source<T> + Show>(src: I) => int {
+    0
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (trait_declaration
+    (type_identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier)))
+    (trait_body
+      (function_signature
+        (identifier)
+        (parameters
+          (self_parameter
+            (mutable_specifier)
+            (self)))
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier))))))
+  (impl_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)))
+    (type_identifier)
+    (declaration_list))
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier))
+      (type_parameter
+        (type_identifier)
+        (trait_bounds
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (type_identifier)))
+          (type_identifier))))
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (block
+      (expression_statement
+        (integer)))))
+
+================================================================================
 Function types
 ================================================================================
 

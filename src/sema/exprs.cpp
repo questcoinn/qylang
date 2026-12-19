@@ -41,7 +41,7 @@ Type Sema::check(Expr&, InterpExpr& interp) {
         if (display >= 0 && !skip(t) && !may_satisfy(t, display)) {
             diag_.error(field.base->span,
                         "type '" + type_name(t) + "' does not implement Display (required by string interpolation)",
-                        bound_help(t, display));
+                        bound_help(t, TraitRef{display, {}}));
             part->type = Type::Error;
             continue;
         }

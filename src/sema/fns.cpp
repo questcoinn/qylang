@@ -113,13 +113,27 @@ void Sema::report_recursive(FnId f) {
 
 // 함수 검사가 끝나면 추론 변수를 실제 타입으로 바꾼다. 정해지지 않은 변수는 에러다.
 void Sema::finish_inference(FnDecl& fn) {
+    solve_obligations();
     // 정해지지 않은 정수 리터럴은 int다
     for (auto [v, kind] : tt_.num_vars()) {
         if (v.id < var_base_) continue;  // 먼저 검사하던 함수의 변수 (그 함수가 끝날 때 정한다)
         Type t = shallow(v);
         if (t.is_var()) tt_.bind(t, kind == TypeTable::NumVar::Int ? Type::Int : Type::F64);
     }
+    solve_obligations();  // 리터럴이 int로 정해져 구현을 찾을 수 있게 된 의무
     check_int_ranges();
+    // 트레잇을 아예 구현하지 않은 타입이면 그 제약에서 정할 타입 인자도 정할 수 없다. 원인인 이 에러만 알리고,
+    // 남은 타입 인자는 에러 타입으로 정해 "추론할 수 없다"가 함께 나오지 않게 한다
+    for (Obligation& ob : obligations_) {
+        Type t = tt_.zonk(ob.type);
+        if (ob.args.empty() || t == Type::Error || tt_.has_var(t) || implemented_args(t, ob.trait)) continue;
+        TraitRef need{ob.trait, ob.args};
+        diag_.error(ob.span, "type '" + type_name(t) + "' does not implement " + trait_ref_name(need) +
+                                 " (required by " + ob.what + ")",
+                    bound_help(t, need));
+        ob.reported = true;
+        for (Type a : ob.args) bind_leftover(a);
+    }
     std::set<int> reported;
     for (const VarOrigin& o : origins_) {
         Type t = tt_.zonk(o.var);
@@ -141,11 +155,12 @@ void Sema::finish_inference(FnDecl& fn) {
     for (const VarOrigin& o : origins_) bind_leftover(o.var);
     for (const Obligation& ob : obligations_) {
         Type t = tt_.zonk(ob.type);
-        if (t == Type::Error || tt_.has_var(t)) continue;
-        if (!satisfies(t, ob.trait)) {
-            diag_.error(ob.span, "type '" + type_name(t) + "' does not implement " + tt_.traits[ob.trait].name +
+        if (ob.reported || t == Type::Error || tt_.has_var(t)) continue;
+        TraitRef need{ob.trait, ob.args};
+        if (!satisfies(t, need)) {
+            diag_.error(ob.span, "type '" + type_name(t) + "' does not implement " + trait_ref_name(need) +
                                      " (required by " + ob.what + ")",
-                        bound_help(t, ob.trait));
+                        bound_help(t, need));
         }
     }
     for (LocalInfo& l : fn.locals) l.type = tt_.zonk(l.type);

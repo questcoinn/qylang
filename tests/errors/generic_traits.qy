@@ -1,0 +1,89 @@
+// 제네릭 트레잇의 에러
+import std.io
+
+trait Source<T> {
+    fn next(mut self) => Option<T>
+}
+
+trait Show {
+    fn show(self) => str
+}
+
+// 트레잇의 타입 매개변수에는 제약을 붙일 수 없다
+trait Bounded<T: Show> {
+    fn get(self) => T
+}
+
+struct Count {
+    i: int,
+}
+
+struct Words {
+    items: [str],
+}
+
+struct Other {
+    x: int,
+}
+
+impl Source<int> for Count {
+    fn next(mut self) => Option<int> {
+        self.i += 1
+        Some(self.i)
+    }
+}
+
+impl Source<str> for Words {
+    fn next(mut self) => Option<str> {
+        None
+    }
+}
+
+// 같은 트레잇을 타입 인자만 바꿔 다시 구현할 수 없다
+impl Source<str> for Count {
+    fn next(mut self) => Option<str> {
+        None
+    }
+}
+
+// 타입 인자 개수
+impl Source for Other {
+    fn next(mut self) => Option<int> {
+        None
+    }
+}
+
+impl Show<int> for Other {
+    fn show(self) => str {
+        ""
+    }
+}
+
+// 메서드 시그니처는 타입 인자를 넣은 트레잇 선언과 같아야 한다
+struct Bad {
+    x: int,
+}
+
+impl Source<int> for Bad {
+    fn next(mut self) => Option<str> {
+        None
+    }
+}
+
+fn sum<I: Source<int>>(source: I) => int {
+    let mut src = source
+    // 제약의 타입 인자를 넣은 메서드 타입: Option<int>
+    let s: str = src.next().unwrap()
+    0
+}
+
+fn missing_args<T: Source>(x: T) {}
+
+fn count_all<T, I: Source<T>>(source: I) => int {
+    0
+}
+
+fn main() {
+    io.print(sum(Words { items: [] }))
+    io.print(count_all(5))
+}

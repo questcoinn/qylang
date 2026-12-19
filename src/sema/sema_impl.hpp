@@ -93,7 +93,7 @@ private:
     void collect_signatures();
     void check_field_method_names();
     void check_impls();
-    std::string signature_text(const FnDecl& fn);
+    std::string signature_text(const FnDecl& fn, const std::vector<Type>& trait_args = {});
     static std::vector<Type> param_args(size_t n);
     void check_main();
 
@@ -131,7 +131,8 @@ private:
     bool item_exported(const Item& item) const;
     std::optional<Item> module_item(int module, const std::string& name, Span span);
     std::optional<int> find_module(const std::string& alias) const;
-    int resolve_trait(const TypeExpr& t);
+    std::optional<TraitRef> resolve_trait(const TypeExpr& t);
+    std::optional<int> resolve_trait_name(const TypeExpr& t);
     Type resolve_type(const TypeExpr& t);
     Type resolve_ret_type(const TypeExpr& t);
     std::optional<PathRes> resolve_path(const Expr& e);
@@ -154,10 +155,14 @@ private:
     bool unify(Type a, Type b);
     bool unify_inner(Type a, Type b, std::vector<Type>& trail);
     bool fits(Type actual, Type expected);
-    bool satisfies(Type t, int trait);
+    bool satisfies(Type t, const TraitRef& ref);
+    bool satisfies(Type t, int trait) { return satisfies(t, TraitRef{trait, {}}); }
     bool is_eq_type(Type t, std::set<std::pair<int, int>>& visiting);
-    std::string bound_help(Type t, int trait) const;
+    const std::vector<Type>* implemented_args(Type t, int trait);
+    std::string trait_ref_name(const TraitRef& ref);
+    std::string bound_help(Type t, const TraitRef& ref);
     void require_bounds(const std::vector<TypeParamInfo>& params, const std::vector<Type>& args, Span span, const std::string& owner);
+    void solve_obligations();
 
     // ================= 함수 검사 =================  (sema/fns.cpp)
 
@@ -295,8 +300,10 @@ private:
     struct Obligation {
         Type type;
         int trait;
+        std::vector<Type> args;  // 트레잇의 타입 인자 (추론 변수가 들어 있을 수 있다)
         Span span;
         std::string what;
+        bool reported = false;
     };
     Program& prog_;
     Diagnostics& diag_;

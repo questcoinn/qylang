@@ -448,6 +448,7 @@ struct TraitDecl {
     Span name_span;
     int module = 0;
     bool exported = false;
+    std::vector<GenericParam> generics;  // trait Source<T>의 T
     std::vector<FnId> methods;  // 본문 없는 메서드 선언
 };
 

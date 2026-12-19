@@ -1,0 +1,32 @@
+tests/errors/generic_traits.qy:13:18: error: type parameters of a trait cannot have bounds
+ 13 | trait Bounded<T: Show> {
+    |                  ^^^^
+tests/errors/generic_traits.qy:43:1: error: trait 'Source' is already implemented for type 'Count'
+ 43 | impl Source<str> for Count {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: a type implements a trait only once, even with different type arguments (already: Source<int>)
+tests/errors/generic_traits.qy:50:6: error: trait 'Source': expected 1 type argument, found 0
+ 50 | impl Source for Other {
+    |      ^^^^^^
+tests/errors/generic_traits.qy:56:6: error: trait 'Show': expected 0 type arguments, found 1
+ 56 | impl Show<int> for Other {
+    |      ^^^^^^^^^
+tests/errors/generic_traits.qy:68:8: error: method 'next' does not match its declaration in trait 'Source'
+ 68 |     fn next(mut self) => Option<str> {
+    |        ^^^^
+    = help: trait declaration: fn next(mut self) => Option<int>
+tests/errors/generic_traits.qy:76:18: error: variable 's': expected str, found int
+ 76 |     let s: str = src.next().unwrap()
+    |                  ^^^^^^^^^^^^^^^^^^^
+tests/errors/generic_traits.qy:80:20: error: trait 'Source': expected 1 type argument, found 0
+ 80 | fn missing_args<T: Source>(x: T) {}
+    |                    ^^^^^^
+tests/errors/generic_traits.qy:87:14: error: type 'Words' does not implement Source<int> (required by I of function 'sum')
+ 87 |     io.print(sum(Words { items: [] }))
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: type 'Words' implements Source<str>
+tests/errors/generic_traits.qy:88:14: error: type 'int' does not implement Source (required by I of function 'count_all')
+ 88 |     io.print(count_all(5))
+    |              ^^^^^^^^^^^^
+    = help: type 'int' needs an implementation of trait 'Source'
+aborting due to 9 errors
