@@ -1,5 +1,5 @@
 // 5단계 목표 프로그램: JSON 파서.
-// 재귀 열거형, match, Result와 ?, 트레잇, std.map, 글자 반복자를 함께 쓴다.
+// 재귀 열거형, match, Result와 ?, 트레잇, std.map, 글자 반복자, 익명 함수와 find를 함께 쓴다.
 import std.map
 import std.io
 
@@ -17,30 +17,38 @@ struct Member {
     value: Json,
 }
 
-// 텍스트를 글자 단위로 읽는다
+// 텍스트를 글자 단위로 읽는다. 여러 글자로 된 문자열, 숫자, 공백은 find로 끝을 찾아 한 번에 건너뛴다
 struct Parser {
-    chars: CharIter,
-    pos: int,  // 지금까지 읽은 글자 수. 에러 메시지에 쓴다
+    text: str,
+    pos: int,  // 다음 글자의 바이트 위치. 에러 메시지에도 쓴다
 } impl {
     fn new(text: str) => Parser {
-        Parser { chars: text.iter_chars(), pos: 0 }
+        Parser { text, pos: 0 }
+    }
+
+    // 아직 읽지 않은 텍스트. slice는 복사하지 않는다
+    fn rest(self) => str {
+        self.text.slice(self.pos, self.text.len())
     }
 
     // 다음 글자. 끝이면 ""
     fn peek(self) => str {
-        self.chars.peek().unwrap_or("")
+        self.rest().iter_chars().peek().unwrap_or("")
     }
 
     // 다음 글자로 넘어간다
     fn bump(mut self) {
-        let _ = self.chars.next()
-        self.pos += 1
+        self.pos += self.peek().len()
+    }
+
+    // 조건을 만족하지 않는 글자가 나올 때까지 건너뛴다. 끝까지 만족하면 끝으로 간다
+    fn skip_while(mut self, keep: fn(str) => bool) {
+        let rest = self.rest()
+        self.pos += rest.find(fn(c) { !keep(c) }).unwrap_or(rest.len())
     }
 
     fn skip_spaces(mut self) {
-        while is_one_of(self.peek(), " \n\t\r") {
-            self.bump()
-        }
+        self.skip_while(fn(c) { is_one_of(c, " \n\t\r") })
     }
 
     fn error(self, what: str) => Result<Json, str> {
@@ -85,33 +93,28 @@ struct Parser {
     }
 
     fn parse_number(mut self) => Result<Json, str> {
-        let mut digits = ""
+        let start = self.pos
         if self.peek() == "-" {
-            digits += "-"
             self.bump()
         }
-        while is_one_of(self.peek(), "0123456789") {
-            digits += self.peek()
-            self.bump()
-        }
-        match digits.to_int() {
+        self.skip_while(fn(c) { is_one_of(c, "0123456789") })
+        match self.text.slice(start, self.pos).to_int() {
             Some(n) => Ok(Json.Num(n))
             None => self.error("잘못된 숫자")
         }
     }
 
-    // 닫는 따옴표까지 글자를 모은다. for는 self.chars를 그 자리에서 읽어 나간다
+    // 닫는 따옴표를 찾아 그 앞까지를 한 번에 자른다. 글자를 하나씩 이어 붙이지 않는다
     fn parse_string(mut self) => Result<str, str> {
         self.expect("\"", "'\"'")?
-        let mut out = ""
-        for c in self.chars {
-            self.pos += 1
-            if c == "\"" {
-                return Ok(out)
+        let rest = self.rest()
+        match rest.find(fn(c) { c == "\"" }) {
+            Some(i) => {
+                self.pos += i + 1
+                Ok(rest.slice(0, i))
             }
-            out += c
+            None => Err("문자열이 끝나지 않았습니다")
         }
-        Err("문자열이 끝나지 않았습니다")
     }
 
     fn parse_array(mut self) => Result<Json, str> {

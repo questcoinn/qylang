@@ -1,0 +1,20 @@
+tests/errors/str_find.qy:6:20: error: argument 1 of method 'find': expected fn(str) => bool, found int
+ 6 |     let a = s.find(1)
+   |                    ^
+tests/errors/str_find.qy:7:20: error: argument 1 of method 'find': expected fn(str) => bool, found fn(int) => bool
+ 7 |     let b = s.find(fn(c: int) => bool { true })
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/errors/str_find.qy:8:28: error: return value: expected bool, found int
+ 8 |     let c = s.find(fn(c) { 1 })
+   |                            ^
+tests/errors/str_find.qy:9:13: error: method 'find': expected 1 argument, found 0
+ 9 |     let d = s.find()
+   |             ^^^^^^^^
+tests/errors/str_find.qy:10:18: error: variable 'e': expected int, found Option<int>
+ 10 |     let e: int = s.find(fn(c) { true })
+    |                  ^^^^^^^^^^^^^^^^^^^^^^
+tests/errors/str_find.qy:11:16: error: type str has no method 'fnd'
+ 11 |     io.print(s.fnd(fn(c) { true }))
+    |                ^^^
+    = help: a similar name exists: 'find'
+aborting due to 6 errors

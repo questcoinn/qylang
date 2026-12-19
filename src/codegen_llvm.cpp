@@ -351,9 +351,23 @@ private:
 
     // ---- 상수와 런타임 ----
 
+    // qy_alloc(크기)이 0으로 채운 새 메모리를 돌려주는 할당 함수라고 LLVM에 알린다. 그러면 LLVM이 결과를
+    // 쓰는 곳이 저장뿐인 할당을 지운다. 바깥 값을 잡는 익명 함수를 부르는 쪽에 펼쳤을 때 환경 할당이 이렇게 없어진다
+    void mark_gc_alloc(llvm::Function* fn) {
+        if (fn->hasFnAttribute(llvm::Attribute::AllocKind)) return;
+        fn->addFnAttr(llvm::Attribute::getWithAllocKind(ctx_, llvm::AllocFnKind::Alloc | llvm::AllocFnKind::Zeroed));
+        fn->addFnAttr("alloc-family", "qy_gc");
+        fn->addFnAttr(llvm::Attribute::getWithAllocSizeArgs(ctx_, 0, std::nullopt));
+        fn->addFnAttr(llvm::Attribute::NoUnwind);
+        fn->addFnAttr(llvm::Attribute::WillReturn);
+        fn->addRetAttr(llvm::Attribute::NoAlias);
+    }
+
     llvm::FunctionCallee rt(const char* name, llvm::Type* ret, std::vector<llvm::Type*> params,
                             bool noreturn = false) {
         llvm::FunctionCallee f = m_.getOrInsertFunction(name, llvm::FunctionType::get(ret, params, false));
+        auto* decl = llvm::dyn_cast<llvm::Function>(f.getCallee());
+        if (decl && std::string_view(name) == "qy_alloc") mark_gc_alloc(decl);
         if (noreturn) {
             if (auto* fn = llvm::dyn_cast<llvm::Function>(f.getCallee())) {
                 fn->setDoesNotReturn();

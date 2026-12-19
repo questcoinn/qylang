@@ -16,6 +16,7 @@
 | D8 | [연산자: 꼭 필요한 것만 둔다](d08-few-operators.md) | |
 | D9 | [백엔드: LLVM 하나만 둔다 (C 백엔드 없앰)](d09-llvm-only-remove-c-backend.md) | |
 | D10 | [LLVM 버전: 23.1 하나로 고정한다](d10-pin-llvm-23.md) | LLVM 24가 나오면 올릴지 정한다 |
+| D11 | [함수 값을 부르는 내장 메서드: prelude에 qylang으로 쓴다](d11-fn-taking-builtins-in-prelude.md) | 이런 메서드가 늘면 이름과 prelude 함수를 짝지은 표로 모은다. 느린 것이 보이면 IR로 만든 것과 비교한다 |
 
 타입, 문법, 구조체, 열거형, 제네릭, 모듈 같은 언어 규칙은 결정 문서를 따로 두지 않는다. 규칙과 그 이유는 [언어 명세](../spec/)에, 구현 방식과 그 이유는 [내부 구조](../internals/)에 함께 쓴다. 언제 정했는지는 git 기록으로 본다.
 

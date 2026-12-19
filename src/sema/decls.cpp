@@ -77,8 +77,11 @@ void Sema::declare_items() {
     for (size_t i = 0; i < prog_.fns.size(); ++i) {
         const FnDecl& fn = prog_.fns[i];
         if (fn.owner_kind != OwnerKind::None) continue;
+        bool in_prelude = prog_.modules[fn.module].is_prelude;
+        if (in_prelude && fn.name == "__qy_str_find") prog_.str_find_fn = static_cast<FnId>(i);
+        // __qy_로 시작하는 이름은 내장 함수와 prelude가 컴파일러를 위해 둔 함수의 몫이다
         if (std::find(kBuiltinFns.begin(), kBuiltinFns.end(), fn.name) != kBuiltinFns.end() ||
-            fn.name.rfind("__qy_", 0) == 0) {
+            (fn.name.rfind("__qy_", 0) == 0 && !in_prelude)) {
             diag_.error(fn.name_span, "cannot declare a function with the same name as a built-in function: '" + fn.name + "'");
             continue;
         }

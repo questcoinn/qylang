@@ -40,7 +40,7 @@ for x in it { body }
 
 반복자는 복사하지 않으므로 `it`의 위치(`lower_place`)를 `next`에 `mut self`로 넘긴다. 위치가 아닌 식(`s.iter_chars()`)은 임시 변수에 담아 그 위치를 쓴다. 위치에 든 인덱스(`its[i]`)가 가변 변수면 반복 전에 복사해, 본문이 `i`를 바꿔도 처음 고른 반복자를 돈다. `next`는 반복자 타입의 `Iterator` 구현에서 찾는다. 타입 매개변수면 단형화한 뒤의 실제 타입으로 찾는다.
 
-`s.iter_chars()`는 런타임 함수가 아니라 prelude의 구조체 값 `CharIter { s, pos: 0 }`로 바꾼다. 글자를 자르는 `next`는 prelude에 qylang으로 썼다.
+`s.iter_chars()`는 런타임 함수가 아니라 prelude의 구조체 값 `CharIter { s, pos: 0 }`로 바꾼다. 글자를 자르는 `next`는 prelude에 qylang으로 썼다. `s.find(f)`는 의미 분석이 prelude의 `__qy_str_find(s, f)` 호출로 바꾼다. 함수 값을 부르는 내장 메서드를 prelude에 쓰는 까닭은 [D11](../decisions/d11-fn-taking-builtins-in-prelude.md)에 있다.
 
 ## match
 

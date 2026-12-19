@@ -1,0 +1,12 @@
+// str.find의 에러
+import std.io
+
+fn main() {
+    let s = "abc"
+    let a = s.find(1)
+    let b = s.find(fn(c: int) => bool { true })
+    let c = s.find(fn(c) { 1 })
+    let d = s.find()
+    let e: int = s.find(fn(c) { true })
+    io.print(s.fnd(fn(c) { true }))
+}
