@@ -1,0 +1,54 @@
+// 문자열 이어 붙이기: 런타임이 버퍼 뒤에 이어 써도 값 타입 의미론이 그대로여야 한다
+import std.io
+
+fn main() {
+    // 이전 값을 복사해 둔 뒤 이어 붙인다. 복사본은 바뀌지 않는다
+    let mut a = "x" + "y"
+    let b = a
+    a += "1"
+    let c = b + "2"
+    io.print(a)
+    io.print(b)
+    io.print(c)
+
+    // 끝까지 자른 조각에 이어 붙인 뒤, 원래 값에 다시 이어 붙인다
+    let s = a.slice(0, a.len())
+    let t = s + "z"
+    a += "q"
+    io.print(t)
+    io.print(a)
+    io.print(s)
+
+    // 같은 값에서 두 갈래로 이어 붙인다
+    let base = "ab" + "c"
+    let left = base + "L"
+    let right = base + "R"
+    io.print(left + " " + right + " " + base)
+
+    // 여러 문자열을 번갈아 쌓는다
+    let mut p = ""
+    let mut q = ""
+    let mut r = ""
+    let mut u = ""
+    let mut v = ""
+    for i in 0..300 {
+        p += "p"
+        q += "q" + i.to_str()
+        r = r + "r"
+        u += "<" + (i % 10).to_str() + ">"
+        v += "v"
+    }
+    io.print(p.len())
+    io.print(q.len())
+    io.print(r.len())
+    io.print(u.slice(0, 9) + " " + u.len().to_str())
+    io.print(v.len())
+
+    // 한 글자씩 오래 쌓는다
+    let mut long = ""
+    for _ in 0..100000 {
+        long += "가"
+    }
+    io.print(long.len())
+    io.print(long.slice(299997, 300000))
+}
