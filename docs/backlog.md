@@ -47,7 +47,6 @@
 - **self-hosting:** 컴파일러를 qylang으로 다시 짠다([D2](decisions/d02-compiler-in-cpp20.md)).
 - **컴파일러 배포:** `cmake --install`로 만든 묶음([설치](development.md#설치))은 다른 기계로 옮길 수 있지만, LLVM 공유 라이브러리를 빌드한 기계의 경로로 동적 링크한다. LLVM을 정적으로 링크하거나 `libLLVM`을 묶음에 넣고 rpath로 찾게 하면, LLVM이 없는 기계에서도 쓸 수 있다. 어느 쪽이든 묶음이 수십~수백 MB로 커지므로(지금 묶음은 1MB 안팎이다), 지원할 OS, CPU와 함께 정한다. 릴리스 묶음은 [릴리스](development.md#릴리스) 워크플로가 만든다.
   - **C 컴파일러는 계속 있어야 한다:** 실행 파일을 링크하려면 macOS는 시스템 SDK(`libSystem`)가, Linux는 `crt1.o`와 libc 개발 파일이 있어야 한다. 둘 다 C 컴파일러(Xcode Command Line Tools, gcc)와 함께 설치되므로, LLVM의 `lld`를 넣어도 사용자가 설치할 것은 줄지 않는다. 줄이려면 Zig처럼 libc까지 묶음에 넣어야 한다.
-- **첫 릴리스 v0.1.0:** `release-prep` 브랜치를 main에 합친 뒤 [릴리스](development.md#릴리스) 절차대로 한다. 받는 사람은 LLVM 23과 C 컴파일러를 직접 설치해야 한다. LLVM을 묶음에 넣는 일은 위의 컴파일러 배포 항목이다.
 
 ## 런타임과 백엔드
 
