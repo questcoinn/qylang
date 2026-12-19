@@ -1,9 +1,9 @@
 tests/errors/attributes.qy:2:1: error: unknown attribute '@inline'
  2 | @inline
    | ^^^^^^^
-tests/errors/attributes.qy:7:1: error: unknown attribute '@deprecated'
- 7 | @deprecated("use total()") export fn sum(xs: [int]) => int {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/errors/attributes.qy:7:1: error: unknown attribute '@obsolete'
+ 7 | @obsolete("use total()") export fn sum(xs: [int]) => int {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
 tests/errors/attributes.qy:12:1: error: unknown attribute '@one'
  12 | @one
     | ^^^^

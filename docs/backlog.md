@@ -19,9 +19,6 @@
     - 표현은 함수 값과 같은 {함수 포인터, 환경} 쌍으로 정해 두었다([llvm.md](internals/llvm.md#함수-값)). 환경을 GC로 할당하고 잡은 값을 담는다
 - **상수 선언 문법:** 지금은 상수를 선언할 방법이 없다. 쓸 곳: `inf`·`NaN`(지금은 `0.0 / 0.0`처럼 계산으로만 만든다), JSON 예제의 바이트 값(`const QUOTE = 34`). 새 문법이라 에디터 문법(VS Code, tree-sitter)도 고쳐야 한다.
 - **모듈에 정의한 상수의 `import`, `export`:** 다른 모듈의 상수를 `math.INF`처럼 쓰거나 `import std.math.{INF}`로 골라 가져온다. 함수·타입과 같은 공개 범위 규칙을 따를지 정한다([modules.md](spec/modules.md)).
-- **속성 `@generic`, `@deprecated`:** [속성](spec/syntax.md#속성)에 더한다. `@inline`은 넣지 않는다. 함수를 펼칠지는 LLVM이 정한다.
-  - `@generic(T)`: 제네릭 타입에 트레잇을 구현할 때 타입 매개변수를 적는다(아래 "제네릭 타입에 트레잇 구현").
-  - `@deprecated("설명")`: 붙인 선언을 쓰는 곳에 경고를 낸다.
 - **제네릭 타입에 트레잇 구현:** `impl Show for Pair<int, str>`는 에러다. 배열과 `()`에도 구현할 수 없다([generics.md](spec/generics.md#트레잇)).
   - 범위: 타입 인자를 정한 타입(`Pair<int, str>`)과 모든 타입 인자(`Box<T>`)에 구현한다. 배열과 `()`는 넣지 않는다.
   - 트레잇 구현의 문법을 `for 타입 impl 트레잇 { }`으로 바꾸고 `impl 트레잇 for 타입`은 없앤다. 타입이 앞, `impl`이 뒤라 구조체에 붙은 `impl { }`과 같은 순서로 읽힌다. 붙은 `impl { }`은 그대로 둔다.

@@ -4,7 +4,7 @@ fn add(a: int, b: int) => int {
     a + b
 }
 
-@deprecated("use total()") export fn sum(xs: [int]) => int {
+@obsolete("use total()") export fn sum(xs: [int]) => int {
     0
 }
 

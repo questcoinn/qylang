@@ -1,0 +1,94 @@
+// @deprecated: 이름을 적은 곳마다 경고한다. @deprecated가 붙은 선언 안에서는 경고하지 않는다
+import modlib.old_api
+import modlib.old_api.{sum}
+import std.io
+
+@deprecated
+trait OldShow {
+    fn old_show(self) => str
+}
+
+// 붙은 선언 안: 메서드의 반환 타입과 리터럴에 Acct를 적어도 경고하지 않는다
+@deprecated("use Account")
+struct Acct {
+    n: int,
+} impl {
+    fn new() => Acct {
+        Acct { n: 0 }
+    }
+}
+
+struct Account {
+    @deprecated("use owner")
+    name: str,
+    owner: str,
+} impl {
+    @deprecated("use Account.open()")
+    fn make() => Account {
+        Account.open()
+    }
+
+    fn open() => Account {
+        Account { name: "", owner: "" }
+    }
+}
+
+enum Shape {
+    @deprecated("use Rect")
+    Square(int)
+    Rect(int, int)
+}
+
+@deprecated
+enum OldColor {
+    Red
+}
+
+impl OldShow for Shape {
+    fn old_show(self) => str {
+        "shape"
+    }
+}
+
+// 옛 함수가 다른 옛 함수를 써도 경고하지 않는다
+@deprecated
+fn old_area(s: Shape) => int {
+    let a: Acct = Acct.new()
+    match s {
+        Shape.Square(n) => n * n + a.n
+        Shape.Rect(w, h) => w * h
+    }
+}
+
+fn show_it<T: OldShow>(x: T) => str {
+    x.old_show()
+}
+
+fn main() {
+    io.print(sum([1, 2]))
+    io.print(old_api.sum([3]))
+    io.print(old_api.twice([1]))
+    let f = old_api.sum
+    io.print(f([4]))
+
+    let a: Acct = Acct.new()
+    io.print(a.n)
+
+    let mut b = Account.make()
+    b.name = "민지"
+    io.print(b.name)
+    let c = Account { name: "수아", owner: "수아" }
+    io.print(c.owner)
+
+    let s = Shape.Square(2)
+    match s {
+        Shape.Square(n) => io.print(n)
+        Shape.Rect(w, h) => io.print(w * h)
+    }
+    io.print(show_it(s))
+    io.print(old_area(Shape.Rect(1, 2)))
+    let color = OldColor.Red
+    if color == OldColor.Red {
+        io.print("빨강")
+    }
+}
