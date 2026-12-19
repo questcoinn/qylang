@@ -161,6 +161,18 @@ export struct CharIter {
     }
 }
 
+// s.find(조건): 조건을 만족하는 첫 글자의 바이트 위치. 컴파일러가 s.find(f)를 이 함수 호출로 바꾼다
+fn __qy_str_find(s: str, pred: fn(str) => bool) => Option<int> {
+    let mut at = 0
+    for c in s.iter_chars() {
+        if pred(c) {
+            return Some(at)
+        }
+        at += c.len()
+    }
+    None
+}
+
 for CharIter impl Iterator<str> {
     fn next(mut self) => Option<str> {
         if self.pos >= self.s.len() {

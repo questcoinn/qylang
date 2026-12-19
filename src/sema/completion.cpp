@@ -194,6 +194,10 @@ void Sema::complete_members(Type t) {
             for (Type p : sig->params) detail += ", " + type_name(p);
             detail += ")";
             if (sig->ret != Type::Unit) detail += " => " + type_name(sig->ret);
+        } else if (t == Type::Str && name == "find" && prog_.str_find_fn != kNoFn) {
+            // prelude의 __qy_str_find(s, 조건)이다. 첫 매개변수가 받는 값(self)이다
+            const FnDecl& f = prog_.fns[prog_.str_find_fn];
+            detail = "fn(self, " + type_name(f.param_types[1]) + ") => " + type_name(f.ret_type);
         }
         add_completion(name, Completion::Kind::Method, detail);
     }

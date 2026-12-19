@@ -557,6 +557,7 @@ struct Program {
     int result_enum = -1;
     int iterator_trait = -1;    // prelude의 Iterator 트레잇 번호 (TypeTable::traits의 번호)
     int char_iter_struct = -1;  // prelude의 CharIter 구조체 번호
+    FnId str_find_fn = kNoFn;   // prelude의 __qy_str_find. s.find(f)가 부른다
     FnId main_fn = kNoFn;
     std::vector<NameRef> name_refs;
     bool completion_found = false;  // 의미 분석이 kCompletionName을 만났는가

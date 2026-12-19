@@ -317,6 +317,12 @@ Type Sema::check_method_call(Expr& e, CallExpr& call, FieldExpr& field, bool bas
         return finish_call(e, call, *targs, true, "method '" + target.display_name() + "'");
     }
 
+    // s.find(조건)은 prelude의 __qy_str_find(s, 조건)을 부른다. 글자를 나누는 일을 CharIter와 같은 코드로 한다
+    if (recv == Type::Str && field.name == "find" && prog_.str_find_fn != kNoFn) {
+        call.fn = prog_.str_find_fn;
+        return finish_call(e, call, {}, true, "method 'find'");
+    }
+
     // 기본 타입의 내장 메서드
     if (auto sig = builtin_method(recv, field.name)) {
         call.builtin = sig->builtin;
@@ -445,7 +451,7 @@ std::vector<std::string> Sema::builtin_method_names(Type recv) const {
     for (const IntTypeName& n : kIntTypes) convs.push_back(std::string("to_") + n.name);
     if (recv == Type::Str) {
         std::vector<std::string> names = {"len",  "byte_at",  "slice",       "split", "split_whitespace", "lines",
-                                          "iter_chars", "trim", "contains", "starts_with", "hash", "to_int"};
+                                          "iter_chars", "trim", "contains", "starts_with", "find", "hash", "to_int"};
         names.insert(names.end(), convs.begin(), convs.end());
         names.insert(names.end(), {"to_f32", "to_f64"});
         return names;
@@ -527,6 +533,11 @@ bool Sema::check_args_loose(CallExpr& call) {
     bool diverges = false;
     for (ExprPtr& arg : call.args) {
         if (shallow(check_expr(*arg)) == Type::Never) diverges = true;
+        // 부를 대상을 모르면 익명 함수의 매개변수 타입을 정할 곳이 없다. 원인은 이미 알렸으므로
+        // 에러 타입으로 정해 "타입을 추론할 수 없다"가 함께 나오지 않게 한다
+        if (auto* l = std::get_if<LambdaExpr>(&arg->kind)) {
+            for (Type t : prog_.fns[l->fn].param_types) bind_leftover(t);
+        }
     }
     return diverges;
 }

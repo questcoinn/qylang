@@ -76,6 +76,7 @@ struct Point {
 | `trim() => str` | 앞뒤 ASCII 공백을 지운다 |
 | `contains(s) => bool` | `contains("")`는 true |
 | `starts_with(s) => bool` | `starts_with("")`는 true |
+| `find(조건) => Option<int>` | 조건(`fn(str) => bool`)을 만족하는 첫 글자의 바이트 위치. 없으면 `None`. 아래 참고 |
 | `to_int() => Option<int>` | 10진 정수로 읽는다. 앞에 `+`나 `-` 기호 하나를 붙일 수 있다(`"+5"`는 5). 앞뒤 공백은 허용하지 않고, 범위를 넘으면 `None` |
 | `to_i8()` ~ `to_u64() => Option<타입>` | `to_int()`와 같고, 그 정수 타입의 범위를 넘으면 `None`. `to_i64()`는 `to_int()`와 같다 |
 | `to_f64()`, `to_f32() => Option<타입>` | 실수로 읽는다. 아래 참고 |
@@ -89,6 +90,19 @@ struct Point {
 - 앞뒤 공백, 다른 글자가 있으면 `None`이다.
 - 범위를 넘으면 `inf`나 `-inf`가 되고(`"1e400"`), 0에 아주 가까우면 가장 가까운 값이 된다(`"1e-400"`은 `0.0`). 실수 계산이 넘치면 `inf`가 되는 것과 같은 규칙이다.
 - `to_f32()`는 `f32`에서 가장 가까운 값으로 읽는다.
+
+`find`는 글자를 앞에서부터 하나씩 조건에 넘긴다.
+
+```
+let line = "key=value"
+match line.find(fn(c) { c == "=" }) {
+    Some(i) => line.slice(0, i)     // "key"
+    None => line
+}
+```
+
+- 조건은 바이트가 아니라 글자(한 글자짜리 `str`)를 받는다. 돌려주는 위치는 바이트 단위다(`"가a,b"`에서 `,`는 4). `slice`, `byte_at`이 바이트 단위라 찾은 위치로 바로 자를 수 있다. `slice`는 원래 문자열을 가리키기만 하므로 찾고 자르는 동안 문자열을 복사하지 않는다.
+- 조건에는 익명 함수(`fn(c) { c == stop }`)나 최상위 함수(`is_space`)를 넘긴다([control-flow.md](control-flow.md#익명-함수)).
 
 `iter_chars()`가 주는 `CharIter`는 `Iterator<str>`를 구현한다.
 

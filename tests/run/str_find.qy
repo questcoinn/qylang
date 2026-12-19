@@ -1,0 +1,38 @@
+// str.find: 조건을 만족하는 첫 글자의 바이트 위치
+import std.io
+
+fn is_space(c: str) => bool {
+    c == " "
+}
+
+fn show(o: Option<int>) => str {
+    match o {
+        Some(i) => i.to_str()
+        None => "없음"
+    }
+}
+
+fn main() {
+    // 위치는 바이트 단위다: 가(3바이트) + a(1바이트) 다음
+    io.print(show("가a,b".find(fn(c) { c == "," })))
+    // 조건은 바이트가 아니라 글자를 하나씩 받는다
+    io.print(show("가a".find(fn(c) { c == "a" })))
+    io.print(show("한글".find(fn(c) { c == "글" })))
+    io.print(show("abc".find(fn(c) { c == "a" })))
+
+    // 찾지 못하면 None
+    io.print(show("abc".find(fn(c) { c == "z" })))
+    io.print(show("".find(fn(_c) { true })))
+
+    // 최상위 함수, 바깥 값을 잡은 익명 함수
+    io.print(show("hello world".find(is_space)))
+    let stop = "o"
+    io.print(show("hello".find(fn(c) { c == stop })))
+
+    // 찾고 자르기
+    let line = "key=value"
+    match line.find(fn(c) { c == "=" }) {
+        Some(i) => io.print(line.slice(0, i) + " / " + line.slice(i + 1, line.len()))
+        None => io.print("= 없음")
+    }
+}
