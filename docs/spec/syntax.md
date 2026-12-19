@@ -84,10 +84,10 @@ param      = [ "mut" ] IDENT ":" type
 struct_decl= "struct" IDENT [ generics ] "{" [ field { (","|NEWLINE) field } ] "}" [ impl_block ]
 enum_decl  = "enum" IDENT [ generics ] "{" [ variant { (","|NEWLINE) variant } ] "}" [ impl_block ]
 variant    = IDENT [ "(" type { "," type } ")" ]
-impl_block = "impl" "{" { fn_decl } "}"
+impl_block = "impl" "{" { [ "export" ] fn_decl } "}"
 trait_decl = "trait" IDENT "{" { "fn" IDENT "(" params ")" [ "=>" type ] } "}"
 impl_decl  = "impl" path "for" type "{" { fn_decl } "}"
-field      = IDENT ":" type
+field      = [ "export" ] IDENT ":" type
 type       = path [ "<" type { "," type } ">" ] | "[" type "]" | "(" ")"
            | "fn" "(" [ [ "mut" ] type { "," [ "mut" ] type } ] ")" [ "=>" type ]     함수 타입
 path       = IDENT [ "." IDENT ]                              모듈 이름.타입 이름

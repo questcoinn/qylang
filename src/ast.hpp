@@ -390,6 +390,7 @@ struct FnDecl {
     Span name_span;
     int module = 0;
     bool exported = false;
+    std::optional<Span> export_span;     // 메서드 앞의 export 위치. 트레잇 메서드에 붙였을 때 에러를 낸다
     std::vector<GenericParam> generics;  // 함수 자신의 타입 매개변수
     std::vector<Param> params;           // 메서드면 params[0]이 self
     std::optional<TypeExpr> ret;
@@ -419,6 +420,7 @@ struct FieldDecl {
     std::string name;
     Span name_span;
     TypeExpr type;
+    bool exported = false;  // export x: int. 없으면 구조체를 선언한 모듈 안에서만 쓴다
 };
 
 struct StructDecl {

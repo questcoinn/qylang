@@ -1,0 +1,64 @@
+// field_visibility.qy가 가져오는 모듈 (tests/run/modlib/account.qy와 같다)
+export struct Account {
+    export owner: str,
+    balance: int,
+} impl {
+    export fn open(owner: str) => Account {
+        let mut a = Account.blank()
+        a.owner = owner
+        a
+    }
+
+    // 정적 메서드도 export하지 않으면 이 모듈 안에서만 쓴다
+    fn blank() => Account {
+        Account { owner: "", balance: 0 }
+    }
+
+    export fn deposit(mut self, n: int) {
+        self.balance += self.checked(n)
+    }
+
+    export fn total(self) => int {
+        self.balance
+    }
+
+    // 음수는 0으로 본다. 이 모듈 안에서만 쓴다
+    fn checked(self, n: int) => int {
+        if n < 0 { 0 } else { n }
+    }
+}
+
+// 같은 모듈의 함수는 비공개 필드와 메서드를 쓸 수 있다
+export fn audit(a: Account) => str {
+    a.owner + ":" + a.balance.to_str() + ":" + a.checked(-5).to_str()
+}
+
+// 필드가 모두 공개라 다른 모듈에서 리터럴로 만들 수 있다
+export struct Point {
+    export x: int,
+    export y: int,
+}
+
+// 변형은 모두 공개다. 메서드는 export를 붙인 것만 공개다
+export enum Level {
+    Low
+    High(int)
+} impl {
+    export fn describe(self) => str {
+        match self {
+            Level.Low => "낮음"
+            Level.High(n) => "높음 " + n.to_str()
+        }
+    }
+}
+
+export trait Describe {
+    fn describe(self) => str
+}
+
+// 트레잇 구현의 메서드는 따로 공개하지 않는다
+impl Describe for Point {
+    fn describe(self) => str {
+        "(" + self.x.to_str() + ", " + self.y.to_str() + ")"
+    }
+}

@@ -29,4 +29,6 @@ fn main() {
     let shape = shapes.Shape.Circle(1)
     let q: Point = p
     io.print(q.x + shapes.area(shape))
+    let b = shapes.Box.new()
+    io.print(b.area())
 }

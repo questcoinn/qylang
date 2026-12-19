@@ -16,11 +16,11 @@ export struct Map<K: Hash + Eq, V> {
     slots: [int],
     count: int,
 } impl {
-    fn new() => Map<K, V> {
+    export fn new() => Map<K, V> {
         Map { entries: [], slots: [0; 16], count: 0 }
     }
 
-    fn len(self) => int {
+    export fn len(self) => int {
         self.count
     }
 
@@ -46,11 +46,11 @@ export struct Map<K: Hash + Eq, V> {
         self.slots[self.probe(key, key.hash())] - 1
     }
 
-    fn contains(self, key: K) => bool {
+    export fn contains(self, key: K) => bool {
         self.find(key) >= 0
     }
 
-    fn get(self, key: K) => Option<V> {
+    export fn get(self, key: K) => Option<V> {
         let i = self.find(key)
         if i < 0 {
             return None
@@ -59,7 +59,7 @@ export struct Map<K: Hash + Eq, V> {
     }
 
     // 값을 넣는다. 키가 이미 있으면 값을 바꾼다
-    fn set(mut self, key: K, value: V) {
+    export fn set(mut self, key: K, value: V) {
         let n = self.entries.len()
         let i = self.entry_or_insert(key, value)
         if i < n {
@@ -69,7 +69,7 @@ export struct Map<K: Hash + Eq, V> {
 
     // 키의 값을 f로 그 자리에서 바꾼다. 키가 없으면 default를 넣고 바꾼다.
     // get과 set으로 쓰면 키를 두 번 찾고 값을 복사한다. 여기서는 한 번 찾고 복사하지 않는다
-    fn update(mut self, key: K, default: V, f: fn(mut V)) {
+    export fn update(mut self, key: K, default: V, f: fn(mut V)) {
         let i = self.entry_or_insert(key, default)
         f(mut self.entries[i].value)
     }
@@ -93,7 +93,7 @@ export struct Map<K: Hash + Eq, V> {
     }
 
     // 키를 지우고 그 값을 돌려준다. 없었으면 None
-    fn remove(mut self, key: K) => Option<V> {
+    export fn remove(mut self, key: K) => Option<V> {
         let i = self.find(key)
         if i < 0 {
             return None
@@ -104,7 +104,7 @@ export struct Map<K: Hash + Eq, V> {
     }
 
     // 살아 있는 키를 넣은 순서대로
-    fn keys(self) => [K] {
+    export fn keys(self) => [K] {
         let mut out: [K] = []
         for e in self.entries {
             if e.hash >= 0 {

@@ -2,7 +2,7 @@
 
 ```
 // geometry/point.qy
-export struct Point { x: int, y: int }
+export struct Point { export x: int, export y: int }
 
 export fn origin() => Point {
     Point { x: 0, y: 0 }
@@ -54,10 +54,46 @@ fn main() {
 
 ## 공개 범위
 
-- 기본은 비공개다. 다른 모듈에 공개할 선언에는 `export`를 붙인다.
-- `export struct`, `export enum`, `export trait`은 타입을 통째로 공개한다. 필드, 메서드, 변형이 모두 공개되고 필드별로 숨기는 방법은 없다.
+```
+// bank.qy
+export struct Account {
+    export owner: str,
+    balance: int,                 // 이 모듈 안에서만 쓴다
+} impl {
+    export fn open(owner: str) => Account {
+        Account { owner, balance: 0 }
+    }
+
+    export fn total(self) => int {
+        self.balance
+    }
+
+    fn checked(self, n: int) => int {   // 이 모듈 안에서만 쓴다
+        if n < 0 { 0 } else { n }
+    }
+}
+
+// main.qy
+import bank
+
+fn main() {
+    let a = bank.Account.open("민지")
+    a.owner                       // 된다
+    a.total()                     // 된다
+    a.balance                     // 에러: 비공개 필드
+    a.checked(1)                  // 에러: 비공개 메서드
+    bank.Account { owner: "수아", balance: 5 }   // 에러: 비공개 필드가 있다
+}
+```
+
+- 기본은 비공개다. 다른 모듈에 공개할 선언에는 `export`를 붙인다. 선언, 구조체 필드, 메서드가 모두 같은 규칙을 따른다.
+- `export struct`, `export enum`, `export trait`은 타입 이름을 공개한다. 필드와 메서드는 따로 `export`를 붙여 하나씩 공개한다(`export x: int`, `export fn get(self)`).
+- 비공개 필드와 메서드는 선언한 모듈(파일) 안이면 어디서나 쓸 수 있다. 그 타입의 메서드가 아닌 함수나 다른 타입의 메서드도 쓸 수 있다. 비공개 함수와 타입이 같은 모듈 안에서 보이는 것과 같은 단위다.
+- 비공개 필드는 다른 모듈에서 읽을 수도 바꿀 수도 없다. 읽기만 공개하는 방법은 없다. 읽게 하려면 값을 돌려주는 공개 메서드를 둔다(위의 `total`).
+- 비공개 필드가 하나라도 있는 구조체는 다른 모듈에서 리터럴로 만들 수 없다. 숨긴 필드는 밖에서 이름을 쓸 수 없어 값을 줄 수도 없기 때문이다. 그 모듈이 공개한 함수나 정적 메서드로 만든다(위의 `Account.open`). 그래서 모듈은 잘못된 값이 밖에서 만들어지는 것을 막을 수 있다.
+- 열거형의 변형은 `export enum`이면 모두 공개다. 다른 모듈에서 `match`할 때 모든 변형을 다뤄야 하는데, 숨긴 변형이 있으면 빠짐없이 다룰 방법이 없기 때문이다.
 - 함수는 `export fn`으로 하나씩 공개한다.
-- 트레잇 구현은 따로 공개하지 않는다([generics.md](generics.md#트레잇)).
+- 트레잇 구현은 따로 공개하지 않는다([generics.md](generics.md#트레잇)). 트레잇 선언과 트레잇 구현 안의 메서드에도 `export`를 붙이지 않는다. 붙이면 에러다. 트레잇이 보이면 그 메서드도 쓸 수 있어야 하기 때문이다.
 
 ## prelude
 

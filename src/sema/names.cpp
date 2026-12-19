@@ -1,4 +1,6 @@
 // 의미 분석: 이름 해석: 최상위 이름, 모듈, 타입 표기, 이름 경로. Sema 클래스 선언은 sema_impl.hpp에 있다.
+#include <algorithm>
+
 #include "sema_impl.hpp"
 
 namespace qy::sema {
@@ -45,6 +47,24 @@ bool Sema::item_exported(const Item& item) const {
         case Item::Kind::Fn: return prog_.fns[item.id].exported;
     }
     return false;
+}
+
+// 구조체·열거형의 필드나 메서드를 지금 모듈에서 쓸 수 있는가. export했거나 선언한 모듈 안이면 쓴다
+bool Sema::member_visible(int decl_module, bool exported) const { return exported || decl_module == module_; }
+
+// 비공개 필드·메서드 에러의 도움말
+std::string Sema::private_help(int decl_module) const {
+    return "without 'export' it can only be used in module '" + prog_.modules[decl_module].path + "'";
+}
+
+// 지금 모듈에서 쓸 수 있는 메서드 이름 (이름 제안용)
+std::vector<std::string> Sema::visible_method_names(const std::unordered_map<std::string, int>& methods) const {
+    std::vector<std::string> names;
+    for (const auto& [name, fn] : methods) {
+        if (member_visible(prog_.fns[fn].module, prog_.fns[fn].exported)) names.push_back(name);
+    }
+    std::sort(names.begin(), names.end());
+    return names;
 }
 
 // 다른 모듈의 선언. 없거나 공개되지 않았으면 에러를 보고하고 nullopt

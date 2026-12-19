@@ -1,7 +1,8 @@
 // 5단계: 모듈. 이 파일의 모듈 경로는 geometry.point
+// 필드도 export를 붙여야 다른 모듈에서 읽고 쓴다
 export struct Point {
-    x: int,
-    y: int,
+    export x: int,
+    export y: int,
 }
 
 export fn origin() => Point {

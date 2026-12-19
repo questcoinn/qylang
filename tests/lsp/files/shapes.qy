@@ -10,3 +10,25 @@ export fn area(s: Shape) => int {
         Shape.Square(w) => w * w
     }
 }
+
+// 공개 필드·메서드와 비공개 필드·메서드. 자동 완성은 공개한 것만 보여 준다
+export struct Box {
+    export label: str,
+    size: int,
+} impl {
+    export fn new() => Box {
+        Box.blank()
+    }
+
+    fn blank() => Box {
+        Box { label: "", size: 0 }
+    }
+
+    export fn area(self) => int {
+        self.size * self.size
+    }
+
+    fn grow(mut self) {
+        self.size += 1
+    }
+}

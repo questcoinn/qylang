@@ -122,8 +122,9 @@ void Sema::complete_path(const PathRes& base) {
     prog_.completion_found = true;
     auto add_static = [&](const std::unordered_map<std::string, int>& methods) {
         for (const auto& [name, fn] : methods) {
-            if (prog_.fns[fn].self_kind == SelfKind::None) {
-                add_completion(name, Completion::Kind::Method, fn_detail(prog_.fns[fn]));
+            const FnDecl& f = prog_.fns[fn];
+            if (f.self_kind == SelfKind::None && member_visible(f.module, f.exported)) {
+                add_completion(name, Completion::Kind::Method, fn_detail(f));
             }
         }
     };
@@ -160,6 +161,7 @@ void Sema::complete_members(Type t) {
     if (t.is_struct()) {
         const StructDef& def = tt_.sdef(t);
         for (size_t i = 0; i < def.fields.size(); ++i) {
+            if (!member_visible(def.module, def.fields[i].exported)) continue;
             add_completion(def.fields[i].name, Completion::Kind::Field,
                            type_name(tt_.field_type(t, static_cast<int>(i))));
         }
@@ -167,8 +169,9 @@ void Sema::complete_members(Type t) {
     if (t.is_adt()) {
         const auto& methods = t.is_enum() ? tt_.edef(t).methods : tt_.sdef(t).methods;
         for (const auto& [name, fn] : methods) {
-            if (prog_.fns[fn].self_kind != SelfKind::None) {
-                add_completion(name, Completion::Kind::Method, fn_detail(prog_.fns[fn]));
+            const FnDecl& f = prog_.fns[fn];
+            if (f.self_kind != SelfKind::None && member_visible(f.module, f.exported)) {
+                add_completion(name, Completion::Kind::Method, fn_detail(f));
             }
         }
     }

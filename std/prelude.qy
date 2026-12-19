@@ -7,7 +7,7 @@ export enum Option<T> {
     None
 } impl {
     // 값을 꺼낸다. None이면 패닉한다
-    fn unwrap(self) => T {
+    export fn unwrap(self) => T {
         match self {
             Some(v) => v
             None => panic("called unwrap() on a None value")
@@ -15,21 +15,21 @@ export enum Option<T> {
     }
 
     // 값을 꺼낸다. None이면 default를 돌려준다
-    fn unwrap_or(self, default: T) => T {
+    export fn unwrap_or(self, default: T) => T {
         match self {
             Some(v) => v
             None => default
         }
     }
 
-    fn is_some(self) => bool {
+    export fn is_some(self) => bool {
         match self {
             Some(_) => true
             None => false
         }
     }
 
-    fn is_none(self) => bool {
+    export fn is_none(self) => bool {
         !self.is_some()
     }
 }
@@ -40,7 +40,7 @@ export enum Result<T, E> {
     Err(E)
 } impl {
     // 성공한 값을 꺼낸다. Err이면 패닉한다
-    fn unwrap(self) => T {
+    export fn unwrap(self) => T {
         match self {
             Ok(v) => v
             Err(_) => panic("called unwrap() on an Err value")
@@ -48,21 +48,21 @@ export enum Result<T, E> {
     }
 
     // 성공한 값을 꺼낸다. Err이면 default를 돌려준다
-    fn unwrap_or(self, default: T) => T {
+    export fn unwrap_or(self, default: T) => T {
         match self {
             Ok(v) => v
             Err(_) => default
         }
     }
 
-    fn is_ok(self) => bool {
+    export fn is_ok(self) => bool {
         match self {
             Ok(_) => true
             Err(_) => false
         }
     }
 
-    fn is_err(self) => bool {
+    export fn is_err(self) => bool {
         !self.is_ok()
     }
 }
@@ -155,7 +155,7 @@ export struct CharIter {
     pos: int,  // 다음 글자의 바이트 위치
 } impl {
     // 다음 글자를 위치를 옮기지 않고 돌려준다
-    fn peek(self) => Option<str> {
+    export fn peek(self) => Option<str> {
         let mut ahead = self
         ahead.next()
     }

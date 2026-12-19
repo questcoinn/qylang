@@ -80,7 +80,7 @@ void Sema::check_fn(FnDecl& fn) {
 std::string Sema::no_return_type_help(const FnDecl& fn, Type body) const {
     if (fn.name == "main" && fn.module == 0 && !fn.is_method()) return {};  // main은 값을 돌려줄 수 없다
     std::string why = fn.owner_kind == OwnerKind::TraitImpl ? "methods that implement a trait need a written return type; "
-                      : fn.is_method()                       ? "methods of exported types need a written return type; "
+                      : fn.is_method()                       ? "exported methods need a written return type; "
                       : fn.exported                          ? "exported functions need a written return type; "
                                                              : "";
     return why + "write it after the parameters: => " + type_name(body);
