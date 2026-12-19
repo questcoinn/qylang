@@ -281,3 +281,51 @@ export struct Account {
             (self_parameter
               (self)))
           (block))))))
+
+================================================================================
+Attributes
+================================================================================
+
+@one
+@two(T) @three(K, "설명")
+export struct Account {
+    @field export owner: str,
+} impl {
+    @method
+    fn check(self) {
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (attribute
+      (identifier))
+    (attribute
+      (identifier)
+      (identifier))
+    (attribute
+      (identifier)
+      (identifier)
+      (string
+        (string_content)))
+    (visibility)
+    (type_identifier)
+    (field_declaration_list
+      (field_declaration
+        (attribute
+          (identifier))
+        (visibility)
+        (field_identifier)
+        (type_identifier)))
+    (impl_block
+      (declaration_list
+        (function_declaration
+          (attribute
+            (identifier))
+          (identifier)
+          (parameters
+            (self_parameter
+              (self)))
+          (block))))))

@@ -6,6 +6,10 @@
 import std.io
 // <- keyword.control.import.qy
 
+@deprecated("use circle_area")
+// <- punctuation.definition.decorator.qy
+// ^^^^^^^^ entity.name.function.decorator.qy
+//          ^^^^^^^^^^^^^^^^^ string.quoted.double.qy
 export fn area(r: f64) => f64 {
 // <- storage.modifier.qy
 //     ^^ storage.type.function.qy

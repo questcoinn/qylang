@@ -1,0 +1,21 @@
+// 속성의 문법 에러
+@deprecated(1)
+fn a() {
+}
+
+@deprecated("x {a}")
+fn b() {
+}
+
+export @inline fn c() {
+}
+
+@inline
+import std.io
+
+fn main() {
+    @inline
+    let x = 1
+}
+
+@inline(

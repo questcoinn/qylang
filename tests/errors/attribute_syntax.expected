@@ -1,0 +1,19 @@
+tests/errors/attribute_syntax.qy:2:13: error: expected a name or a string in attribute arguments, found integer '1'
+ 2 | @deprecated(1)
+   |             ^
+tests/errors/attribute_syntax.qy:6:13: error: string interpolation cannot be used in attribute arguments
+ 6 | @deprecated("x {a}")
+   |             ^^^^
+tests/errors/attribute_syntax.qy:10:8: error: attributes must be written before 'export' (e.g. @name export fn ...)
+ 10 | export @inline fn c() {
+    |        ^
+tests/errors/attribute_syntax.qy:13:1: error: attributes can only be placed on declarations, not on import
+ 13 | @inline
+    | ^^^^^^^
+tests/errors/attribute_syntax.qy:17:5: error: attributes can only be placed on declarations, not on statements
+ 17 |     @inline
+    |     ^
+tests/errors/attribute_syntax.qy:22:1: error: expected a name or a string in attribute arguments, found end of file
+ 22 | 
+    | ^
+aborting due to 6 errors

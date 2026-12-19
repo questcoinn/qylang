@@ -1,0 +1,43 @@
+tests/errors/attributes.qy:2:1: error: unknown attribute '@inline'
+ 2 | @inline
+   | ^^^^^^^
+tests/errors/attributes.qy:7:1: error: unknown attribute '@deprecated'
+ 7 | @deprecated("use total()") export fn sum(xs: [int]) => int {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/errors/attributes.qy:12:1: error: unknown attribute '@one'
+ 12 | @one
+    | ^^^^
+tests/errors/attributes.qy:13:1: error: unknown attribute '@two'
+ 13 | @two(T) @three(K, V, "설명")
+    | ^^^^^^^
+tests/errors/attributes.qy:13:9: error: unknown attribute '@three'
+ 13 | @two(T) @three(K, V, "설명")
+    |         ^^^^^^^^^^^^^^^^^^^^
+tests/errors/attributes.qy:15:5: error: unknown attribute '@field_attr'
+ 15 |     @field_attr
+    |     ^^^^^^^^^^^
+tests/errors/attributes.qy:19:5: error: unknown attribute '@method_attr'
+ 19 |     @method_attr
+    |     ^^^^^^^^^^^^
+tests/errors/attributes.qy:25:1: error: unknown attribute '@enum_attr'
+ 25 | @enum_attr
+    | ^^^^^^^^^^
+tests/errors/attributes.qy:27:5: error: unknown attribute '@variant_attr'
+ 27 |     @variant_attr
+    |     ^^^^^^^^^^^^^
+tests/errors/attributes.qy:32:1: error: unknown attribute '@trait_attr'
+ 32 | @trait_attr
+    | ^^^^^^^^^^^
+tests/errors/attributes.qy:34:5: error: unknown attribute '@trait_method_attr'
+ 34 |     @trait_method_attr
+    |     ^^^^^^^^^^^^^^^^^^
+tests/errors/attributes.qy:38:1: error: unknown attribute '@impl_attr'
+ 38 | @impl_attr
+    | ^^^^^^^^^^
+tests/errors/attributes.qy:40:5: error: unknown attribute '@impl_method_attr'
+ 40 |     @impl_method_attr
+    |     ^^^^^^^^^^^^^^^^^
+tests/errors/attributes.qy:47:1: error: unknown attribute '@alow'
+ 47 | @alow(unused)
+    | ^^^^^^^^^^^^^
+aborting due to 14 errors

@@ -97,6 +97,7 @@ void Sema::run() {
     tt_.traits.push_back(TraitDef{"Eq", {}, -1, true, {}, {}});
     tt_.traits.push_back(TraitDef{"Hash", {}, -1, true, {}, {{"hash", -1}}});
 
+    check_attributes();
     declare_items();
     build_import_tables();
     resolve_type_decls();

@@ -197,33 +197,95 @@ private:
 
     // ---- 선언 ----
 
+    // @이름, @이름(인자, ...). 여러 개는 같은 줄에 띄어 쓰거나 줄을 바꿔 쓴다. 속성 뒤의 줄바꿈은 건너뛴다
+    std::vector<Attribute> parse_attributes() {
+        std::vector<Attribute> attrs;
+        while (check(TokenKind::At)) {
+            const Token& at = advance();
+            const Token& name = expect(TokenKind::Ident, "attribute name");
+            Attribute attr{std::string(name.text), Span{at.span.start, name.span.end}, {}};
+            if (match(TokenKind::LParen)) {
+                if (!check(TokenKind::RParen)) {
+                    do {
+                        attr.args.push_back(parse_attribute_arg());
+                    } while (match(TokenKind::Comma));
+                }
+                attr.span.end = expect(TokenKind::RParen, "')'").span.end;
+            }
+            attrs.push_back(std::move(attr));
+            skip_newlines();
+        }
+        return attrs;
+    }
+
+    // 속성의 인자는 이름과 문자열 리터럴만 받는다. 식을 받으면 언제 계산할지 정해야 하는데 쓸 곳이 없다
+    AttributeArg parse_attribute_arg() {
+        const Token& tok = peek();
+        if (tok.kind == TokenKind::Ident) {
+            advance();
+            return AttributeArg{false, std::string(tok.text), tok.span};
+        }
+        if (tok.kind == TokenKind::Str) {
+            advance();
+            return AttributeArg{true, decode_string_literal(tok.text), tok.span};
+        }
+        if (tok.kind == TokenKind::StrHead) fail(tok, "string interpolation cannot be used in attribute arguments");
+        fail(tok, "expected a name or a string in attribute arguments, found " + describe(tok));
+    }
+
+    // 선언 앞의 export. 속성은 export보다 앞에 쓴다
+    std::optional<Span> parse_export() {
+        if (!check(TokenKind::KwExport)) return std::nullopt;
+        Span span = advance().span;
+        if (check(TokenKind::At)) fail(peek(), "attributes must be written before 'export' (e.g. @name export fn ...)");
+        return span;
+    }
+
     void parse_top_level() {
+        std::vector<Attribute> attrs = parse_attributes();
         if (check(TokenKind::KwImport)) {
+            if (!attrs.empty()) fail(peek(), attrs[0].span, "attributes can only be placed on declarations, not on import");
             parse_import();
             return;
         }
-        bool exported = false;
-        Span export_span{};
-        if (check(TokenKind::KwExport)) {
-            export_span = advance().span;
-            exported = true;
-        }
+        std::optional<Span> export_span = parse_export();
+        bool exported = export_span.has_value();
         switch (peek().kind) {
-            case TokenKind::KwStruct: parse_struct(exported); return;
-            case TokenKind::KwEnum: parse_enum(exported); return;
-            case TokenKind::KwTrait: parse_trait(exported); return;
+            case TokenKind::KwStruct: {
+                size_t id = prog_.structs.size();
+                parse_struct(exported);
+                prog_.structs[id].attributes = std::move(attrs);
+                return;
+            }
+            case TokenKind::KwEnum: {
+                size_t id = prog_.enums.size();
+                parse_enum(exported);
+                prog_.enums[id].attributes = std::move(attrs);
+                return;
+            }
+            case TokenKind::KwTrait: {
+                size_t id = prog_.traits.size();
+                parse_trait(exported);
+                prog_.traits[id].attributes = std::move(attrs);
+                return;
+            }
             case TokenKind::KwFn: {
                 FnDecl fn = parse_fn(OwnerKind::None, "", -1);
                 fn.exported = exported;
+                fn.attributes = std::move(attrs);
                 prog_.fns.push_back(std::move(fn));
                 return;
             }
-            case TokenKind::KwImpl:
-                if (exported) diag_.error(export_span, "impl cannot be exported (trait implementations are not exported separately)");
+            case TokenKind::KwImpl: {
+                if (exported) diag_.error(*export_span, "impl cannot be exported (trait implementations are not exported separately)");
+                size_t id = prog_.impls.size();
                 parse_impl();
+                prog_.impls[id].attributes = std::move(attrs);
                 return;
+            }
             default:
                 if (exported) fail(peek(), "expected fn, struct, enum, or trait after export, found " + describe(peek()));
+                if (!attrs.empty()) fail(peek(), "expected a declaration after attributes, found " + describe(peek()));
                 fail(peek(), "only functions, structs, enums, traits, impl, and import are allowed at the top level, found " +
                                  describe(peek()));
         }
@@ -455,10 +517,12 @@ private:
         decl.generics = parse_generics();
         expect(TokenKind::LBrace, "'{'");
         parse_separated_items("fields", [&] {
-            bool field_exported = match(TokenKind::KwExport);
+            std::vector<Attribute> attrs = parse_attributes();
+            bool field_exported = parse_export().has_value();
             const Token& fname = expect(TokenKind::Ident, "field name");
             expect(TokenKind::Colon, "':'");
-            decl.fields.push_back(FieldDecl{std::string(fname.text), fname.span, parse_type(), field_exported});
+            decl.fields.push_back(
+                FieldDecl{std::string(fname.text), fname.span, parse_type(), field_exported, std::move(attrs)});
         });
         int id = static_cast<int>(prog_.structs.size());
         prog_.structs.push_back(std::move(decl));
@@ -477,8 +541,9 @@ private:
         decl.generics = parse_generics();
         expect(TokenKind::LBrace, "'{'");
         parse_separated_items("variants", [&] {
+            std::vector<Attribute> attrs = parse_attributes();
             const Token& vname = expect(TokenKind::Ident, "variant name");
-            VariantDecl v{std::string(vname.text), vname.span, {}};
+            VariantDecl v{std::string(vname.text), vname.span, {}, std::move(attrs)};
             if (match(TokenKind::LParen)) {
                 if (!check(TokenKind::RParen)) {
                     do {
@@ -508,8 +573,8 @@ private:
     void parse_methods(OwnerKind kind, const std::string& owner, int owner_decl, std::vector<FnId>* ids = nullptr) {
         skip_newlines();
         while (!check(TokenKind::RBrace) && !check(TokenKind::Eof)) {
-            std::optional<Span> export_span;
-            if (check(TokenKind::KwExport)) export_span = advance().span;
+            std::vector<Attribute> attrs = parse_attributes();
+            std::optional<Span> export_span = parse_export();
             if (!check(TokenKind::KwFn)) {
                 fail(peek(), "expected a method (fn) in impl block, found " + describe(peek()));
             }
@@ -517,6 +582,7 @@ private:
             prog_.fns.push_back(parse_fn(kind, owner, owner_decl));
             prog_.fns.back().exported = export_span.has_value();
             prog_.fns.back().export_span = export_span;
+            prog_.fns.back().attributes = std::move(attrs);
             skip_newlines();
         }
         expect(TokenKind::RBrace, "'}'");
@@ -536,14 +602,15 @@ private:
         expect(TokenKind::LBrace, "'{'");
         skip_newlines();
         while (!check(TokenKind::RBrace) && !check(TokenKind::Eof)) {
-            std::optional<Span> export_span;
-            if (check(TokenKind::KwExport)) export_span = advance().span;
+            std::vector<Attribute> attrs = parse_attributes();
+            std::optional<Span> export_span = parse_export();
             if (!check(TokenKind::KwFn)) {
                 fail(peek(), "expected a method declaration (fn) in trait, found " + describe(peek()));
             }
             decl.methods.push_back(static_cast<FnId>(prog_.fns.size()));
             prog_.fns.push_back(parse_fn(OwnerKind::Trait, decl.name, id, /*needs_body=*/false));
             prog_.fns.back().export_span = export_span;
+            prog_.fns.back().attributes = std::move(attrs);
             if (!match(TokenKind::Newline) && !check(TokenKind::RBrace)) fail_unexpected("newline after method declaration");
             skip_newlines();
         }
@@ -612,6 +679,7 @@ private:
     Stmt parse_stmt_body() {
         const Token& start = peek();
         switch (start.kind) {
+            case TokenKind::At: fail(start, "attributes can only be placed on declarations, not on statements");
             case TokenKind::KwLet: return parse_let();
             case TokenKind::KwWhile: return parse_while();
             case TokenKind::KwFor: return parse_for();

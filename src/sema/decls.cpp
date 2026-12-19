@@ -473,4 +473,23 @@ void Sema::check_main() {
     if (!main_fn.generics.empty()) diag_.error(main_fn.generics[0].span, "main cannot have type parameters");
 }
 
+// 속성. 정의된 속성이 없으므로 모두 모르는 속성이다 (docs/spec/syntax.md#속성).
+// 모르는 속성을 그냥 넘기면 이름을 잘못 쳐도 아무 일도 일어나지 않아 원인을 찾기 어렵다
+void Sema::check_attributes() {
+    auto check = [&](const std::vector<Attribute>& attrs) {
+        for (const Attribute& a : attrs) diag_.error(a.span, "unknown attribute '@" + a.name + "'");
+    };
+    for (const FnDecl& fn : prog_.fns) check(fn.attributes);
+    for (const StructDecl& s : prog_.structs) {
+        check(s.attributes);
+        for (const FieldDecl& f : s.fields) check(f.attributes);
+    }
+    for (const EnumDecl& e : prog_.enums) {
+        check(e.attributes);
+        for (const VariantDecl& v : e.variants) check(v.attributes);
+    }
+    for (const TraitDecl& t : prog_.traits) check(t.attributes);
+    for (const ImplDecl& i : prog_.impls) check(i.attributes);
+}
+
 }  // namespace qy::sema

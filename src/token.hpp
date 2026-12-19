@@ -57,6 +57,7 @@ enum class TokenKind {
     DotDot,    // .. (for 범위)
     Semicolon, // ; ([값; 개수] 배열 리터럴에서만 쓴다)
     Comma,
+    At,  // @ (속성)
     Colon,
     FatArrow,  // => (반환 타입, match 팔)
     Pipe,      // | (match 패턴 묶기)

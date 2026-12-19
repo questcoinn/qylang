@@ -1,7 +1,7 @@
 tests/errors/error_order.qy:4:17: error: expected expression, found ')'
  4 |     io.print(1 +)
    |                 ^
-tests/errors/error_order.qy:5:16: error: unknown character '@'
- 5 |     io.print(2 @ 3)
+tests/errors/error_order.qy:5:16: error: unknown character '$'
+ 5 |     io.print(2 $ 3)
    |                ^
 aborting due to 2 errors

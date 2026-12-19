@@ -2,5 +2,5 @@ import std.io
 
 fn main() {
     io.print(1 +)
-    io.print(2 @ 3)
+    io.print(2 $ 3)
 }

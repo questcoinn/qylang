@@ -382,6 +382,20 @@ struct LocalInfo {
 
 enum class SelfKind { None, Value, Mut };
 
+// 속성의 인자 하나: 이름(T) 또는 문자열 리터럴("설명")
+struct AttributeArg {
+    bool is_string = false;
+    std::string text;  // 이름, 또는 문자열의 값
+    Span span;
+};
+
+// 선언 앞의 @이름(인자, ...) (docs/spec/syntax.md#속성)
+struct Attribute {
+    std::string name;
+    Span span;  // @부터 닫는 괄호까지
+    std::vector<AttributeArg> args;
+};
+
 // 메서드가 어디에 붙어 있는가
 enum class OwnerKind { None, Struct, Enum, Trait, TraitImpl };
 
@@ -396,6 +410,7 @@ struct FnDecl {
     std::optional<TypeExpr> ret;
     Block body;
     bool has_body = true;  // 트레잇 선언 안의 메서드는 본문이 없다
+    std::vector<Attribute> attributes;
 
     OwnerKind owner_kind = OwnerKind::None;
     std::string owner;    // 메서드면 타입(또는 트레잇) 이름. 에러 메시지용
@@ -421,6 +436,7 @@ struct FieldDecl {
     Span name_span;
     TypeExpr type;
     bool exported = false;  // export x: int. 없으면 구조체를 선언한 모듈 안에서만 쓴다
+    std::vector<Attribute> attributes;
 };
 
 struct StructDecl {
@@ -430,12 +446,14 @@ struct StructDecl {
     bool exported = false;
     std::vector<GenericParam> generics;
     std::vector<FieldDecl> fields;
+    std::vector<Attribute> attributes;
 };
 
 struct VariantDecl {
     std::string name;
     Span name_span;
     std::vector<TypeExpr> payload;
+    std::vector<Attribute> attributes;
 };
 
 struct EnumDecl {
@@ -445,6 +463,7 @@ struct EnumDecl {
     bool exported = false;
     std::vector<GenericParam> generics;
     std::vector<VariantDecl> variants;
+    std::vector<Attribute> attributes;
 };
 
 struct TraitDecl {
@@ -454,6 +473,7 @@ struct TraitDecl {
     bool exported = false;
     std::vector<GenericParam> generics;  // trait Source<T>의 T
     std::vector<FnId> methods;  // 본문 없는 메서드 선언
+    std::vector<Attribute> attributes;
 };
 
 // impl Show for Point { ... }
@@ -463,6 +483,7 @@ struct ImplDecl {
     Span span;
     int module = 0;
     std::vector<FnId> methods;
+    std::vector<Attribute> attributes;
 };
 
 struct ImportedName {

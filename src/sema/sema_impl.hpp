@@ -91,6 +91,7 @@ private:
     void check_recursive_structs();
     void resolve_impl_targets();
     void collect_signatures();
+    void check_attributes();
     void check_field_method_names();
     void check_impls();
     std::string signature_text(const FnDecl& fn, const std::vector<Type>& trait_args = {});

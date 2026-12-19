@@ -50,6 +50,7 @@ std::string describe(TokenKind kind) {
         case TokenKind::DotDot: return "'..'";
         case TokenKind::Semicolon: return "';'";
         case TokenKind::Comma: return "','";
+        case TokenKind::At: return "'@'";
         case TokenKind::Colon: return "':'";
         case TokenKind::FatArrow: return "'=>'";
         case TokenKind::Arrow: return "'->'";
@@ -301,6 +302,7 @@ private:
             case '.': kind = TokenKind::Dot; break;
             case ';': kind = TokenKind::Semicolon; break;
             case ',': kind = TokenKind::Comma; break;
+            case '@': kind = TokenKind::At; break;
             case ':': kind = TokenKind::Colon; break;
             case '+': kind = TokenKind::Plus; break;
             case '-': kind = TokenKind::Minus; break;

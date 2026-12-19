@@ -5,6 +5,9 @@ import std.io
 // a comment
 // <- comment
 
+@deprecated("use circle_area")
+// <- attribute
+// ^^^^^^^^^ attribute
 export fn area(r: f64, mut n: int) => f64 {
 // <- keyword.modifier
 //     ^^ keyword
