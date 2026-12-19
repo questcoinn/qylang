@@ -235,19 +235,20 @@ public:
         root_ = fs::path(entry_path).parent_path();
         // 시작 파일이 표준 라이브러리 파일이면(에디터에서 std/io.qy를 열 때) 그 std 모듈로 읽는다.
         // 사용자 모듈로 읽으면 내부 함수(__qy_*)를 쓸 수 없고, prelude는 두 번 읽혀 Option이 둘이 된다
+        std_dir_ = fs::absolute(std_dir()).lexically_normal();
         std::optional<std::string> std_name = std_module_name(entry_path);
-        int main_module = std_name ? add_module("std." + *std_name, "std/" + *std_name + ".qy", entry_text, true)
+        int main_module = std_name ? add_module("std." + *std_name, std_display(*std_name), entry_text, true)
                                    : add_module("main", entry_path, entry_text, false);
         int prelude_module = main_module;
         if (std_name != "prelude") {
-            std::string prelude_path = (fs::path(std_dir()) / "prelude.qy").string();
+            std::string prelude_path = (std_dir_ / "prelude.qy").string();
             std::optional<std::string> prelude = read(prelude_path);
             if (!prelude) {
                 error = "cannot find standard library: " + prelude_path;
                 std_missing_ = true;
                 return false;
             }
-            prelude_module = add_module("std.prelude", "std/prelude.qy", *prelude, true);
+            prelude_module = add_module("std.prelude", std_display("prelude"), *prelude, true);
         }
         prog_.modules[prelude_module].is_prelude = true;
         resolve_imports(prelude_module);
@@ -256,12 +257,26 @@ public:
     }
 
 private:
-    // path가 표준 라이브러리 폴더 바로 안의 .qy 파일이면 모듈 이름(io, prelude 등)
-    static std::optional<std::string> std_module_name(const std::string& path) {
+    // path가 표준 라이브러리 폴더 바로 안의 .qy 파일이면 모듈 이름(io, prelude 등).
+    // 이 qylang의 라이브러리 폴더가 아니어도 prelude.qy가 있는 std 폴더면 표준 라이브러리로 보고, 이번 검사는
+    // 그 폴더의 모듈을 쓴다(std_dir_). 설치한 qylang으로 저장소의 std/를 고칠 때, 설치된 prelude와 고치는
+    // prelude를 함께 읽어 Option이 둘이 되지 않게 하려는 것이다
+    std::optional<std::string> std_module_name(const std::string& path) {
         fs::path p = fs::absolute(path).lexically_normal();
-        fs::path dir = fs::absolute(std_dir()).lexically_normal();
-        if (p.extension() != ".qy" || p.parent_path() != dir) return std::nullopt;
+        if (p.extension() != ".qy") return std::nullopt;
+        fs::path dir = p.parent_path();
+        if (dir != std_dir_) {
+            if (dir.filename() != "std" || !fs::exists(dir / "prelude.qy")) return std::nullopt;
+            std_dir_ = dir;
+        }
         return p.stem().string();
+    }
+
+    // 표준 라이브러리 모듈의 표시 경로. 이 qylang의 라이브러리 폴더면 std/io.qy로 줄여 쓴다.
+    // 다른 std 폴더면 전체 경로를 쓴다. disk_path가 std/를 이 qylang의 폴더로 바꾸기 때문이다
+    std::string std_display(const std::string& name) const {
+        if (std_dir_ == fs::absolute(std_dir()).lexically_normal()) return "std/" + name + ".qy";
+        return (std_dir_ / (name + ".qy")).string();
     }
 
     int add_module(const std::string& module_path, const std::string& display_path, const std::string& text,
@@ -304,7 +319,7 @@ private:
                 diag_.error(imp.span, "expected a standard library module name (e.g. import std.fs)");
                 continue;
             }
-            fs::path file = is_std ? fs::path(std_dir()) : root_;
+            fs::path file = is_std ? std_dir_ : root_;
             for (size_t k = is_std ? 1 : 0; k < imp.path.size(); ++k) file /= imp.path[k];
             file += ".qy";
             std::optional<std::string> text = read(file.string());
@@ -313,7 +328,7 @@ private:
                                           (is_std ? "std/" + file.filename().string() : file.string()) + ")");
                 continue;
             }
-            std::string display = is_std ? "std/" + file.filename().string() : file.string();
+            std::string display = is_std ? std_display(file.stem().string()) : file.string();
             int id = add_module(path, display, *text, is_std);
             prog_.modules[module].imports[i].module = id;
             resolve_imports(id);
@@ -335,6 +350,7 @@ private:
     Program& prog_;
     const OpenFiles* open_files_;
     fs::path root_;
+    fs::path std_dir_;  // 이번 검사에서 std 모듈을 읽는 폴더 (std_module_name)
     std::map<std::string, int> by_path_;
     std::vector<int> visiting_;
     bool std_missing_ = false;
