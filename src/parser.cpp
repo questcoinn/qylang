@@ -164,6 +164,11 @@ private:
     // 트레잇 구현을 여는 for는 넣지 않는다. 함수 본문의 for 반복문에서 멈추면 그 뒤를 선언으로 잘못 읽는다
     void sync_to_next_decl() {
         while (!check(TokenKind::Eof)) {
+            // 이름이 오지 않는 fn은 익명 함수다
+            if (check(TokenKind::KwFn) && peek_at(1).kind != TokenKind::Ident) {
+                advance();
+                continue;
+            }
             switch (peek().kind) {
                 case TokenKind::KwFn:
                 case TokenKind::KwStruct:
@@ -391,6 +396,45 @@ private:
         return fn;
     }
 
+    // 익명 함수 fn(x, y: int) => int { ... }. 매개변수 타입과 반환 타입은 넘기는 자리에서 정할 수 있으면 생략한다.
+    // 함수 선언처럼 prog_.fns에 넣고 식에는 그 번호만 둔다
+    ExprPtr parse_lambda() {
+        const Token& kw = advance();
+        if (check(TokenKind::Ident)) {
+            diag_.error(peek().span, "functions cannot be declared inside a function",
+                        "use an anonymous function instead (e.g. let f = fn(x: int) => int { x + 1 })");
+            throw Bail{};
+        }
+        FnDecl fn;
+        fn.name = "<anonymous>";
+        fn.name_span = kw.span;
+        fn.module = module_;
+        fn.owner_kind = OwnerKind::Lambda;
+        expect(TokenKind::LParen, "'('");
+        if (!check(TokenKind::RParen)) {
+            do {
+                if (check(TokenKind::RParen)) break;  // 끝의 쉼표
+                bool is_mut = match(TokenKind::KwMut);
+                const Token& pname = expect(TokenKind::Ident, "parameter name");
+                Param p{std::string(pname.text), pname.span, TypeExpr{}, is_mut};
+                if (match(TokenKind::Colon)) {
+                    p.type = parse_type();
+                } else {
+                    p.typed = false;
+                }
+                fn.params.push_back(std::move(p));
+            } while (match(TokenKind::Comma));
+        }
+        expect(TokenKind::RParen, "')'");
+        if (match(TokenKind::FatArrow)) fn.ret = parse_type();
+        NoStructLit guard(*this, false);
+        fn.body = parse_block();
+        Span span{kw.span.start, fn.body.span.end};
+        auto id = static_cast<FnId>(prog_.fns.size());
+        prog_.fns.push_back(std::move(fn));
+        return make_expr(span, LambdaExpr{id});
+    }
+
     void parse_param(FnDecl& fn) {
         // self, mut self
         bool is_mut_self = check(TokenKind::KwMut) && peek_at(1).kind == TokenKind::KwSelf;
@@ -608,8 +652,10 @@ private:
             if (!check(TokenKind::KwFn)) {
                 fail(peek(), "expected a method (fn) in impl block, found " + describe(peek()));
             }
+            // 본문의 익명 함수가 먼저 prog_.fns에 들어가므로 번호는 읽은 뒤에 정한다
+            FnDecl method = parse_fn(kind, owner, owner_decl);
             if (ids) ids->push_back(static_cast<FnId>(prog_.fns.size()));
-            prog_.fns.push_back(parse_fn(kind, owner, owner_decl));
+            prog_.fns.push_back(std::move(method));
             prog_.fns.back().exported = export_span.has_value();
             prog_.fns.back().export_span = export_span;
             prog_.fns.back().attributes = std::move(attrs);
@@ -637,8 +683,9 @@ private:
             if (!check(TokenKind::KwFn)) {
                 fail(peek(), "expected a method declaration (fn) in trait, found " + describe(peek()));
             }
+            FnDecl method = parse_fn(OwnerKind::Trait, decl.name, id, /*needs_body=*/false);
             decl.methods.push_back(static_cast<FnId>(prog_.fns.size()));
-            prog_.fns.push_back(parse_fn(OwnerKind::Trait, decl.name, id, /*needs_body=*/false));
+            prog_.fns.push_back(std::move(method));
             prog_.fns.back().export_span = export_span;
             prog_.fns.back().attributes = std::move(attrs);
             if (!match(TokenKind::Newline) && !check(TokenKind::RBrace)) fail_unexpected("newline after method declaration");
@@ -999,6 +1046,8 @@ private:
                 return parse_if();
             case TokenKind::KwMatch:
                 return parse_match();
+            case TokenKind::KwFn:
+                return parse_lambda();
             default:
                 fail(tok, "expected expression, found " + describe(tok));
         }

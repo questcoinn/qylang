@@ -367,6 +367,7 @@ bool Sema::collect_target_bounds(const TypeExpr& t, std::vector<TypeParamInfo>& 
 void Sema::collect_signatures() {
     for (size_t i = 0; i < prog_.fns.size(); ++i) {
         FnDecl& fn = prog_.fns[i];
+        if (fn.is_lambda()) continue;  // 익명 함수의 타입은 본문을 검사하는 자리에서 정한다
         auto id = static_cast<FnId>(i);
         module_ = fn.module;
         deprecated_scope_ = in_deprecated_fn(fn);

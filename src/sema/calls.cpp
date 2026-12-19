@@ -65,7 +65,7 @@ Type Sema::check_callee_value(Expr& e, CallExpr& call, Type callee_type, const s
 Type Sema::check_name_call(Expr& e, CallExpr& call, NameExpr& callee) {
     const std::string& name = callee.name;
 
-    if (lookup(name) != kNoLocal) {
+    if (is_local(name)) {
         return check_callee_value(e, call, check_expr(*call.callee), "function value '" + name + "'");
     }
 

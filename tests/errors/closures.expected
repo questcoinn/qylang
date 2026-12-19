@@ -1,0 +1,30 @@
+tests/errors/closures.qy:13:33: error: an anonymous function cannot capture 'self' because it can be modified
+ 13 |         let get = fn() => int { self.v }
+    |                                 ^^^^
+    = help: copy it into an immutable variable first (e.g. let s = self)
+tests/errors/closures.qy:22:27: error: an anonymous function cannot capture 'n' because it can be modified
+ 22 |     let f = fn() => int { n }
+    |                           ^
+    = help: copy it into an immutable variable first (e.g. let n2 = n)
+tests/errors/closures.qy:26:20: error: cannot assign to captured variable 'k'
+ 26 |     let g = fn() { k = 3 }
+    |                    ^
+    = help: an anonymous function only reads the variables it captures
+tests/errors/closures.qy:29:16: error: cannot infer type: type of parameter 'x'
+ 29 |     let h = fn(x) { x }
+    |                ^
+    = help: write the parameter type (e.g. fn(x: int) { ... })
+tests/errors/closures.qy:33:16: error: operator '==': function values cannot be compared (found fn(int) => int)
+ 33 |     io.print(p == p)
+    |                ^^
+tests/errors/closures.qy:37:24: error: break can only be used inside a loop
+ 37 |         let q = fn() { break }
+    |                        ^^^^^
+    = help: an anonymous function cannot break a loop outside it
+tests/errors/closures.qy:41:20: error: argument 1 of function 'apply': expected fn(int) => int, found fn(str) => int
+ 41 |     io.print(apply(fn(x: str) => int { 1 }, 1))
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^
+tests/errors/closures.qy:42:28: error: return value: expected int, found str
+ 42 |     io.print(apply(fn(x) { "a" }, 1))
+    |                            ^^^
+aborting due to 8 errors

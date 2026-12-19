@@ -61,6 +61,12 @@ private:
         }
         out_ += ")";
         if (fn.ret != Type::Unit) out_ += " => " + type_name(fn.ret);
+        // 익명 함수가 환경에서 받는 변수
+        if (fn.takes_env) {
+            std::string env;
+            for (LocalId id : fn.env) env += (env.empty() ? "" : ", ") + local(id);
+            out_ += " env[" + env + "]";
+        }
         out_ += " {\n";
         print_block(fn.body, 1);
         out_ += "}\n\n";
@@ -135,8 +141,10 @@ private:
             return "(" + a + ")";
         };
         if (auto* c = std::get_if<Call>(&rv)) return prog_.fns[c->fn].name + call_args(c->args);
-        // 함수 값: fn 이름. 함수 값 호출: (값)(인자)
-        if (auto* f = std::get_if<FnValue>(&rv)) return "fn " + prog_.fns[f->fn].name;
+        // 함수 값: fn 이름, 환경이 있으면 fn 이름[값, ...]. 함수 값 호출: (값)(인자)
+        if (auto* f = std::get_if<FnValue>(&rv)) {
+            return "fn " + prog_.fns[f->fn].name + (prog_.fns[f->fn].takes_env ? "[" + args(f->env) + "]" : "");
+        }
         if (auto* c = std::get_if<CallValue>(&rv)) return "(" + value(c->callee) + ")" + call_args(c->args);
         if (auto* in = std::get_if<Intrinsic>(&rv)) {
             std::string a = args(in->args);

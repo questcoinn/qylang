@@ -65,7 +65,7 @@ void Sema::check(Stmt& stmt, LetStmt& s) {
 // 대입 대상(이름, 필드, 원소)을 검사한다. 대입은 읽기가 아니므로 뿌리 변수를 used로 표시하지 않는다.
 Type Sema::check_target(Expr& e) {
     if (auto* n = std::get_if<NameExpr>(&e.kind)) {
-        LocalId id = lookup(n->name);
+        LocalId id = lookup(n->name, e.span);
         if (id == kNoLocal) {
             const Item* item = find_item(n->name);
             if (item && item->kind == Item::Kind::Fn) {
@@ -152,12 +152,18 @@ void Sema::check(Stmt& stmt, ReturnStmt& s) {
 }
 
 void Sema::check(Stmt& stmt, BreakStmt&) {
-    if (loop_depth_ == 0) diag_.error(stmt.span, "break can only be used inside a loop");
+    if (loop_depth_ == 0) {
+        diag_.error(stmt.span, "break can only be used inside a loop",
+                    fn_->is_lambda() ? "an anonymous function cannot break a loop outside it" : "");
+    }
     stmt.diverges = true;
 }
 
 void Sema::check(Stmt& stmt, ContinueStmt&) {
-    if (loop_depth_ == 0) diag_.error(stmt.span, "continue can only be used inside a loop");
+    if (loop_depth_ == 0) {
+        diag_.error(stmt.span, "continue can only be used inside a loop",
+                    fn_->is_lambda() ? "an anonymous function cannot continue a loop outside it" : "");
+    }
     stmt.diverges = true;
 }
 

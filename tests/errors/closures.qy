@@ -1,0 +1,43 @@
+// 익명 함수의 에러
+import std.io
+
+fn apply(f: fn(int) => int, x: int) => int {
+    f(x)
+}
+
+struct Cell {
+    v: int,
+} impl {
+    fn bump(mut self) {
+        // mut self도 바꿀 수 있는 변수다
+        let get = fn() => int { self.v }
+        self.v = get() + 1
+    }
+}
+
+fn main() {
+    // 바꿀 수 있는 변수는 잡을 수 없다
+    let mut n = 1
+    n += 1
+    let f = fn() => int { n }
+
+    // 잡은 변수는 읽기만 한다
+    let k = 2
+    let g = fn() { k = 3 }
+
+    // 타입을 정할 수 없는 매개변수
+    let h = fn(x) { x }
+
+    // 함수 값은 비교할 수 없다
+    let p = fn(x: int) => int { x }
+    io.print(p == p)
+
+    // break는 익명 함수 밖의 반복문으로 가지 못한다
+    for i in 0..3 {
+        let q = fn() { break }
+    }
+
+    // 넘기는 자리의 타입과 맞지 않는다
+    io.print(apply(fn(x: str) => int { 1 }, 1))
+    io.print(apply(fn(x) { "a" }, 1))
+}

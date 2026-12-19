@@ -115,6 +115,10 @@ private:
     }
     void visit(const TryExpr& t, bool in_loop) { expr(*t.inner, in_loop); }
     void visit(const FnRef&, bool) {}
+    // 익명 함수는 만들 때 잡은 변수를 읽는다. 본문은 다른 함수라 세지 않는다
+    void visit(const LambdaExpr& l, bool in_loop) {
+        for (LocalId id : l.captured) add(id, in_loop);
+    }
 
     void visit_stmt(const ExprStmt& s, bool in_loop) { expr(*s.expr, in_loop); }
     void visit_stmt(const LetStmt& s, bool in_loop) { expr(*s.init, in_loop); }
@@ -180,6 +184,10 @@ public:
         out_.loc = loc(fn_.name_span);
         out_.is_std = in_std();
         out_.num_params = static_cast<int>(fn_.params.size());
+        if (fn_.is_lambda()) {
+            out_.takes_env = true;
+            for (const Capture& c : fn_.captures) out_.env.push_back(c.inner);
+        }
         for (size_t i = 0; i < fn_.locals.size(); ++i) {
             const LocalInfo& local = fn_.locals[i];
             bool is_param = i < fn_.params.size();
@@ -644,7 +652,15 @@ private:
     std::optional<ir::Value> lower(const Expr& e, const FnRef& r) {
         std::vector<Type> args;
         for (Type t : r.type_args) args.push_back(T(t));
-        return assign_temp(T(e.type), ir::FnValue{pl_.instance(r.fn, args)});
+        return assign_temp(T(e.type), ir::FnValue{pl_.instance(r.fn, args), {}});
+    }
+
+    // 익명 함수: 잡은 변수의 지금 값을 환경에 담는다. 잡은 변수는 바꿀 수 없어 그 값을 바꾸는 쪽이 없으므로
+    // 배열이 들어 있어도 깊은 복사를 하지 않는다. 익명 함수는 바깥 함수와 같은 타입 인자로 만든다
+    std::optional<ir::Value> lower(const Expr& e, const LambdaExpr& l) {
+        std::vector<ir::Value> env;
+        for (LocalId id : l.captured) env.push_back(ir::Local{id});
+        return assign_temp(T(e.type), ir::FnValue{pl_.instance(l.fn, targs_), std::move(env)});
     }
 
     // 함수 값 호출. 함수 값을 먼저 계산하고 인자를 왼쪽부터 계산한다

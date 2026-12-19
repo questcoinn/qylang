@@ -423,6 +423,7 @@ private:
     llvm::Function* declare_fn(size_t index) {
         const ir::Function& fn = prog_.fns[index];
         std::vector<llvm::Type*> params;
+        if (fn.takes_env) params.push_back(ptr_);  // 익명 함수는 환경 포인터를 먼저 받는다
         for (int i = 0; i < fn.num_params; ++i) {
             const ir::LocalInfo& p = fn.locals[i];
             params.push_back(p.is_ref ? ptr_ : ty(p.type));
@@ -444,10 +445,12 @@ private:
         b_.SetInsertPoint(llvm::BasicBlock::Create(ctx_, "entry", f));
         if (di_) debug_function(fn, f);
         locals_.assign(fn.locals.size(), nullptr);
+        unsigned first_arg = fn.takes_env ? 1 : 0;
         for (size_t i = 0; i < fn.locals.size(); ++i) {
             const ir::LocalInfo& info = fn.locals[i];
+            auto arg = static_cast<unsigned>(first_arg + i);
             if (info.is_param && info.is_ref) {
-                locals_[i] = f->getArg(static_cast<unsigned>(i));
+                locals_[i] = f->getArg(arg);
                 if (di_) debug_local(fn, i, locals_[i]);
                 continue;
             }
@@ -455,9 +458,15 @@ private:
             llvm::AllocaInst* a = b_.CreateAlloca(t, nullptr, info.name);
             locals_[i] = a;
             if (di_) debug_local(fn, i, a);
-            b_.CreateStore(info.is_param ? static_cast<llvm::Value*>(f->getArg(static_cast<unsigned>(i)))
-                                         : llvm::Constant::getNullValue(t),
-                           a);
+            b_.CreateStore(info.is_param ? static_cast<llvm::Value*>(f->getArg(arg)) : llvm::Constant::getNullValue(t), a);
+        }
+        // 환경에 담아 둔 잡은 값을 변수로 옮긴다
+        if (!fn.env.empty()) {
+            llvm::StructType* et = env_ty(fn.env, fn);
+            for (size_t k = 0; k < fn.env.size(); ++k) {
+                llvm::Value* p = b_.CreateStructGEP(et, f->getArg(0), static_cast<unsigned>(k));
+                b_.CreateStore(b_.CreateLoad(et->getElementType(static_cast<unsigned>(k)), p), locals_[fn.env[k]]);
+            }
         }
         if (tracing()) trace_push(fn);
         emit_block(fn.body);
@@ -776,10 +785,7 @@ private:
         }
         if (auto* bin = std::get_if<ir::Binary>(&rv)) return binary(*bin);
         if (auto* c = std::get_if<ir::Call>(&rv)) return call(*c);
-        if (auto* f = std::get_if<ir::FnValue>(&rv)) {
-            llvm::Value* v = llvm::Constant::getNullValue(fn_ty_);
-            return b_.CreateInsertValue(v, thunk(static_cast<size_t>(f->fn)), 0);
-        }
+        if (auto* f = std::get_if<ir::FnValue>(&rv)) return fn_value(*f);
         if (auto* c = std::get_if<ir::CallValue>(&rv)) return call_value(*c);
         if (auto* in = std::get_if<ir::Intrinsic>(&rv)) return intrinsic(*in);
         if (auto* lit = std::get_if<ir::StructLit>(&rv)) {
@@ -865,8 +871,33 @@ private:
         return f->getReturnType()->isVoidTy() ? nullptr : r;
     }
 
-    // 함수 값은 {함수 포인터, 환경 포인터}다. 함수 포인터는 환경을 첫 인자로 더 받는다. 지금은 환경이 늘
-    // null이지만, 나중에 바깥 변수를 잡는 클로저도 같은 모양으로 부를 수 있게 하려는 것이다
+    // 익명 함수 fn의 환경 구조체: 잡은 값을 env 순서대로 담는다
+    llvm::StructType* env_ty(const std::vector<ir::LocalId>& env, const ir::Function& fn) {
+        std::vector<llvm::Type*> fields;
+        for (ir::LocalId id : env) fields.push_back(ty(fn.locals[id].type));
+        return llvm::StructType::get(ctx_, fields);
+    }
+
+    // 함수 값 {함수 포인터, 환경 포인터}. 익명 함수는 잡은 값을 GC 힙의 환경에 담고 자신을 바로 가리킨다.
+    // 잡은 값이 없으면 환경은 null이다. 최상위 함수는 환경을 받아 버리는 입구 함수(thunk)를 가리킨다
+    llvm::Value* fn_value(const ir::FnValue& f) {
+        auto index = static_cast<size_t>(f.fn);
+        const ir::Function& target = prog_.fns[index];
+        llvm::Value* v = llvm::Constant::getNullValue(fn_ty_);
+        if (!target.takes_env) return b_.CreateInsertValue(v, thunk(index), 0);
+        v = b_.CreateInsertValue(v, fns_[index], 0);
+        if (f.env.empty()) return v;
+        llvm::StructType* et = env_ty(target.env, target);
+        llvm::Value* env = b_.CreateCall(rt("qy_alloc", ptr_, {i64_}),
+                                         {llvm::ConstantInt::get(i64_, dl_.getTypeAllocSize(et).getFixedValue())});
+        for (size_t k = 0; k < f.env.size(); ++k) {
+            auto field = static_cast<unsigned>(k);
+            b_.CreateStore(coerce(val(f.env[k]), et->getElementType(field)), b_.CreateStructGEP(et, env, field));
+        }
+        return b_.CreateInsertValue(v, env, 1);
+    }
+
+    // 함수 값은 {함수 포인터, 환경 포인터}다. 함수 포인터는 환경을 첫 인자로 더 받는다
     llvm::Value* call_value(const ir::CallValue& c) {
         const FnSig sig = tt_.fn_sig(c.type);
         std::vector<llvm::Type*> params{ptr_};
