@@ -25,6 +25,18 @@
   - `@deprecated("설명")`: 붙인 선언을 쓰는 곳에 경고를 낸다.
   - 첫 속성을 넣을 때 같은 속성을 한 선언에 두 번 붙이면 에러로 한다. 지금은 모든 속성이 모르는 속성 에러라 이 규칙을 시험할 수 없다.
 - **제네릭 타입에 트레잇 구현:** `impl Show for Pair<int, str>`는 에러다. 배열과 `()`에도 구현할 수 없다([generics.md](spec/generics.md#트레잇)).
+  - 범위: 타입 인자를 정한 타입(`Pair<int, str>`)과 모든 타입 인자(`Box<T>`)에 구현한다. 배열과 `()`는 넣지 않는다.
+  - 트레잇 구현의 문법을 `for 타입 impl 트레잇 { }`으로 바꾸고 `impl 트레잇 for 타입`은 없앤다. 타입이 앞, `impl`이 뒤라 구조체에 붙은 `impl { }`과 같은 순서로 읽힌다. 붙은 `impl { }`은 그대로 둔다.
+  - 타입 매개변수는 `@generic` 속성으로 적는다. `impl<T>`처럼 따로 선언하는 자리를 두지 않고, 대상 타입에 쓴 이름이 매개변수인지 기존 타입인지 헷갈리지 않게 한다(`Box<Strng>` 같은 오타가 조용히 "모든 타입에 대한 구현"이 되지 않는다).
+
+    ```
+    for Pair<int, str> impl Display { ... }
+
+    @generic(T)
+    for Box<T: Display> impl Display { ... }
+    ```
+
+  - **정할 것:** `@generic`에 적는 이름이 타입 선언의 이름(`struct Box<T>`의 `T`)과 같아야 하는지.
 - **`if let`, `while let`** ([enums.md](spec/enums.md))
 - **`?`의 에러 타입 자동 변환:** 지금은 에러 타입이 같아야 해서 `main`에서 `?`를 쓸 수 없다([enums.md](spec/enums.md)).
 - **트레잇의 기본 구현과 정적 메서드, 트레잇 객체(동적 디스패치)** ([generics.md](spec/generics.md#트레잇))
