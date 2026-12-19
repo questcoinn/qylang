@@ -1,0 +1,12 @@
+// slice: 빈 구간과 전체 구간은 되고, 끝이 시작보다 앞이면 패닉한다
+import std.io
+
+fn main() {
+    let s = "a안b"
+    io.print(s.slice(0, 0).len())
+    io.print(s.slice(5, 5).len())
+    io.print(s.slice(0, 5))
+    io.print(s.slice(1, 4))
+    let a = 2
+    io.print(s.slice(a, 1))
+}

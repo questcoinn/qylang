@@ -1,0 +1,4 @@
+97
+136
+panic: index out of bounds (index 4, length 4) (tests/run/str_byte_at_bounds.qy:9:14)
+[exit code 101]

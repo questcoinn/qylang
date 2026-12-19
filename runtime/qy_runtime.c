@@ -185,29 +185,6 @@ qy_str qy_str_join(qy_arr parts, qy_str sep) {
     return (qy_str){buf, len};
 }
 
-int64_t qy_str_byte_at(qy_str s, int64_t i, qy_loc loc) {
-    if (i < 0 || i >= s.len) {
-        qy_panicf(loc, "index out of bounds (index %lld, length %lld)", (long long)i, (long long)s.len);
-    }
-    return (unsigned char)s.ptr[i];
-}
-
-/* UTF-8에서 10xxxxxx는 글자의 이어지는 바이트다. 그 앞은 글자 경계가 아니다 */
-static bool qy_is_boundary(qy_str s, int64_t i) {
-    return i == 0 || i == s.len || ((unsigned char)s.ptr[i] & 0xC0) != 0x80;
-}
-
-qy_str qy_str_slice(qy_str s, int64_t a, int64_t b, qy_loc loc) {
-    if (a < 0 || b < a || b > s.len) {
-        qy_panicf(loc, "invalid slice range (%lld..%lld, length %lld)", (long long)a, (long long)b,
-                  (long long)s.len);
-    }
-    if (!qy_is_boundary(s, a) || !qy_is_boundary(s, b)) {
-        qy_panicf(loc, "slice splits a UTF-8 character (%lld..%lld)", (long long)a, (long long)b);
-    }
-    return (qy_str){s.ptr + a, b - a};
-}
-
 static void qy_push_str(qy_arr *a, qy_str s) { *(qy_str *)qy_arr_push(a, sizeof(qy_str)) = s; }
 
 qy_arr qy_str_split(qy_str s, qy_str sep, qy_loc loc) {

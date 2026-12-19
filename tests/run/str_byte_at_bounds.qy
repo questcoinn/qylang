@@ -1,0 +1,10 @@
+// byte_at: 마지막 바이트까지 읽고, 길이와 같은 인덱스는 패닉한다
+import std.io
+
+fn main() {
+    let s = "a안"
+    io.print(s.byte_at(0))
+    io.print(s.byte_at(3))
+    let i = s.len()
+    io.print(s.byte_at(i))
+}
