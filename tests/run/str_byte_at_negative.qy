@@ -1,0 +1,7 @@
+// byte_at: 음수 인덱스는 패닉한다
+import std.io
+
+fn main() {
+    let i = 0 - 1
+    io.print("abc".byte_at(i))
+}

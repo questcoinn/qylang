@@ -537,6 +537,65 @@ private:
         return b_.CreateInBoundsGEP(ty(elem), data, i);
     }
 
+    // cond가 거짓이면 panic(args)을 부르고 멈춘다. 참인 쪽을 흔한 길로 표시한다
+    void check_or_panic(llvm::Value* cond, const char* panic, std::vector<llvm::Type*> params,
+                        std::vector<llvm::Value*> args, const char* label) {
+        llvm::Function* f = b_.GetInsertBlock()->getParent();
+        auto* bad = llvm::BasicBlock::Create(ctx_, std::string(label) + ".bad", f);
+        auto* ok = llvm::BasicBlock::Create(ctx_, std::string(label) + ".ok", f);
+        b_.CreateCondBr(cond, ok, bad, llvm::MDBuilder(ctx_).createLikelyBranchWeights());
+        b_.SetInsertPoint(bad);
+        b_.CreateCall(rt(panic, b_.getVoidTy(), std::move(params), true), args);
+        b_.CreateUnreachable();
+        b_.SetInsertPoint(ok);
+    }
+
+    // s.byte_at(i): 배열 인덱스처럼 런타임 호출 없이 만든다. LLVM이 반복문 안에서 함께 최적화할 수 있다
+    llvm::Value* str_byte_at(llvm::Value* s, llvm::Value* i, ir::SrcLoc at) {
+        llvm::Value* data = b_.CreateExtractValue(s, 0);
+        llvm::Value* len = b_.CreateExtractValue(s, 1);
+        // 부호 없이 비교하면 음수 인덱스도 함께 걸러진다
+        check_or_panic(b_.CreateICmpULT(i, len), "qyl_panic_index", {ptr_, i64_, i64_}, {loc(at), i, len}, "byte_at");
+        llvm::Value* byte = b_.CreateLoad(b_.getInt8Ty(), b_.CreateInBoundsGEP(b_.getInt8Ty(), data, i));
+        return b_.CreateZExt(byte, i64_);
+    }
+
+    // x가 UTF-8 글자 경계인가: 0, 길이, 또는 그 바이트가 이어지는 바이트(10xxxxxx)가 아니다.
+    // 바이트는 0 < x < 길이일 때만 읽는다(빈 문자열의 포인터는 null일 수 있다)
+    llvm::Value* utf8_boundary(llvm::Value* data, llvm::Value* len, llvm::Value* x) {
+        llvm::Function* f = b_.GetInsertBlock()->getParent();
+        llvm::BasicBlock* pre = b_.GetInsertBlock();
+        auto* inner = llvm::BasicBlock::Create(ctx_, "boundary.inner", f);
+        auto* done = llvm::BasicBlock::Create(ctx_, "boundary.done", f);
+        llvm::Value* zero = llvm::ConstantInt::get(i64_, 0);
+        llvm::Value* edge = b_.CreateOr(b_.CreateICmpEQ(x, zero), b_.CreateICmpEQ(x, len));
+        b_.CreateCondBr(edge, done, inner);
+        b_.SetInsertPoint(inner);
+        llvm::Value* byte = b_.CreateLoad(b_.getInt8Ty(), b_.CreateInBoundsGEP(b_.getInt8Ty(), data, x));
+        llvm::Value* cont = b_.CreateICmpEQ(b_.CreateAnd(byte, b_.getInt8(0xC0)), b_.getInt8(0x80));
+        llvm::Value* ok = b_.CreateNot(cont);
+        b_.CreateBr(done);
+        b_.SetInsertPoint(done);
+        llvm::PHINode* phi = b_.CreatePHI(i1_, 2);
+        phi->addIncoming(b_.getTrue(), pre);
+        phi->addIncoming(ok, inner);
+        return phi;
+    }
+
+    // s.slice(a, b): 범위 검사, 글자 경계 검사, 결과(원래 문자열을 가리키는 {포인터, 길이})를 IR로 만든다
+    llvm::Value* str_slice(llvm::Value* s, llvm::Value* a, llvm::Value* b, ir::SrcLoc at) {
+        llvm::Value* data = b_.CreateExtractValue(s, 0);
+        llvm::Value* len = b_.CreateExtractValue(s, 1);
+        // 0 <= a <= b <= len. a가 음수면 부호 없이 보아 아주 큰 수라 a <= b에서 걸러진다(b <= len이므로)
+        llvm::Value* in_range = b_.CreateAnd(b_.CreateICmpULE(a, b), b_.CreateICmpULE(b, len));
+        check_or_panic(in_range, "qyl_panic_slice_range", {ptr_, i64_, i64_, i64_}, {loc(at), a, b, len}, "slice");
+        llvm::Value* boundaries = b_.CreateAnd(utf8_boundary(data, len, a), utf8_boundary(data, len, b));
+        check_or_panic(boundaries, "qyl_panic_slice_utf8", {ptr_, i64_, i64_}, {loc(at), a, b}, "slice.utf8");
+        llvm::Value* out = llvm::PoisonValue::get(str_ty_);
+        out = b_.CreateInsertValue(out, b_.CreateInBoundsGEP(b_.getInt8Ty(), data, a), 0);
+        return b_.CreateInsertValue(out, b_.CreateSub(b, a), 1);
+    }
+
     // 배열 원소마다 body(원소 주소)를 부른다. start번째 원소부터 돈다
     void for_each_elem(llvm::Value* arr_addr, Type elem, const std::function<void(llvm::Value*)>& body,
                        int64_t start = 0) {
@@ -996,10 +1055,8 @@ private:
                                                {target, size_of(in.elem), loc(in.loc)});
                 return b_.CreateLoad(ty(in.elem), p);
             }
-            case Builtin::StrByteAt:
-                return b_.CreateCall(rt("qyl_str_byte_at", i64_, {ptr_, i64_, ptr_}), {sarg(0), arg(1), loc(in.loc)});
-            case Builtin::StrSlice:
-                return out_call("qyl_str_slice", str_ty_, {ptr_, i64_, i64_, ptr_}, {sarg(0), arg(1), arg(2), loc(in.loc)});
+            case Builtin::StrByteAt: return str_byte_at(coerce(arg(0), str_ty_), arg(1), in.loc);
+            case Builtin::StrSlice: return str_slice(coerce(arg(0), str_ty_), arg(1), arg(2), in.loc);
             case Builtin::StrSplit:
                 return out_call("qyl_str_split", arr_ty_, {ptr_, ptr_, ptr_}, {sarg(0), sarg(1), loc(in.loc)});
             case Builtin::StrSplitWs: return out_call("qyl_str_split_ws", arr_ty_, {ptr_}, {sarg(0)});
@@ -1054,6 +1111,7 @@ private:
             case Builtin::Print:
             case Builtin::Panic:
             case Builtin::StrToInt:
+            case Builtin::StrIterChars:
             case Builtin::WrapAdd:
             case Builtin::WrapSub:
             case Builtin::WrapMul:

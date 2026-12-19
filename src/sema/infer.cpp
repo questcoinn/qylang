@@ -141,21 +141,50 @@ bool Sema::fits(Type actual, Type expected) {
     return unify(actual, expected);
 }
 
-// 타입이 트레잇을 만족하는가. 추론 변수가 남아 있으면 일단 true (함수 끝에서 다시 본다)
-bool Sema::satisfies(Type t, int trait) {
+// 타입 t가 트레잇 trait을 구현할 때 그 타입 인자. 타입 매개변수면 제약에 적은 것, 아니면 구현(impl)에 적은 것이다.
+// 한 타입은 같은 트레잇을 한 번만 구현하므로 하나로 정해진다. 구현하지 않으면 nullptr
+const std::vector<Type>* Sema::implemented_args(Type t, int trait) {
+    if (t.is_param()) {
+        if (!ctx_ || t.id >= static_cast<int>(ctx_->size())) return nullptr;
+        for (const TraitRef& b : (*ctx_)[t.id].bounds) {
+            if (b.trait == trait) return &b.args;
+        }
+        return nullptr;
+    }
+    int impl = tt_.find_impl(trait, t);
+    return impl >= 0 ? &tt_.impls[impl].trait_args : nullptr;
+}
+
+// 타입이 트레잇을 만족하는가. 추론 변수가 남아 있으면 일단 true (함수 끝에서 다시 본다).
+// 트레잇의 타입 인자는 구현의 것과 맞춰 본다. 추론 변수면 여기서 정해진다
+bool Sema::satisfies(Type t, const TraitRef& ref) {
     t = tt_.zonk(t);
     if (t == Type::Error || t == Type::Never || tt_.has_var(t)) return true;
-    if (t.is_param()) {
-        if (!ctx_ || t.id >= static_cast<int>(ctx_->size())) return true;
-        const auto& b = (*ctx_)[t.id].bounds;
-        return std::find(b.begin(), b.end(), trait) != b.end();
-    }
-    if (trait == kEqTrait) {
+    if (t.is_param() && (!ctx_ || t.id >= static_cast<int>(ctx_->size()))) return true;
+    if (!t.is_param() && ref.trait == kEqTrait) {
         std::set<std::pair<int, int>> visiting;
         return is_eq_type(t, visiting);
     }
-    if (trait == kHashTrait) return t.is_integer() || t == Type::Str || t == Type::Bool;
-    return tt_.find_impl(trait, t) >= 0;
+    if (!t.is_param() && ref.trait == kHashTrait) return t.is_integer() || t == Type::Str || t == Type::Bool;
+    const std::vector<Type>* have = implemented_args(t, ref.trait);
+    if (!have) return false;
+    for (size_t i = 0; i < ref.args.size() && i < have->size(); ++i) {
+        if (!unify(ref.args[i], (*have)[i])) return false;
+    }
+    return true;
+}
+
+// 에러 메시지에 쓸 트레잇 이름. Source<int>. 아직 정해지지 않은 타입 인자가 있으면 이름만 쓴다
+std::string Sema::trait_ref_name(const TraitRef& ref) {
+    std::string s = tt_.traits[ref.trait].name;
+    if (ref.args.empty()) return s;
+    std::string args;
+    for (size_t i = 0; i < ref.args.size(); ++i) {
+        Type a = tt_.zonk(ref.args[i]);
+        if (tt_.has_var(a) || a == Type::Error) return s;
+        args += (i ? ", " : "") + type_name(a);
+    }
+    return s + "<" + args + ">";
 }
 
 bool Sema::is_eq_type(Type t, std::set<std::pair<int, int>>& visiting) {
@@ -180,18 +209,55 @@ bool Sema::is_eq_type(Type t, std::set<std::pair<int, int>>& visiting) {
 }
 
 // 제약을 만족하지 않을 때의 도움말
-std::string Sema::bound_help(Type t, int trait) const {
+std::string Sema::bound_help(Type t, const TraitRef& ref) {
     if (t == Type::Unit) return "this expression has no value (type ())";
     if (t.is_array()) return "arrays cannot implement traits; handle the elements one by one";
     if (t.is_fn()) return "function values cannot implement traits";
-    if (t.is_param()) return "add a bound (e.g. " + type_name(t) + ": " + tt_.traits[trait].name + ")";
-    if (trait == kEqTrait || trait == kHashTrait) return "";
-    return "type '" + type_name(t) + "' needs an implementation of trait '" + tt_.traits[trait].name + "'";
+    // 같은 트레잇을 다른 타입 인자로 구현했다
+    if (const std::vector<Type>* have = implemented_args(t, ref.trait); have && !have->empty()) {
+        return "type '" + type_name(t) + "' implements " + trait_ref_name(TraitRef{ref.trait, *have});
+    }
+    if (t.is_param()) return "add a bound (e.g. " + type_name(t) + ": " + trait_ref_name(ref) + ")";
+    if (ref.trait == kEqTrait || ref.trait == kHashTrait) return "";
+    return "type '" + type_name(t) + "' needs an implementation of trait '" + tt_.traits[ref.trait].name + "'";
 }
 
+// 제네릭 함수·타입의 타입 인자 args가 각 매개변수의 제약을 지켜야 한다는 의무를 남긴다.
+// 제약의 타입 인자(I: Source<T>의 T)도 args를 넣어 바꾼다
 void Sema::require_bounds(const std::vector<TypeParamInfo>& params, const std::vector<Type>& args, Span span, const std::string& owner) {
     for (size_t i = 0; i < params.size() && i < args.size(); ++i) {
-        for (int b : params[i].bounds) obligations_.push_back({args[i], b, span, params[i].name + " of " + owner});
+        for (const TraitRef& b : params[i].bounds) {
+            std::vector<Type> bargs;
+            for (Type a : b.args) bargs.push_back(tt_.subst(a, args));
+            obligations_.push_back({args[i], b.trait, std::move(bargs), span, params[i].name + " of " + owner});
+        }
+    }
+    solve_obligations();
+}
+
+// 제약의 타입 인자를 구현에서 정한다. count_all<T, I: Source<T>>(words)면 I = Words이고, Words가
+// Source<str>를 구현하므로 T = str이다. 한 타입은 같은 트레잇을 한 번만 구현해서 답이 하나다.
+// 하나가 정해지면 다른 의무의 타입이 정해질 수 있으므로 더 정할 것이 없을 때까지 되풀이한다
+void Sema::solve_obligations() {
+    auto open_args = [&](const Obligation& ob) {
+        int n = 0;
+        for (Type a : ob.args) n += tt_.has_var(tt_.zonk(a)) ? 1 : 0;
+        return n;
+    };
+    bool progress = true;
+    while (progress) {
+        progress = false;
+        for (size_t i = 0; i < obligations_.size(); ++i) {
+            int before = open_args(obligations_[i]);
+            if (before == 0) continue;
+            Type t = tt_.zonk(obligations_[i].type);
+            if (t == Type::Error || tt_.has_var(t)) continue;
+            const std::vector<Type>* have = implemented_args(t, obligations_[i].trait);
+            if (!have) continue;
+            std::vector<Type> want = obligations_[i].args;  // unify가 obligations_를 바꾸지 않지만 복사해 둔다
+            for (size_t k = 0; k < want.size() && k < have->size(); ++k) unify(want[k], (*have)[k]);
+            if (open_args(obligations_[i]) < before) progress = true;
+        }
     }
 }
 

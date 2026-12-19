@@ -157,13 +157,62 @@ qy_arr qy_arr_copy(qy_arr a, int64_t size) {
 /* 문자열 바이트는 포인터를 담지 않으므로 GC가 내용을 훑지 않게 ATOMIC으로 할당한다 */
 static char *qy_alloc_bytes(int64_t n) { return GC_MALLOC_ATOMIC((size_t)(n > 0 ? n : 1)); }
 
+/* 이어 붙이기로 만든 최근 버퍼 표 (docs/internals/runtime.md#문자열-이어-붙이기).
+ * data부터 used까지는 문자열로 내주었고, used부터 end까지는 아무도 보지 않는 빈자리다.
+ * a + b에서 a가 used에서 끝나면 b를 빈자리에 써서 복사 없이 늘린다. 문자열은 불변이라, 같은 버퍼를
+ * 가리키는 이전 값은 자기 길이까지만 읽고 뒤에 쓴 바이트를 보지 않는다.
+ * 표는 전역 변수라 GC가 루트로 훑는다. 그래서 표에 있는 버퍼는 회수되어 다른 값에 다시 쓰이지 않는다 */
+typedef struct {
+    char *data;
+    char *used;
+    char *end;
+    int64_t appends;  /* 이 버퍼에 이어 붙인 횟수. 두 번째부터 여유를 두고 키운다 */
+    uint64_t stamp;   /* 마지막으로 쓴 때. 표가 차면 가장 오래 쓰지 않은 칸을 바꾼다 */
+} qy_append_buf;
+
+enum { QY_APPEND_BUFS = 8 };
+static qy_append_buf qy_append_bufs[QY_APPEND_BUFS];
+static uint64_t qy_append_clock;
+
+/* a와 b를 이은 n바이트를 cap바이트 새 버퍼에 쓰고 표의 칸 e를 그 버퍼로 바꾼다 */
+static qy_str qy_append_new(qy_append_buf *e, qy_str a, qy_str b, int64_t cap, int64_t appends) {
+    int64_t n = a.len + b.len;
+    char *buf = qy_alloc_bytes(cap);
+    memcpy(buf, a.ptr, (size_t)a.len);
+    memcpy(buf + a.len, b.ptr, (size_t)b.len);
+    /* GC는 크기를 할당 단위(16바이트 등)로 올려 잡으므로, 올려 잡은 자리도 빈자리로 쓴다. 마지막 1바이트는
+     * 남긴다. GC가 객체 끝 바로 다음을 가리키는 포인터도 이 객체로 보도록 한 바이트를 더 잡기 때문이다 */
+    int64_t real = (int64_t)GC_size(buf) - 1;
+    if (real > cap) cap = real;
+    *e = (qy_append_buf){buf, buf + n, buf + cap, appends, ++qy_append_clock};
+    return (qy_str){buf, n};
+}
+
 qy_str qy_str_concat(qy_str a, qy_str b) {
     if (a.len == 0) return b;
     if (b.len == 0) return a;
-    char *buf = qy_alloc_bytes(a.len + b.len);
-    memcpy(buf, a.ptr, (size_t)a.len);
-    memcpy(buf + a.len, b.ptr, (size_t)b.len);
-    return (qy_str){buf, a.len + b.len};
+    const char *a_end = a.ptr + a.len;
+    qy_append_buf *oldest = &qy_append_bufs[0];
+    for (int i = 0; i < QY_APPEND_BUFS; i++) {
+        qy_append_buf *e = &qy_append_bufs[i];
+        if (e->data == NULL || e->used != a_end) {
+            if (e->stamp < oldest->stamp) oldest = e;
+            continue;
+        }
+        /* a의 마지막 바이트가 이 버퍼 안에 있으므로 a 전체가 이 버퍼 안에 있다 */
+        if (b.len <= e->end - e->used) {
+            memcpy(e->used, b.ptr, (size_t)b.len);
+            e->used += b.len;
+            e->appends++;
+            e->stamp = ++qy_append_clock;
+            return (qy_str){a.ptr, a.len + b.len};
+        }
+        /* 자리가 모자라다. 처음 이어 붙일 때는 딱 맞게 옮기고(a + b + c 같은 한 번짜리 식이 메모리를
+         * 두 배로 쓰지 않게), 두 번째부터는 두 배로 키워 옮긴다(반복해서 쌓는 문자열) */
+        int64_t n = a.len + b.len;
+        return qy_append_new(e, a, b, e->appends == 0 ? n : n * 2, e->appends + 1);
+    }
+    return qy_append_new(oldest, a, b, a.len + b.len, 0);
 }
 
 qy_str qy_str_join(qy_arr parts, qy_str sep) {
@@ -183,29 +232,6 @@ qy_str qy_str_join(qy_arr parts, qy_str sep) {
         at += p[i].len;
     }
     return (qy_str){buf, len};
-}
-
-int64_t qy_str_byte_at(qy_str s, int64_t i, qy_loc loc) {
-    if (i < 0 || i >= s.len) {
-        qy_panicf(loc, "index out of bounds (index %lld, length %lld)", (long long)i, (long long)s.len);
-    }
-    return (unsigned char)s.ptr[i];
-}
-
-/* UTF-8에서 10xxxxxx는 글자의 이어지는 바이트다. 그 앞은 글자 경계가 아니다 */
-static bool qy_is_boundary(qy_str s, int64_t i) {
-    return i == 0 || i == s.len || ((unsigned char)s.ptr[i] & 0xC0) != 0x80;
-}
-
-qy_str qy_str_slice(qy_str s, int64_t a, int64_t b, qy_loc loc) {
-    if (a < 0 || b < a || b > s.len) {
-        qy_panicf(loc, "invalid slice range (%lld..%lld, length %lld)", (long long)a, (long long)b,
-                  (long long)s.len);
-    }
-    if (!qy_is_boundary(s, a) || !qy_is_boundary(s, b)) {
-        qy_panicf(loc, "slice splits a UTF-8 character (%lld..%lld)", (long long)a, (long long)b);
-    }
-    return (qy_str){s.ptr + a, b - a};
 }
 
 static void qy_push_str(qy_arr *a, qy_str s) { *(qy_str *)qy_arr_push(a, sizeof(qy_str)) = s; }

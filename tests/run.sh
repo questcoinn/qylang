@@ -150,10 +150,10 @@ json_text() {
 }
 
 # LSP 테스트. 메시지마다 Content-Length 헤더를 붙여 보내고, 받은 메시지에서는 헤더를 지운다
-for src in "$ROOT"/tests/lsp/*.jsonl; do
-    [ -e "$src" ] || continue
-    name="lsp_$(basename "$src" .jsonl)"
-    case "$name" in *"$FILTER"*) ;; *) continue ;; esac
+# $1: 테스트 이름, $2: 메시지 파일(.jsonl), $3: 실행할 qylang. 기대 출력은 메시지 파일 옆의 .expected다
+lsp_test() {
+    local name="$1" src="$2" qylang="$3"
+    case "$name" in *"$FILTER"*) ;; *) return ;; esac
     # ${#line}이 글자 수가 아니라 바이트 수가 되도록 LC_ALL=C로 센다
     (export LC_ALL=C
      while IFS= read -r line; do
@@ -167,11 +167,16 @@ for src in "$ROOT"/tests/lsp/*.jsonl; do
         done
         line="${line//\{\{ROOT\}\}/$ROOT}"
         printf 'Content-Length: %d\r\n\r\n%s' "${#line}" "$line"
-     done < "$src") | "$QYLANG" lsp > "$OUT/$name.raw" 2> "$OUT/$name.stderr"
-    code=$?
+     done < "$src") | "$qylang" lsp > "$OUT/$name.raw" 2> "$OUT/$name.stderr"
+    local code=$?
     { LC_ALL=C sed -e 's/Content-Length: [0-9]*\r$//' -e '/^\r\{0,1\}$/d' "$OUT/$name.raw" |
         sed -e "s|$ROOT|{{ROOT}}|g" | awk 1; echo "exit code $code"; } > "$OUT/$name.actual"
     check_output "$name" "${src%.jsonl}.expected" "$OUT/$name.actual"
+}
+
+for src in "$ROOT"/tests/lsp/*.jsonl; do
+    [ -e "$src" ] || continue
+    lsp_test "lsp_$(basename "$src" .jsonl)" "$src" "$QYLANG"
 done
 
 # 설치 위치 테스트. cmake --install로 만든 묶음을 빌드 폴더 밖에 두고, <실행 파일>/../lib/qylang/이나
@@ -213,6 +218,8 @@ else
     home_test env hello.expected "" env QY_HOME="$HOME_OUT/install/lib/qylang" "$HOME_OUT/bare/bin/qylang"
     home_test missing missing.expected "" "$HOME_OUT/bare/bin/qylang"
     home_test no_runtime no_runtime.expected "" "$HOME_OUT/no_runtime/bin/qylang"
+    # 설치한 qylang으로 저장소의 std/ 파일을 연다. 설치된 std가 아니라 연 파일의 std 폴더로 검사해야 한다
+    lsp_test home_lsp_std_files "$ROOT/tests/lsp/std_files.jsonl" "$HOME_OUT/install/bin/qylang"
 fi
 
 echo

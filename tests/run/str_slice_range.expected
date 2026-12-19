@@ -1,0 +1,6 @@
+0
+0
+a안b
+안
+panic: invalid slice range (2..1, length 5) (tests/run/str_slice_range.qy:11:14)
+[exit code 101]

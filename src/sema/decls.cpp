@@ -41,6 +41,7 @@ void Sema::declare_items() {
         def.exported = s.exported;
         tt_.structs.push_back(std::move(def));
         add(s.module, s.name, s.name_span, {Item::Kind::Struct, static_cast<int>(i)}, s.exported);
+        if (prog_.modules[s.module].is_prelude && s.name == "CharIter") prog_.char_iter_struct = static_cast<int>(i);
     }
     for (size_t i = 0; i < prog_.enums.size(); ++i) {
         const EnumDecl& e = prog_.enums[i];
@@ -55,8 +56,18 @@ void Sema::declare_items() {
     for (size_t i = 0; i < prog_.traits.size(); ++i) {
         const TraitDecl& t = prog_.traits[i];
         int id = static_cast<int>(tt_.traits.size());
-        tt_.traits.push_back(TraitDef{t.name, t.name_span, t.module, t.exported, {}});
+        // 트레잇의 타입 매개변수에는 제약을 두지 않는다. 구현이 타입 인자를 정하고, 메서드 선언은 T를 넘기기만 한다
+        std::vector<TypeParamInfo> generics;
+        for (const GenericParam& g : t.generics) {
+            for (const TypeParamInfo& p : generics) {
+                if (p.name == g.name) diag_.error(g.span, "duplicate type parameter name: '" + g.name + "'");
+            }
+            if (!g.bounds.empty()) diag_.error(g.bounds[0].span, "type parameters of a trait cannot have bounds");
+            generics.push_back(TypeParamInfo{g.name, g.span, {}});
+        }
+        tt_.traits.push_back(TraitDef{t.name, t.name_span, t.module, t.exported, std::move(generics), {}});
         trait_ids_.push_back(id);
+        if (prog_.modules[t.module].is_prelude && t.name == "Iterator") prog_.iterator_trait = id;
         if (t.name == "Eq" || t.name == "Hash") {
             diag_.error(t.name_span, "a built-in trait name cannot be reused: '" + t.name + "'");
             continue;
@@ -173,17 +184,22 @@ void Sema::resolve_type_decls() {
 std::vector<TypeParamInfo> Sema::resolve_generics(const std::vector<GenericParam>& gs, int module, std::vector<TypeParamInfo> prefix) {
     module_ = module;
     std::vector<TypeParamInfo> out = std::move(prefix);
+    size_t first = out.size();
     for (const GenericParam& g : gs) {
         bool dup = false;
         for (const TypeParamInfo& p : out) dup = dup || p.name == g.name;
         if (dup) diag_.error(g.span, "duplicate type parameter name: '" + g.name + "'");
-        TypeParamInfo info{g.name, g.span, {}};
-        for (const TypeExpr& b : g.bounds) {
-            int t = resolve_trait(b);
-            if (t >= 0) info.bounds.push_back(t);
-        }
-        out.push_back(std::move(info));
+        out.push_back(TypeParamInfo{g.name, g.span, {}});
     }
+    // 제약의 타입 인자에는 같은 목록의 다른 매개변수를 쓸 수 있다: <T, I: Source<T>>
+    const std::vector<TypeParamInfo>* saved_ctx = ctx_;
+    ctx_ = &out;
+    for (size_t i = 0; i < gs.size(); ++i) {
+        for (const TypeExpr& b : gs[i].bounds) {
+            if (auto ref = resolve_trait(b)) out[first + i].bounds.push_back(std::move(*ref));
+        }
+    }
+    ctx_ = saved_ctx;
     return out;
 }
 
@@ -227,9 +243,10 @@ void Sema::resolve_impl_targets() {
         const ImplDecl& d = prog_.impls[i];
         module_ = d.module;
         ctx_ = nullptr;
-        int trait = resolve_trait(d.trait);
+        std::optional<TraitRef> ref = resolve_trait(d.trait);
         Type target = resolve_type(d.target);
-        if (trait < 0 || target == Type::Error) continue;
+        if (!ref || target == Type::Error) continue;
+        int trait = ref->trait;
         if (trait == kEqTrait || trait == kHashTrait) {
             diag_.error(d.trait.span, "built-in traits cannot be implemented manually: '" + tt_.traits[trait].name + "'");
             continue;
@@ -249,13 +266,18 @@ void Sema::resolve_impl_targets() {
             diag_.error(d.span, "either the trait or the type must be declared in this module");
             continue;
         }
-        if (tt_.find_impl(trait, target) >= 0) {
+        // 한 타입은 같은 트레잇을 한 번만 구현한다. 타입 인자가 달라도 같다 (docs/spec/generics.md#트레잇)
+        if (int prev = tt_.find_impl(trait, target); prev >= 0) {
+            bool other_args = tt_.impls[prev].trait_args != ref->args;
             diag_.error(d.span, "trait '" + tt_.traits[trait].name + "' is already implemented for type '" +
-                                    type_name(target) + "'");
+                                    type_name(target) + "'",
+                        other_args ? "a type implements a trait only once, even with different type arguments (already: " +
+                                         trait_ref_name(TraitRef{trait, tt_.impls[prev].trait_args}) + ")"
+                                   : "");
             continue;
         }
         impl_ids_[i] = static_cast<int>(tt_.impls.size());
-        tt_.impls.push_back(ImplDef{trait, target, d.module, {}});
+        tt_.impls.push_back(ImplDef{trait, ref->args, target, d.module, {}});
     }
 }
 
@@ -277,6 +299,8 @@ void Sema::collect_signatures() {
         } else if (fn.owner_kind == OwnerKind::TraitImpl) {
             int impl = impl_ids_[fn.owner_decl];
             if (impl >= 0) self_type = tt_.impls[impl].target;
+        } else if (fn.owner_kind == OwnerKind::Trait) {
+            owner_params = tt_.traits[trait_ids_[fn.owner_decl]].generics;
         }
         if ((fn.owner_kind == OwnerKind::Trait || fn.owner_kind == OwnerKind::TraitImpl) && !fn.generics.empty()) {
             diag_.error(fn.generics[0].span, "trait methods cannot have type parameters");
@@ -373,15 +397,17 @@ void Sema::check_impls() {
                 diag_.error(fn.name_span, "method '" + fn.display_name() + "' is already declared");
                 continue;
             }
+            // 트레잇 선언의 타입 매개변수(Param)에 구현의 타입 인자를 넣어 비교한다
             const FnDecl& decl = prog_.fns[it->second];
             bool same = decl.self_kind == fn.self_kind && decl.params.size() == fn.params.size() &&
-                        decl.ret_type == fn.ret_type;
+                        tt_.subst(decl.ret_type, def.trait_args) == fn.ret_type;
             for (size_t p = 1; same && p < fn.params.size(); ++p) {
-                same = decl.param_types[p] == fn.param_types[p] && decl.params[p].is_mut == fn.params[p].is_mut;
+                same = tt_.subst(decl.param_types[p], def.trait_args) == fn.param_types[p] &&
+                       decl.params[p].is_mut == fn.params[p].is_mut;
             }
             if (!same) {
                 diag_.error(fn.name_span, "method '" + fn.name + "' does not match its declaration in trait '" + trait.name + "'",
-                            "trait declaration: " + signature_text(decl));
+                            "trait declaration: " + signature_text(decl, def.trait_args));
             }
             // 타입 자체의 메서드와 이름이 겹치면 x.show()가 어느 쪽인지 정할 수 없다
             bool clash = false;
@@ -402,18 +428,21 @@ void Sema::check_impls() {
     }
 }
 
-std::string Sema::signature_text(const FnDecl& fn) {
+// trait_args: 트레잇 메서드 선언이면 타입 매개변수에 넣을 구현의 타입 인자
+std::string Sema::signature_text(const FnDecl& fn, const std::vector<Type>& trait_args) {
     std::string s = "fn " + fn.name + "(";
     for (size_t i = 0; i < fn.params.size(); ++i) {
         if (i) s += ", ";
         if (i == 0 && fn.self_kind != SelfKind::None) {
             s += fn.self_kind == SelfKind::Mut ? "mut self" : "self";
         } else {
-            s += (fn.params[i].is_mut ? "mut " : "") + fn.params[i].name + ": " + type_name(fn.param_types[i]);
+            Type t = trait_args.empty() ? fn.param_types[i] : tt_.subst(fn.param_types[i], trait_args);
+            s += (fn.params[i].is_mut ? "mut " : "") + fn.params[i].name + ": " + type_name(t);
         }
     }
     s += ")";
-    if (fn.ret_type != Type::Unit) s += " => " + type_name(fn.ret_type);
+    Type ret = trait_args.empty() ? fn.ret_type : tt_.subst(fn.ret_type, trait_args);
+    if (ret != Type::Unit) s += " => " + type_name(ret);
     return s;
 }
 

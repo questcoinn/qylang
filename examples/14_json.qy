@@ -1,5 +1,5 @@
 // 5단계 목표 프로그램: JSON 파서.
-// 재귀 열거형, match, Result와 ?, 트레잇, std.map을 함께 쓴다.
+// 재귀 열거형, match, Result와 ?, 트레잇, std.map, 글자 반복자를 함께 쓴다.
 import std.map
 import std.io
 
@@ -17,22 +17,29 @@ struct Member {
     value: Json,
 }
 
-// 텍스트에서 위치를 옮겨 가며 값을 읽는다
+// 텍스트를 글자 단위로 읽는다
 struct Parser {
-    text: str,
-    pos: int,
+    chars: CharIter,
+    pos: int,  // 지금까지 읽은 글자 수. 에러 메시지에 쓴다
 } impl {
     fn new(text: str) => Parser {
-        Parser { text, pos: 0 }
+        Parser { chars: text.iter_chars(), pos: 0 }
     }
 
-    fn peek(self) => int {
-        if self.pos < self.text.len() { self.text.byte_at(self.pos) } else { -1 }
+    // 다음 글자. 끝이면 ""
+    fn peek(self) => str {
+        self.chars.peek().unwrap_or("")
+    }
+
+    // 다음 글자로 넘어간다
+    fn bump(mut self) {
+        let _ = self.chars.next()
+        self.pos += 1
     }
 
     fn skip_spaces(mut self) {
-        while self.peek() == 32 || self.peek() == 10 || self.peek() == 9 || self.peek() == 13 {
-            self.pos += 1
+        while is_one_of(self.peek(), " \n\t\r") {
+            self.bump()
         }
     }
 
@@ -40,82 +47,88 @@ struct Parser {
         Err(what + " (위치 " + self.pos.to_str() + ")")
     }
 
-    fn expect(mut self, byte: int, what: str) => Result<(), str> {
+    fn expect(mut self, c: str, what: str) => Result<(), str> {
         self.skip_spaces()
-        if self.peek() != byte {
+        if self.peek() != c {
             return Err(what + " 필요 (위치 " + self.pos.to_str() + ")")
         }
-        self.pos += 1
+        self.bump()
         Ok(())
     }
 
+    // 복사본으로 먼저 읽어 보고, 단어가 맞을 때만 그 자리로 옮긴다
     fn keyword(mut self, word: str, value: Json) => Result<Json, str> {
-        let end = self.pos + word.len()
-        if end <= self.text.len() && self.text.slice(self.pos, end) == word {
-            self.pos = end
-            return Ok(value)
+        let mut ahead = self
+        for c in word.iter_chars() {
+            if ahead.peek() != c {
+                return self.error("알 수 없는 값")
+            }
+            ahead.bump()
         }
-        self.error("알 수 없는 값")
+        self = ahead
+        Ok(value)
     }
 
     fn parse_value(mut self) => Result<Json, str> {
         self.skip_spaces()
         match self.peek() {
-            -1 => self.error("값이 없습니다")
-            110 => self.keyword("null", Json.Null)
-            116 => self.keyword("true", Json.Bool(true))
-            102 => self.keyword("false", Json.Bool(false))
-            34 => Ok(Json.Str(self.parse_string()?))
-            91 => self.parse_array()
-            123 => self.parse_object()
-            c if c == 45 || (c >= 48 && c <= 57) => self.parse_number()
+            "" => self.error("값이 없습니다")
+            "n" => self.keyword("null", Json.Null)
+            "t" => self.keyword("true", Json.Bool(true))
+            "f" => self.keyword("false", Json.Bool(false))
+            "\"" => Ok(Json.Str(self.parse_string()?))
+            "[" => self.parse_array()
+            "\{" => self.parse_object()
+            c if c == "-" || is_one_of(c, "0123456789") => self.parse_number()
             _ => self.error("알 수 없는 문자")
         }
     }
 
     fn parse_number(mut self) => Result<Json, str> {
-        let start = self.pos
-        if self.peek() == 45 {
-            self.pos += 1
+        let mut digits = ""
+        if self.peek() == "-" {
+            digits += "-"
+            self.bump()
         }
-        while self.peek() >= 48 && self.peek() <= 57 {
-            self.pos += 1
+        while is_one_of(self.peek(), "0123456789") {
+            digits += self.peek()
+            self.bump()
         }
-        match self.text.slice(start, self.pos).to_int() {
+        match digits.to_int() {
             Some(n) => Ok(Json.Num(n))
             None => self.error("잘못된 숫자")
         }
     }
 
+    // 닫는 따옴표까지 글자를 모은다. for는 self.chars를 그 자리에서 읽어 나간다
     fn parse_string(mut self) => Result<str, str> {
-        self.expect(34, "'\"'")?
-        let start = self.pos
-        while self.peek() != 34 {
-            if self.peek() == -1 {
-                return Err("문자열이 끝나지 않았습니다")
-            }
+        self.expect("\"", "'\"'")?
+        let mut out = ""
+        for c in self.chars {
             self.pos += 1
+            if c == "\"" {
+                return Ok(out)
+            }
+            out += c
         }
-        let s = self.text.slice(start, self.pos)
-        self.pos += 1
-        Ok(s)
+        Err("문자열이 끝나지 않았습니다")
     }
 
     fn parse_array(mut self) => Result<Json, str> {
-        self.expect(91, "'['")?
+        self.expect("[", "'['")?
         let mut items: [Json] = []
         self.skip_spaces()
-        if self.peek() == 93 {
-            self.pos += 1
+        if self.peek() == "]" {
+            self.bump()
             return Ok(Json.Arr(items))
         }
         while true {
             items.push(self.parse_value()?)
             self.skip_spaces()
-            if self.peek() == 44 {
-                self.pos += 1
+            if self.peek() == "," {
+                self.bump()
             } else {
-                self.expect(93, "',' 또는 ']'")?
+                self.expect("]", "',' 또는 ']'")?
                 return Ok(Json.Arr(items))
             }
         }
@@ -123,29 +136,34 @@ struct Parser {
     }
 
     fn parse_object(mut self) => Result<Json, str> {
-        self.expect(123, "'\{'")?
+        self.expect("\{", "'\{'")?
         let mut members: [Member] = []
         self.skip_spaces()
-        if self.peek() == 125 {
-            self.pos += 1
+        if self.peek() == "\}" {
+            self.bump()
             return Ok(Json.Obj(members))
         }
         while true {
             self.skip_spaces()
             let key = self.parse_string()?
-            self.expect(58, "':'")?
+            self.expect(":", "':'")?
             let value = self.parse_value()?
             members.push(Member { key, value })
             self.skip_spaces()
-            if self.peek() == 44 {
-                self.pos += 1
+            if self.peek() == "," {
+                self.bump()
             } else {
-                self.expect(125, "',' 또는 '\}'")?
+                self.expect("\}", "',' 또는 '\}'")?
                 return Ok(Json.Obj(members))
             }
         }
         self.error("오지 않는다")
     }
+}
+
+// c가 한 글자이고 chars 안에 있는가
+fn is_one_of(c: str, chars: str) => bool {
+    c != "" && chars.contains(c)
 }
 
 trait Render {
@@ -187,7 +205,7 @@ fn parse(text: str) => Result<Json, str> {
     let mut p = Parser.new(text)
     let value = p.parse_value()?
     p.skip_spaces()
-    if p.peek() != -1 {
+    if p.peek() != "" {
         return p.error("값 뒤에 남은 글자가 있습니다")
     }
     Ok(value)

@@ -20,6 +20,18 @@ _Noreturn void qyl_panic_index(const qy_loc *loc, int64_t i, int64_t len) {
     snprintf(msg, sizeof msg, "index out of bounds (index %lld, length %lld)", (long long)i, (long long)len);
     qy_panic(*loc, msg);
 }
+/* s.slice(a, b)의 범위 검사와 UTF-8 글자 경계 검사는 LLVM IR로 만들고, 실패했을 때만 부른다 */
+_Noreturn void qyl_panic_slice_range(const qy_loc *loc, int64_t a, int64_t b, int64_t len) {
+    char msg[128];
+    snprintf(msg, sizeof msg, "invalid slice range (%lld..%lld, length %lld)", (long long)a, (long long)b,
+             (long long)len);
+    qy_panic(*loc, msg);
+}
+_Noreturn void qyl_panic_slice_utf8(const qy_loc *loc, int64_t a, int64_t b) {
+    char msg[128];
+    snprintf(msg, sizeof msg, "slice splits a UTF-8 character (%lld..%lld)", (long long)a, (long long)b);
+    qy_panic(*loc, msg);
+}
 void *qyl_arr_pop(qy_arr *a, int64_t size, const qy_loc *loc) { return qy_arr_pop(a, size, *loc); }
 void qyl_arr_from(qy_arr *out, int64_t n, int64_t size, const void *elems) { *out = qy_arr_from(n, size, elems); }
 void qyl_arr_fill(qy_arr *out, int64_t n, int64_t size, const void *elem, const qy_loc *loc) {
@@ -29,10 +41,6 @@ void qyl_arr_copy(qy_arr *out, const qy_arr *a, int64_t size) { *out = qy_arr_co
 
 void qyl_str_concat(qy_str *out, const qy_str *a, const qy_str *b) { *out = qy_str_concat(*a, *b); }
 void qyl_str_join(qy_str *out, const qy_arr *parts, const qy_str *sep) { *out = qy_str_join(*parts, *sep); }
-int64_t qyl_str_byte_at(const qy_str *s, int64_t i, const qy_loc *loc) { return qy_str_byte_at(*s, i, *loc); }
-void qyl_str_slice(qy_str *out, const qy_str *s, int64_t a, int64_t b, const qy_loc *loc) {
-    *out = qy_str_slice(*s, a, b, *loc);
-}
 void qyl_str_split(qy_arr *out, const qy_str *s, const qy_str *sep, const qy_loc *loc) {
     *out = qy_str_split(*s, *sep, *loc);
 }

@@ -183,6 +183,7 @@ private:
             case Builtin::StrSplit: return "str_split";
             case Builtin::StrSplitWs: return "str_split_whitespace";
             case Builtin::StrLines: return "str_lines";
+            case Builtin::StrIterChars: return "str_iter_chars";
             case Builtin::StrTrim: return "str_trim";
             case Builtin::StrJoin: return "str_join";
             case Builtin::StrContains: return "str_contains";

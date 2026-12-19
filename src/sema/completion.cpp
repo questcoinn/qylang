@@ -150,8 +150,8 @@ void Sema::complete_path(const PathRes& base) {
 void Sema::complete_members(Type t) {
     t = shallow(t);
     if (t.is_param() && ctx_) {
-        for (int trait : (*ctx_)[t.id].bounds) {
-            for (const auto& [name, fn] : tt_.traits[trait].methods) {
+        for (const TraitRef& b : (*ctx_)[t.id].bounds) {
+            for (const auto& [name, fn] : tt_.traits[b.trait].methods) {
                 add_completion(name, Completion::Kind::Method, fn >= 0 ? fn_detail(prog_.fns[fn]) : "fn(self) => int");
             }
         }

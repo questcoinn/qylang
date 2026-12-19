@@ -70,23 +70,44 @@ std::optional<int> Sema::find_module(const std::string& alias) const {
     return it->second;
 }
 
-// 트레잇 이름 → 트레잇 번호. 없으면 에러를 보고하고 -1
-int Sema::resolve_trait(const TypeExpr& t) {
+// 트레잇 이름과 타입 인자 → 트레잇 참조. Source<int>, Show. 틀렸으면 에러를 보고하고 nullopt.
+// 타입 인자는 지금 문맥(ctx_)의 타입 매개변수를 쓸 수 있다
+std::optional<TraitRef> Sema::resolve_trait(const TypeExpr& t) {
     if (t.name == kCompletionName) {
         complete_traits(t.qual);
-        return -1;
+        return std::nullopt;
     }
-    if (t.qual.empty() && t.name == "Eq") return kEqTrait;
-    if (t.qual.empty() && t.name == "Hash") return kHashTrait;
+    std::optional<int> trait;
+    if (t.qual.empty() && t.name == "Eq") trait = kEqTrait;
+    if (t.qual.empty() && t.name == "Hash") trait = kHashTrait;
+    if (!trait) trait = resolve_trait_name(t);
+    if (!trait) return std::nullopt;
+    const TraitDef& def = tt_.traits[*trait];
+    if (t.args.size() != def.generics.size()) {
+        diag_.error(t.span, "trait '" + t.name + "': expected " + count_text(def.generics.size(), "type argument") +
+                                ", found " + std::to_string(t.args.size()));
+        return std::nullopt;
+    }
+    TraitRef ref{*trait, {}};
+    for (const TypeExpr& a : t.args) {
+        Type r = resolve_type(a);
+        if (r == Type::Error) return std::nullopt;
+        ref.args.push_back(r);
+    }
+    return ref;
+}
+
+// 트레잇 이름 → 트레잇 번호. 없으면 에러를 보고하고 nullopt
+std::optional<int> Sema::resolve_trait_name(const TypeExpr& t) {
     std::optional<Item> item;
     if (!t.qual.empty()) {
         auto m = find_module(t.qual);
         if (!m) {
             diag_.error(t.span, "unknown module '" + t.qual + "'", suggestion(t.qual, keys_of(imports_[module_])));
-            return -1;
+            return std::nullopt;
         }
         item = module_item(*m, t.name, t.span);
-        if (!item) return -1;
+        if (!item) return std::nullopt;
     } else if (const Item* found = find_item(t.name)) {
         item = *found;
     }
@@ -98,11 +119,11 @@ int Sema::resolve_trait(const TypeExpr& t) {
             }
         }
         diag_.error(t.span, "unknown trait '" + t.name + "'", suggestion(t.name, names));
-        return -1;
+        return std::nullopt;
     }
     if (item->kind != Item::Kind::Trait) {
         diag_.error(t.span, "not a trait: '" + t.name + "'");
-        return -1;
+        return std::nullopt;
     }
     note_ref(t.span, item_def(*item));
     return item->id;
@@ -212,12 +233,14 @@ Type Sema::resolve_type(const TypeExpr& t) {
         args.push_back(r);
     }
     for (size_t i = 0; i < args.size(); ++i) {
-        for (int b : generics[i].bounds) {
-            if (!satisfies(args[i], b)) {
-                diag_.error(t.args[i].span, "type '" + type_name(args[i]) + "' does not implement " + tt_.traits[b].name +
+        for (const TraitRef& b : generics[i].bounds) {
+            TraitRef need{b.trait, {}};
+            for (Type a : b.args) need.args.push_back(tt_.subst(a, args));
+            if (!satisfies(args[i], need)) {
+                diag_.error(t.args[i].span, "type '" + type_name(args[i]) + "' does not implement " + trait_ref_name(need) +
                                                 " (required by " + generics[i].name + " of type '" +
                                                 t.name + "')",
-                            bound_help(args[i], b));
+                            bound_help(args[i], need));
             }
         }
     }

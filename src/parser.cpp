@@ -274,7 +274,7 @@ private:
             GenericParam g{std::string(name.text), name.span, {}};
             if (match(TokenKind::Colon)) {
                 do {
-                    g.bounds.push_back(parse_path_type());
+                    g.bounds.push_back(parse_generic_path());
                 } while (match(TokenKind::Plus));
             }
             out.push_back(std::move(g));
@@ -385,6 +385,11 @@ private:
             t.is_unit = true;
             return t;
         }
+        return parse_generic_path();
+    }
+
+    // 이름과 타입 인자: Pair<int, str>, Source<T>. 타입과 트레잇(제약, impl)에 함께 쓴다
+    TypeExpr parse_generic_path() {
         TypeExpr t = parse_path_type();
         if (match(TokenKind::Lt)) {
             do {
@@ -512,7 +517,7 @@ private:
         expect(TokenKind::RBrace, "'}'");
     }
 
-    // trait Show { fn show(self) => str }
+    // trait Show { fn show(self) => str }, trait Source<T> { fn next(mut self) => Option<T> }
     void parse_trait(bool exported) {
         advance();  // trait
         const Token& name = expect(TokenKind::Ident, "trait name");
@@ -521,6 +526,7 @@ private:
         decl.name_span = name.span;
         decl.module = module_;
         decl.exported = exported;
+        decl.generics = parse_generics();
         int id = static_cast<int>(prog_.traits.size());
         expect(TokenKind::LBrace, "'{'");
         skip_newlines();
@@ -544,7 +550,7 @@ private:
             fail(peek(), "impl { } must directly follow a struct or enum declaration");
         }
         ImplDecl decl;
-        decl.trait = parse_path_type();
+        decl.trait = parse_generic_path();
         expect(TokenKind::KwFor, "'for'");
         decl.target = parse_type();
         decl.span = Span{kw.span.start, decl.target.span.end};

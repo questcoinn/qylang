@@ -1,0 +1,121 @@
+// 제네릭 트레잇: 트레잇의 타입 매개변수, 타입 인자를 준 구현과 제약
+import std.io
+
+// 값을 하나씩 내주는 트레잇. T는 내주는 값의 타입
+trait Source<T> {
+    fn next(mut self) => Option<T>
+}
+
+// 타입 매개변수가 둘이고, 메서드 매개변수에도 쓴다
+trait Convert<A, B> {
+    fn convert(self, a: A) => B
+}
+
+// 0부터 end-1까지 정수를 내준다
+struct Count {
+    i: int,
+    end: int,
+}
+
+impl Source<int> for Count {
+    fn next(mut self) => Option<int> {
+        if self.i >= self.end {
+            return None
+        }
+        self.i += 1
+        Some(self.i - 1)
+    }
+}
+
+// 문자열 배열의 원소를 차례로 내준다
+struct Words {
+    items: [str],
+    pos: int,
+}
+
+impl Source<str> for Words {
+    fn next(mut self) => Option<str> {
+        if self.pos >= self.items.len() {
+            return None
+        }
+        self.pos += 1
+        Some(self.items[self.pos - 1])
+    }
+}
+
+struct Repeat {
+    times: int,
+}
+
+impl Convert<str, [str]> for Repeat {
+    fn convert(self, a: str) => [str] {
+        [a; self.times]
+    }
+}
+
+// T는 인자의 타입 I의 구현에서 정해진다
+fn count_all<T, I: Source<T>>(source: I) => int {
+    let mut src = source
+    let mut n = 0
+    while true {
+        match src.next() {
+            Some(_) => { n += 1 }
+            None => { break }
+        }
+    }
+    n
+}
+
+fn first<T, I: Source<T>>(source: I) => Option<T> {
+    let mut src = source
+    src.next()
+}
+
+// 제약의 타입 인자를 직접 적는다
+fn sum<I: Source<int>>(source: I) => int {
+    let mut src = source
+    let mut total = 0
+    while true {
+        match src.next() {
+            Some(x) => { total += x }
+            None => { break }
+        }
+    }
+    total
+}
+
+// 다른 제네릭 함수에 제약을 그대로 넘긴다
+fn count_twice<T, I: Source<T>>(src: I) => int {
+    count_all(src) + count_all(src)
+}
+
+// mut 매개변수로 받으면 부른 쪽의 값이 바뀐다
+fn skip_one<T, I: Source<T>>(mut src: I) {
+    let _ = src.next()
+}
+
+fn apply<A, B, C: Convert<A, B>>(c: C, a: A) => B {
+    c.convert(a)
+}
+
+fn main() {
+    let mut c = Count { i: 0, end: 3 }
+    io.print(c.next().unwrap())
+    io.print(c.next().unwrap())
+    skip_one(mut c)
+    io.print(c.next().is_none())
+
+    io.print(count_all(Count { i: 0, end: 5 }))
+    io.print(count_all(Words { items: ["가", "나"], pos: 0 }))
+    io.print(sum(Count { i: 0, end: 5 }))
+    io.print(count_twice(Words { items: ["a"], pos: 0 }))
+
+    // first의 반환 타입 Option<T>가 구현에서 정해져, 받은 값의 메서드를 바로 쓴다
+    let w = first(Words { items: ["hello"], pos: 0 }).unwrap()
+    io.print(w.len())
+    let n = first(Count { i: 7, end: 9 }).unwrap()
+    io.print(n + 1)
+
+    io.print(Repeat { times: 2 }.convert("ab").join("-"))
+    io.print(apply(Repeat { times: 3 }, "x").len())
+}

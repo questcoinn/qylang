@@ -1,0 +1,7 @@
+// slice: 끝이 길이를 넘으면 패닉한다. 시작이 글자 중간이어도 범위 검사가 먼저다
+import std.io
+
+fn main() {
+    let s = "안녕"
+    io.print(s.slice(1, 7))
+}

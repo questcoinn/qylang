@@ -13,6 +13,8 @@
 | `Option<T>` | `Some(T)`, `None` ([enums.md](enums.md#option과-result)) |
 | `Result<T, E>` | `Ok(T)`, `Err(E)` |
 | `trait Display` | `to_str(self) => str`. 정수·실수 타입, `bool`, `str`에 구현되어 있다 |
+| `trait Iterator<T>` | `next(mut self) => Option<T>`. 구현한 값은 `for`로 돈다([control-flow.md](control-flow.md#반복자)) |
+| `CharIter` | `s.iter_chars()`가 돌려주는 글자 반복자([data.md](data.md#문자열)) |
 
 `Option`의 메서드:
 

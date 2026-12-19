@@ -112,7 +112,9 @@ module.exports = grammar({
     type_parameters: ($) => seq('<', commaSep1($.type_parameter), '>'),
     type_parameter: ($) =>
       seq(field('name', alias($.identifier, $.type_identifier)), optional(seq(':', $.trait_bounds))),
-    trait_bounds: ($) => seq($._type_path, repeat(seq('+', $._type_path))),
+    trait_bounds: ($) => seq($._trait_ref, repeat(seq('+', $._trait_ref))),
+    // 트레잇 이름과 타입 인자: Show, Source<T>
+    _trait_ref: ($) => choice($._type_path, $.generic_type),
 
     parameters: ($) => seq('(', commaSep(choice($.self_parameter, $.parameter)), ')'),
     self_parameter: ($) => seq(optional($.mutable_specifier), $.self),
@@ -150,13 +152,19 @@ module.exports = grammar({
     declaration_list: ($) => seq('{', repeat($._newline), repeat(seq($.function_declaration, repeat($._newline))), '}'),
 
     trait_declaration: ($) =>
-      seq(optional($.visibility), 'trait', field('name', alias($.identifier, $.type_identifier)), field('body', $.trait_body)),
+      seq(
+        optional($.visibility),
+        'trait',
+        field('name', alias($.identifier, $.type_identifier)),
+        optional(field('type_parameters', $.type_parameters)),
+        field('body', $.trait_body),
+      ),
     trait_body: ($) => seq('{', repeat($._newline), repeat(seq($.function_signature, repeat($._newline))), '}'),
     function_signature: ($) =>
       seq('fn', field('name', $.identifier), field('parameters', $.parameters), optional(seq('=>', field('return_type', $._type)))),
 
     impl_declaration: ($) =>
-      seq('impl', field('trait', $._type_path), 'for', field('type', $._type), field('body', $.declaration_list)),
+      seq('impl', field('trait', $._trait_ref), 'for', field('type', $._type), field('body', $.declaration_list)),
 
     // ---- 타입 ----
 

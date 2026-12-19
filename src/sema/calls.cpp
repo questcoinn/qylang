@@ -235,21 +235,23 @@ Type Sema::check_method_call(Expr& e, CallExpr& call, FieldExpr& field, bool bas
     // 타입 매개변수: 제약으로 준 트레잇의 메서드
     if (recv.is_param()) {
         const TypeParamInfo& p = (*ctx_)[recv.id];
-        for (int t : p.bounds) {
-            const TraitDef& trait = tt_.traits[t];
+        for (const TraitRef& b : p.bounds) {
+            const TraitDef& trait = tt_.traits[b.trait];
             auto it = trait.methods.find(field.name);
             if (it == trait.methods.end()) continue;
-            call.trait = t;
+            call.trait = b.trait;
             call.trait_method = field.name;
             if (it->second >= 0) note_ref(field.name_span, prog_.fns[it->second].name_span);
-            if (t == kHashTrait) return check_args(e, call, {}, "method 'hash'") ? Type::Never : Type::Int;
+            if (b.trait == kHashTrait) return check_args(e, call, {}, "method 'hash'") ? Type::Never : Type::Int;
+            // 메서드 선언의 트레잇 타입 매개변수에 제약의 타입 인자를 넣는다: I: Source<T>면 next()는 Option<T>
             const FnDecl& decl = prog_.fns[it->second];
             call.mut_receiver = decl.self_kind == SelfKind::Mut;
             if (call.mut_receiver) require_mutable(*field.base, field.name);
-            std::vector<Type> params(decl.param_types.begin() + 1, decl.param_types.end());
+            std::vector<Type> params;
+            for (size_t i = 1; i < decl.param_types.size(); ++i) params.push_back(tt_.subst(decl.param_types[i], b.args));
             bool diverges = check_args(e, call, params, "method '" + trait.name + "." + field.name + "'",
                                        param_muts(decl, true));
-            return diverges ? Type::Never : decl.ret_type;
+            return diverges ? Type::Never : tt_.subst(decl.ret_type, b.args);
         }
         diag_.error(field.name_span, "type parameter '" + p.name + "' has no method '" + field.name + "'",
                     "add a bound (e.g. " + p.name + ": Show)");
@@ -369,6 +371,9 @@ std::optional<BuiltinSig> Sema::builtin_method(Type recv, const std::string& nam
         if (name == "split") return BuiltinSig{Builtin::StrSplit, {Type::Str}, strs};
         if (name == "split_whitespace") return BuiltinSig{Builtin::StrSplitWs, {}, strs};
         if (name == "lines") return BuiltinSig{Builtin::StrLines, {}, strs};
+        if (name == "iter_chars" && prog_.char_iter_struct >= 0) {
+            return BuiltinSig{Builtin::StrIterChars, {}, tt_.struct_of(prog_.char_iter_struct, {})};
+        }
         if (name == "trim") return BuiltinSig{Builtin::StrTrim, {}, Type::Str};
         if (name == "contains") return BuiltinSig{Builtin::StrContains, {Type::Str}, Type::Bool};
         if (name == "starts_with") return BuiltinSig{Builtin::StrStartsWith, {Type::Str}, Type::Bool};
@@ -423,7 +428,7 @@ std::vector<std::string> Sema::builtin_method_names(Type recv) const {
     for (const IntTypeName& n : kIntTypes) convs.push_back(std::string("to_") + n.name);
     if (recv == Type::Str) {
         std::vector<std::string> names = {"len",  "byte_at",  "slice",       "split", "split_whitespace", "lines",
-                                          "trim", "contains", "starts_with", "hash",  "to_int"};
+                                          "iter_chars", "trim", "contains", "starts_with", "hash", "to_int"};
         names.insert(names.end(), convs.begin(), convs.end());
         names.insert(names.end(), {"to_f32", "to_f64"});
         return names;

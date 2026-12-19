@@ -94,8 +94,8 @@ LocalId place_root(const Expr& e) {
 
 void Sema::run() {
     tt_.clear();
-    tt_.traits.push_back(TraitDef{"Eq", {}, -1, true, {}});
-    tt_.traits.push_back(TraitDef{"Hash", {}, -1, true, {{"hash", -1}}});
+    tt_.traits.push_back(TraitDef{"Eq", {}, -1, true, {}, {}});
+    tt_.traits.push_back(TraitDef{"Hash", {}, -1, true, {}, {{"hash", -1}}});
 
     declare_items();
     build_import_tables();

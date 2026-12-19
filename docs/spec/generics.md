@@ -45,10 +45,35 @@ fn show_all<T: Show>(items: [T]) => str {
 - 타입 자체의 메서드(`impl { }`)와 트레잇 메서드가 같은 이름이면 에러다.
 - 트레잇 구현은 따로 공개하지 않는다. 트레잇과 타입이 모두 보이는 곳이면 어디서나 쓸 수 있다.
 
+### 타입 매개변수가 있는 트레잇
+
+```
+trait Source<T> {
+    fn next(mut self) => Option<T>
+}
+
+impl Source<int> for Count {
+    fn next(mut self) => Option<int> { ... }
+}
+
+fn count_all<T, I: Source<T>>(src: I) => int { ... }
+
+count_all(Count { i: 0, end: 5 })   // I = Count, T = int
+```
+
+- 트레잇은 `trait Source<T>`처럼 타입 매개변수를 둘 수 있다. 메서드 선언의 매개변수와 반환 타입에 쓴다.
+- 트레잇의 타입 매개변수에는 제약을 붙일 수 없다(`trait Source<T: Show>`는 에러). 트레잇 메서드에는 본문이 없어 제약으로 부를 메서드가 없기 때문이다.
+- 구현과 제약에는 타입 인자를 적는다: `impl Source<int> for Count`, `I: Source<int>`. 개수가 트레잇의 타입 매개변수와 같아야 한다.
+- 구현한 메서드의 시그니처는 트레잇 선언의 타입 매개변수에 구현의 타입 인자를 넣은 것과 같아야 한다. `impl Source<int>`의 `next`는 `fn next(mut self) => Option<int>`다.
+- 한 타입은 한 트레잇을 한 번만 구현한다. `impl Source<int> for Count`가 있으면 `impl Source<str> for Count`는 에러다. 그래서 타입이 정해지면 트레잇의 타입 인자도 하나로 정해진다.
+- 제약의 타입 인자에는 같은 목록의 다른 타입 매개변수를 쓸 수 있다: `fn count_all<T, I: Source<T>>(src: I)`. 부를 때 `I`가 정해지면 그 타입의 구현에서 `T`를 추론한다. 위 예에서 `Count`는 `Source<int>`를 구현하므로 `T`는 `int`다.
+- 함수 본문에서 `src.next()`의 타입은 제약의 타입 인자를 넣은 `Option<T>`다.
+
 ## 기본 제공 트레잇
 
 | 트레잇 | 구현된 타입 | 설명 |
 |---|---|---|
 | `Display` | 정수·실수 타입, `bool`, `str`, 직접 구현한 타입 | `to_str(self) => str`. `io.print`가 받는다. prelude에 qylang으로 정의되어 있다. |
+| `Iterator<T>` | `CharIter`, 직접 구현한 타입 | `next(mut self) => Option<T>`. `for`가 돈다([control-flow.md](control-flow.md#반복자)). prelude에 qylang으로 정의되어 있다. |
 | `Eq` | `==`를 쓸 수 있는 모든 타입 | 자동으로 구현된다. 직접 구현할 수 없다. 제네릭 함수 안에서 `T`끼리 비교하려면 `T: Eq`가 필요하다. |
 | `Hash` | 정수 타입, `str`, `bool` | `hash(self) => int`. `map.Map`의 키에 쓴다. |

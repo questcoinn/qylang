@@ -1,6 +1,6 @@
 // 벤치마크: JSON 텍스트를 만들고 파싱한다.
 // 재귀 열거형, match, Result와 ?, 문자열 slice·비교, 값 타입 복사를 함께 쓴다.
-// 파서는 examples/14_json.qy와 같다.
+// 파서의 구조는 examples/14_json.qy와 같지만, 글자 반복자 대신 byte_at으로 바이트를 읽는다.
 import std.io
 
 enum Json {

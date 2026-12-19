@@ -1,0 +1,7 @@
+// slice: 시작이 글자 중간이면 패닉한다
+import std.io
+
+fn main() {
+    let s = "안녕"
+    io.print(s.slice(1, 3))
+}

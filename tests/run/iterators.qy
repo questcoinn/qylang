@@ -1,0 +1,108 @@
+// 반복자: Iterator 트레잇, for로 반복자 돌기, 문자열의 iter_chars()와 peek()
+import std.io
+
+// n부터 1까지 거꾸로 센다
+struct Countdown {
+    n: int,
+}
+
+impl Iterator<int> for Countdown {
+    fn next(mut self) => Option<int> {
+        if self.n == 0 {
+            return None
+        }
+        self.n -= 1
+        Some(self.n + 1)
+    }
+}
+
+// 제약으로 받은 반복자를 for로 돈다
+fn total<I: Iterator<int>>(mut it: I) => int {
+    let mut sum = 0
+    for x in it {
+        sum += x
+    }
+    sum
+}
+
+fn count<T, I: Iterator<T>>(src: I) => int {
+    let mut it = src
+    let mut n = 0
+    for _ in it {
+        n += 1
+    }
+    n
+}
+
+// 반복자를 필드로 둔 구조체: mut self 메서드에서 필드의 반복자를 돈다
+struct Reader {
+    chars: CharIter,
+} impl {
+    // 공백이 나올 때까지 읽는다. 공백은 소모하고 결과에 넣지 않는다
+    fn word(mut self) => str {
+        let mut out = ""
+        for c in self.chars {
+            if c == " " {
+                break
+            }
+            out += c
+        }
+        out
+    }
+}
+
+fn main() {
+    // 변수에 담지 않은 반복자
+    for x in (Countdown { n: 3 }) {
+        io.print(x)
+    }
+
+    // break한 자리부터 이어 읽는다
+    let mut cd = Countdown { n: 5 }
+    for x in cd {
+        if x == 3 {
+            break
+        }
+    }
+    io.print(cd.next().unwrap())
+
+    // 다 돈 반복자는 None을 준다
+    let mut done = Countdown { n: 1 }
+    for _ in done {}
+    io.print(done.next().is_none())
+
+    // mut 매개변수로 넘긴 반복자를 for가 소모한다
+    let mut c4 = Countdown { n: 4 }
+    io.print(total(mut c4))
+    io.print(c4.next().is_none())
+    io.print(count("가나다".iter_chars()))
+
+    // 글자 단위: UTF-8로 1~4바이트인 글자
+    let mut parts: [str] = []
+    for c in "a가é😀".iter_chars() {
+        parts.push(c)
+    }
+    io.print(parts.join("|"))
+    io.print(count("".iter_chars()))
+
+    // peek은 위치를 옮기지 않는다
+    let mut it = "xy".iter_chars()
+    io.print(it.peek().unwrap())
+    io.print(it.next().unwrap())
+    io.print(it.peek().unwrap())
+    io.print(it.next().unwrap())
+    io.print(it.peek().is_none())
+
+    // 복사본은 따로 움직인다
+    let mut a = "pq".iter_chars()
+    let mut b = a
+    let _ = b.next()
+    io.print(a.next().unwrap())
+    io.print(b.next().unwrap())
+
+    let mut r = Reader { chars: "하나 둘 셋".iter_chars() }
+    io.print(r.word())
+    io.print(r.word())
+    io.print(r.word())
+    io.print(r.word().len())
+}
