@@ -13,7 +13,7 @@ struct P {
     }
 }
 
-impl Show for P {
+for P impl Show {
     fn show(self) => str {
         "P"
     }
@@ -22,13 +22,13 @@ impl Show for P {
     }
 }
 
-impl Show for int {
+for int impl Show {
     fn show(self) => str {
         "int"
     }
 }
 
-impl Show for int {
+for int impl Show {
     fn show(self) => str {
         "again"
     }
@@ -38,15 +38,15 @@ impl Show for int {
     fn other(self) {}
 }
 
-impl Show for [int] {
+for [int] impl Show {
     fn show(self) => str {
         ""
     }
 }
 
-impl Eq for P {}
+for P impl Eq {}
 
-impl Nope for P {}
+for P impl Nope {}
 
 trait Bad {
     fn no_self() => int

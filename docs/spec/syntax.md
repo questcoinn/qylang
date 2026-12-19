@@ -3,7 +3,7 @@
 ## 소스 파일
 
 - 소스 파일은 UTF-8이고 확장자는 `.qy`다. 파일 하나가 모듈 하나다([modules.md](modules.md)).
-- 최상위에는 `import`, 함수, 구조체, 열거형, 트레잇, 트레잇 구현(`impl 트레잇 for 타입`)만 올 수 있다. 문장은 함수 안에만 쓴다.
+- 최상위에는 `import`, 함수, 구조체, 열거형, 트레잇, 트레잇 구현(`for 타입 impl 트레잇`)만 올 수 있다. 문장은 함수 안에만 쓴다.
 - 진입점은 `fn main()`이다. 프로그램에 정확히 하나 있어야 하고, 처음 컴파일한 파일에 있어야 한다. 매개변수와 반환 타입이 없다.
 
 ## 주석
@@ -55,7 +55,7 @@ struct Account {
 ```
 
 - 속성은 `@이름` 또는 `@이름(인자, ...)`로 쓰고, 선언에 대한 정보를 컴파일러에 준다.
-- 정의된 속성은 `@allow`와 `@deprecated`다([diagnostics.md](diagnostics.md#경고)). 함수를 펼치라는 `@inline` 같은 최적화 힌트는 없다. 함수를 펼칠지는 LLVM이 정한다. 그 밖의 속성은 "모르는 속성" 에러이고, 비슷한 이름이 있으면 제안한다. 이름을 잘못 쳤을 때 아무 일도 일어나지 않으면 원인을 찾기 어렵기 때문이다.
+- 정의된 속성은 `@allow`, `@deprecated`([diagnostics.md](diagnostics.md#경고)), `@generic`([generics.md](generics.md#제네릭-타입에-구현))이다. 함수를 펼치라는 `@inline` 같은 최적화 힌트는 없다. 함수를 펼칠지는 LLVM이 정한다. 그 밖의 속성은 "모르는 속성" 에러이고, 비슷한 이름이 있으면 제안한다. 이름을 잘못 쳤을 때 아무 일도 일어나지 않으면 원인을 찾기 어렵기 때문이다.
 - 같은 속성을 한 선언에 두 번 붙이면 에러다.
 - 선언에만 붙인다: 최상위 선언(함수, 구조체, 열거형, 트레잇, 트레잇 구현), 메서드, 트레잇의 메서드 선언, 필드, 열거형 변형. 문장, 식, `import`에 붙이면 에러다.
 - 선언의 맨 앞, `export`보다 앞에 쓴다. 여러 개를 쓸 수 있고, 한 줄에 띄어 써도 줄을 바꿔 써도 된다. 속성 뒤의 줄바꿈은 선언을 끝내지 않는다.
@@ -107,7 +107,8 @@ enum_decl  = "enum" IDENT [ generics ] "{" [ variant { (","|NEWLINE) variant } ]
 variant    = { attr } IDENT [ "(" type { "," type } ")" ]
 impl_block = "impl" "{" { { attr } [ "export" ] fn_decl } "}"
 trait_decl = "trait" IDENT "{" { { attr } "fn" IDENT "(" params ")" [ "=>" type ] } "}"
-impl_decl  = "impl" path "for" type "{" { { attr } fn_decl } "}"
+impl_decl  = "for" target "impl" path "{" { { attr } fn_decl } "}"
+target     = type                     단, 타입 인자와 배열 원소에 제약을 쓸 수 있다: Box<T: Show + Eq>
 field      = { attr } [ "export" ] IDENT ":" type
 type       = path [ "<" type { "," type } ">" ] | "[" type "]" | "(" ")"
            | "fn" "(" [ [ "mut" ] type { "," [ "mut" ] type } ] ")" [ "=>" type ]     함수 타입

@@ -11,7 +11,7 @@ trait Name {
     fn f(self) => str
 }
 
-impl Name for P {
+for P impl Name {
     fn f(self) => str { "p" }
 }
 

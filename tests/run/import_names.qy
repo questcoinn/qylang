@@ -15,7 +15,7 @@ struct Label {
     text: str
 }
 
-impl Describe for Label {
+for Label impl Describe {
     fn describe(self) => str {
         "라벨 " + self.text
     }

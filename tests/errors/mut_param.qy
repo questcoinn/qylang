@@ -54,7 +54,7 @@ struct Zero {
     n: int,
 }
 
-impl Fill for Zero {
+for Zero impl Fill {
     fn fill(self, v: [int]) {
         io.print(v.len() + self.n)
     }

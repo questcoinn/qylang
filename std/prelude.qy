@@ -72,73 +72,73 @@ export trait Display {
     fn to_str(self) => str
 }
 
-impl Display for int {
+for int impl Display {
     fn to_str(self) => str {
         __qy_int_to_str(self)
     }
 }
 
-impl Display for i8 {
+for i8 impl Display {
     fn to_str(self) => str {
         __qy_int_to_str(self.to_i64())
     }
 }
 
-impl Display for i16 {
+for i16 impl Display {
     fn to_str(self) => str {
         __qy_int_to_str(self.to_i64())
     }
 }
 
-impl Display for i32 {
+for i32 impl Display {
     fn to_str(self) => str {
         __qy_int_to_str(self.to_i64())
     }
 }
 
-impl Display for u8 {
+for u8 impl Display {
     fn to_str(self) => str {
         __qy_int_to_str(self.to_i64())
     }
 }
 
-impl Display for u16 {
+for u16 impl Display {
     fn to_str(self) => str {
         __qy_int_to_str(self.to_i64())
     }
 }
 
-impl Display for u32 {
+for u32 impl Display {
     fn to_str(self) => str {
         __qy_int_to_str(self.to_i64())
     }
 }
 
-impl Display for u64 {
+for u64 impl Display {
     fn to_str(self) => str {
         __qy_u64_to_str(self)
     }
 }
 
-impl Display for f32 {
+for f32 impl Display {
     fn to_str(self) => str {
         __qy_f32_to_str(self)
     }
 }
 
-impl Display for f64 {
+for f64 impl Display {
     fn to_str(self) => str {
         __qy_f64_to_str(self)
     }
 }
 
-impl Display for bool {
+for bool impl Display {
     fn to_str(self) => str {
         __qy_bool_to_str(self)
     }
 }
 
-impl Display for str {
+for str impl Display {
     fn to_str(self) => str {
         self
     }
@@ -161,7 +161,7 @@ export struct CharIter {
     }
 }
 
-impl Iterator<str> for CharIter {
+for CharIter impl Iterator<str> {
     fn next(mut self) => Option<str> {
         if self.pos >= self.s.len() {
             return None

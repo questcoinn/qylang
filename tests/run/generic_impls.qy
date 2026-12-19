@@ -1,0 +1,107 @@
+// 제네릭 타입에 트레잇 구현: 타입 인자를 정한 구현과 @generic으로 모든 타입 인자에 대한 구현
+import std.io
+
+trait Show {
+    fn show(self) => str
+}
+
+for int impl Show {
+    fn show(self) => str {
+        "#" + self.to_str()
+    }
+}
+
+for str impl Show {
+    fn show(self) => str {
+        "'" + self + "'"
+    }
+}
+
+struct Box<T> {
+    v: T,
+}
+
+// T가 Show일 때만 Box<T>가 Show다
+@generic(T)
+for Box<T: Show> impl Show {
+    fn show(self) => str {
+        "Box(" + self.v.show() + ")"
+    }
+}
+
+// 이름은 자유다
+@generic(U)
+for Box<U> impl Display {
+    fn to_str(self) => str {
+        "상자"
+    }
+}
+
+struct Pair<A, B> {
+    a: A,
+    b: B,
+}
+
+// 타입 인자를 정한 구현은 서로 겹치지 않으면 여럿 둘 수 있다
+for Pair<int, str> impl Show {
+    fn show(self) => str {
+        "정수와 문자열"
+    }
+}
+
+for Pair<str, int> impl Show {
+    fn show(self) => str {
+        "문자열과 정수"
+    }
+}
+
+trait Both<T> {
+    fn both(self) => [T]
+}
+
+// 같은 이름을 두 번 쓰면 두 타입 인자가 같을 때만 맞는다. 트레잇 인자에도 쓴다
+@generic(T)
+for Pair<T, T> impl Both<T> {
+    fn both(self) => [T] {
+        [self.a, self.b]
+    }
+}
+
+// 다른 제네릭 타입 안에 쓴 이름, 여러 제약
+@generic(T)
+for Box<[T: Show + Eq]> impl Iterator<str> {
+    fn next(mut self) => Option<str> {
+        // 끝에서부터 꺼낸다
+        if self.v.len() == 0 {
+            return None
+        }
+        Some(self.v.pop().show())
+    }
+}
+
+// 제약이 있는 제네릭 함수에 넘긴다
+fn show_all<T: Show>(xs: [T]) => str {
+    let mut out = ""
+    for x in xs {
+        out += x.show() + " "
+    }
+    out
+}
+
+fn main() {
+    let b = Box { v: 1 }
+    io.print(b.show())
+    io.print(Box { v: Box { v: "a" } }.show())
+    io.print(show_all([Box { v: 1 }, Box { v: 2 }]))
+    io.print(b)
+    io.print("{Box { v: [1] }}")
+    io.print(Pair { a: 1, b: "x" }.show())
+    io.print(Pair { a: "x", b: 1 }.show())
+
+    io.print(Pair { a: 3, b: 7 }.both()[1])
+    io.print(Pair { a: "b", b: "a" }.both()[0])
+    let mut items = Box { v: [3, 4] }
+    for s in items {
+        io.print(s)
+    }
+}

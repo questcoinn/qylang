@@ -15,9 +15,9 @@
 # 필드 접근
 {"jsonrpc":"2.0","id":15,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":14,"character":22}}}
 # impl의 트레잇 이름
-{"jsonrpc":"2.0","id":16,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":22,"character":7}}}
+{"jsonrpc":"2.0","id":16,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":22,"character":16}}}
 # impl의 대상 타입
-{"jsonrpc":"2.0","id":17,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":22,"character":16}}}
+{"jsonrpc":"2.0","id":17,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":22,"character":7}}}
 # 타입 매개변수
 {"jsonrpc":"2.0","id":18,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/defs.qy"},"position":{"line":28,"character":21}}}
 # 타입 매개변수의 제약 트레잇

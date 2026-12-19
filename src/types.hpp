@@ -152,10 +152,17 @@ struct TraitDef {
 // impl 트레잇 for 타입
 struct ImplDef {
     int trait;
-    std::vector<Type> trait_args;  // impl Source<int> for Count의 {int}
-    Type target;
+    std::vector<Type> trait_args;  // for Count impl Source<int>의 {int}
+    Type target;                   // @generic의 i번째 이름은 Param(i)로 들어 있다: Box<Param(0)>
     int module;
     std::unordered_map<std::string, int> methods;  // 메서드 이름 → FnId
+    std::vector<TypeParamInfo> generics;           // @generic(T)의 이름과 대상 타입에 쓴 제약
+};
+
+// 타입에 맞는 트레잇 구현과, 그 구현의 타입 매개변수에 넣을 타입
+struct ImplMatch {
+    int impl = -1;
+    std::vector<Type> args;
 };
 
 // 함수 타입 fn(int, mut [str]) => bool. 반환 값이 없으면 ret이 Unit이다
@@ -241,8 +248,14 @@ public:
     // 이런 열거형은 크기가 정해지지 않아 변형 값을 힙에 둔다 (D6)
     bool enum_boxed(Type e);
 
-    // trait을 target 타입에 구현한 impl 번호. 없으면 -1
-    int find_impl(int trait, Type target) const;
+    // 구현의 대상 타입 pattern(구현의 타입 매개변수는 Param)이 t와 맞는가. 맞으면 args[i]에 Param(i)의 타입을
+    // 채운다. t 안의 Param은 부르는 쪽의 타입 매개변수라 그대로 하나의 타입으로 본다.
+    // loose면 t 안의 추론 변수는 맞을 수 있는 무엇과도 맞는다고 본다 (정수 리터럴 변수는 정수 타입과만)
+    bool match_target(Type pattern, Type t, std::vector<std::optional<Type>>& args, bool loose = false);
+    // trait을 t에 맞게 구현한 것. 구현은 서로 겹치지 않으므로 많아야 하나다. 구현의 제약은 보지 않는다
+    std::optional<ImplMatch> match_impl(int trait, Type t);
+    // 대상 타입 a(타입 매개변수 na개)와 b(nb개)에 함께 맞는 타입이 있는가
+    bool targets_overlap(Type a, size_t na, Type b, size_t nb);
 
     // 타입 이름을 보여 줄 때 Param 이름을 찾을 곳 (지금 검사 중인 선언)
     const std::vector<TypeParamInfo>* param_names = nullptr;

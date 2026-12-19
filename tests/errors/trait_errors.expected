@@ -6,20 +6,20 @@ tests/errors/trait_errors.qy:20:8: error: method 'size' does not match its decla
     |        ^^^^
     = help: trait declaration: fn size(self) => int
 tests/errors/trait_errors.qy:25:1: error: missing methods in implementation of trait 'Show': size
- 25 | impl Show for int {
+ 25 | for int impl Show {
     | ^^^^^^^^^^^^^^^^^
 tests/errors/trait_errors.qy:31:1: error: trait 'Show' is already implemented for type 'int'
- 31 | impl Show for int {
+ 31 | for int impl Show {
     | ^^^^^^^^^^^^^^^^^
-tests/errors/trait_errors.qy:41:15: error: traits can only be implemented for int, bool, str, structs, and enums
- 41 | impl Show for [int] {
-    |               ^^^^^
-tests/errors/trait_errors.qy:47:6: error: built-in traits cannot be implemented manually: 'Eq'
- 47 | impl Eq for P {}
-    |      ^^
-tests/errors/trait_errors.qy:49:6: error: unknown trait 'Nope'
- 49 | impl Nope for P {}
-    |      ^^^^
+tests/errors/trait_errors.qy:41:5: error: traits can only be implemented for int, bool, str, structs, and enums
+ 41 | for [int] impl Show {
+    |     ^^^^^
+tests/errors/trait_errors.qy:47:12: error: built-in traits cannot be implemented manually: 'Eq'
+ 47 | for P impl Eq {}
+    |            ^^
+tests/errors/trait_errors.qy:49:12: error: unknown trait 'Nope'
+ 49 | for P impl Nope {}
+    |            ^^^^
 tests/errors/trait_errors.qy:52:8: error: trait methods must take self as the first parameter
  52 |     fn no_self() => int
     |        ^^^^^^^

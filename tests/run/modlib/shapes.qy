@@ -15,7 +15,7 @@ export trait Describe {
     fn describe(self) => str
 }
 
-impl Describe for Shape {
+for Shape impl Describe {
     fn describe(self) => str {
         match self {
             Shape.Circle(r) => "원 " + r.to_str()

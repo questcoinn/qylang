@@ -51,7 +51,7 @@ fn main() {
 }
 ```
 
-사용자 타입도 `impl Display for 타입`을 쓰면 `io.print`로 출력할 수 있다. 배열은 출력할 수 없으므로 원소를 하나씩 출력한다.
+사용자 타입도 `for 타입 impl Display`를 쓰면 `io.print`로 출력할 수 있다. 배열은 출력할 수 없으므로 원소를 하나씩 출력한다.
 
 ## std.fs
 

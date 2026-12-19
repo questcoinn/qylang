@@ -170,7 +170,7 @@ trait Render {
     fn render(self) => str
 }
 
-impl Render for Json {
+for Json impl Render {
     fn render(self) => str {
         match self {
             Json.Null => "null"

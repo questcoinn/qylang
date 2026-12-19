@@ -17,7 +17,7 @@ struct Point {
 }
 
 @deprecated
-impl Show for Point {
+for Point impl Show {
     @deprecated
     fn show(self) => str {
         ""

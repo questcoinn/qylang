@@ -219,11 +219,109 @@ bool TypeTable::enum_boxed(Type e) {
     return r;
 }
 
-int TypeTable::find_impl(int trait, Type target) const {
-    for (size_t i = 0; i < impls.size(); ++i) {
-        if (impls[i].trait == trait && impls[i].target == target) return static_cast<int>(i);
+bool TypeTable::match_target(Type pattern, Type t, std::vector<std::optional<Type>>& args, bool loose) {
+    t = resolve(t);
+    if (pattern.is_param()) {
+        auto& slot = args[pattern.id];
+        if (!slot) {
+            slot = t;
+            return true;
+        }
+        // Pair<T, T>: 두 자리의 타입이 같아야 한다
+        return *slot == t || (loose && (has_var(zonk(*slot)) || has_var(zonk(t))));
     }
-    return -1;
+    if (t.is_var() && loose) {
+        if (is_int_var(t)) return pattern.is_integer();
+        if (is_float_var(t)) return pattern.is_float();
+        return true;
+    }
+    if (pattern.kind != t.kind) return false;
+    switch (pattern.kind) {
+        case Type::Kind::Array: return match_target(array_elems_[pattern.id], array_elems_[t.id], args, loose);
+        case Type::Kind::Struct:
+        case Type::Kind::Enum: {
+            AdtInst p = adts_[pattern.id];  // zonk가 adts_를 늘릴 수 있으므로 복사한다
+            AdtInst x = adts_[t.id];
+            if (p.decl != x.decl || p.args.size() != x.args.size()) return false;
+            for (size_t i = 0; i < p.args.size(); ++i) {
+                if (!match_target(p.args[i], x.args[i], args, loose)) return false;
+            }
+            return true;
+        }
+        case Type::Kind::Fn: {
+            FnSig p = fn_sigs_[pattern.id];
+            FnSig x = fn_sigs_[t.id];
+            if (p.params.size() != x.params.size() || p.muts != x.muts) return false;
+            for (size_t i = 0; i < p.params.size(); ++i) {
+                if (!match_target(p.params[i], x.params[i], args, loose)) return false;
+            }
+            return match_target(p.ret, x.ret, args, loose);
+        }
+        default: return pattern == t;
+    }
+}
+
+std::optional<ImplMatch> TypeTable::match_impl(int trait, Type t) {
+    for (size_t i = 0; i < impls.size(); ++i) {
+        if (impls[i].trait != trait) continue;
+        std::vector<std::optional<Type>> slots(impls[i].generics.size());
+        if (!match_target(impls[i].target, t, slots)) continue;
+        ImplMatch m{static_cast<int>(i), {}};
+        for (const auto& s : slots) m.args.push_back(s ? *s : Type::Error);
+        return m;
+    }
+    return std::nullopt;
+}
+
+// 두 대상 타입의 매개변수를 하나의 목록(a는 앞 na개, b는 뒤 nb개)에 두고 맞춰 본다.
+// Pair<int, T>와 Pair<T, str>은 Pair<int, str>에서 겹친다
+bool TypeTable::targets_overlap(Type a, size_t na, Type b, size_t nb) {
+    std::vector<Type> shift;
+    for (size_t i = 0; i < nb; ++i) shift.push_back(Type(Type::Kind::Param, static_cast<int32_t>(na + i)));
+    b = subst(b, shift);
+    std::vector<std::optional<Type>> bound(na + nb);
+    std::function<Type(Type)> walk = [&](Type t) {
+        while (t.is_param() && bound[t.id]) t = *bound[t.id];
+        return t;
+    };
+    std::function<bool(Type, Type)> unify = [&](Type x, Type y) {
+        x = walk(x);
+        y = walk(y);
+        if (x == y) return true;
+        if (x.is_param()) {
+            bound[x.id] = y;
+            return true;
+        }
+        if (y.is_param()) {
+            bound[y.id] = x;
+            return true;
+        }
+        if (x.kind != y.kind) return false;
+        switch (x.kind) {
+            case Type::Kind::Array: return unify(array_elems_[x.id], array_elems_[y.id]);
+            case Type::Kind::Struct:
+            case Type::Kind::Enum: {
+                AdtInst p = adts_[x.id];
+                AdtInst q = adts_[y.id];
+                if (p.decl != q.decl || p.args.size() != q.args.size()) return false;
+                for (size_t i = 0; i < p.args.size(); ++i) {
+                    if (!unify(p.args[i], q.args[i])) return false;
+                }
+                return true;
+            }
+            case Type::Kind::Fn: {
+                FnSig p = fn_sigs_[x.id];
+                FnSig q = fn_sigs_[y.id];
+                if (p.params.size() != q.params.size() || p.muts != q.muts) return false;
+                for (size_t i = 0; i < p.params.size(); ++i) {
+                    if (!unify(p.params[i], q.params[i])) return false;
+                }
+                return unify(p.ret, q.ret);
+            }
+            default: return false;
+        }
+    };
+    return unify(a, b);
 }
 
 std::string type_name(Type t) {

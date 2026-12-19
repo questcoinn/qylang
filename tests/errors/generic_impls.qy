@@ -1,0 +1,113 @@
+// 제네릭 타입에 트레잇 구현의 에러
+import std.io
+
+trait Show {
+    fn show(self) => str
+}
+
+struct Box<T> {
+    v: T,
+}
+
+struct Pair<A, B> {
+    a: A,
+    b: B,
+}
+
+struct Plain {
+    n: int,
+}
+
+// @generic 없이 쓴 이름은 모르는 타입이다
+for Box<T> impl Show {
+    fn show(self) => str {
+        ""
+    }
+}
+
+// @generic의 이름은 모두 대상 타입에 나와야 한다
+@generic(T, U)
+for Pair<T, int> impl Show {
+    fn show(self) => str {
+        ""
+    }
+}
+
+// 제약은 @generic의 이름에만, 한 곳에만 쓴다
+@generic(T)
+for Pair<T: Show, T: Show> impl Display {
+    fn to_str(self) => str {
+        ""
+    }
+}
+
+for Box<int: Show> impl Display {
+    fn to_str(self) => str {
+        ""
+    }
+}
+
+// 겹치는 구현
+for Box<str> impl Show {
+    fn show(self) => str {
+        ""
+    }
+}
+
+@generic(T)
+for Box<T> impl Show {
+    fn show(self) => str {
+        ""
+    }
+}
+
+@generic(T)
+for Pair<int, T> impl Iterator<int> {
+    fn next(mut self) => Option<int> {
+        None
+    }
+}
+
+@generic(T)
+for Pair<T, str> impl Iterator<int> {
+    fn next(mut self) => Option<int> {
+        None
+    }
+}
+
+// @generic의 인자와 붙이는 자리
+@generic
+for Plain impl Show {
+    fn show(self) => str {
+        ""
+    }
+}
+
+@generic("T", T, T)
+for Box<T> impl Iterator<T> {
+    fn next(mut self) => Option<T> {
+        None
+    }
+}
+
+@generic(T)
+fn f<T>(x: T) {
+}
+
+// 제약을 만족하지 않는 타입 인자
+@generic(T)
+for Pair<T: Show, bool> impl Show {
+    fn show(self) => str {
+        self.a.show()
+    }
+}
+
+fn need_show<T: Show>(x: T) {
+}
+
+fn main() {
+    let p = Pair { a: [1], b: true }
+    io.print(p.show())
+    need_show(Pair { a: [2], b: false })
+    f(1)
+}

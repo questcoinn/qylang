@@ -20,7 +20,7 @@ trait Show {
     fn show(self) => str
 }
 
-impl Show for Point {
+for Point impl Show {
     fn show(self) => str {
         self.x.to_str()
     }

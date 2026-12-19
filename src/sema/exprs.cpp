@@ -388,7 +388,7 @@ Type Sema::field_type(FieldExpr& f, Type base) {
         return Type::Error;
     }
     bool impl_method = false;
-    for (const ImplDef& impl : tt_.impls) impl_method = impl_method || (impl.target == base && impl.methods.count(f.name));
+    for (const ImplDef& impl : tt_.impls) impl_method = impl_method || (impl.methods.count(f.name) && impl_args(impl, base, true));
     if (builtin_method(base, f.name) || impl_method) {
         diag_.error(f.name_span, "methods must be called with parentheses: '" + f.name + "'", "e.g. " + f.name + "()");
     } else {

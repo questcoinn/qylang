@@ -6,7 +6,7 @@ struct Countdown {
     n: int,
 }
 
-impl Iterator<int> for Countdown {
+for Countdown impl Iterator<int> {
     fn next(mut self) => Option<int> {
         if self.n == 0 {
             return None

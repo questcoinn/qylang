@@ -176,7 +176,7 @@ void Sema::complete_members(Type t) {
         }
     }
     for (const ImplDef& impl : tt_.impls) {
-        if (!(impl.target == t)) continue;
+        if (!impl_args(impl, t, true)) continue;
         for (const auto& [name, fn] : impl.methods) add_completion(name, Completion::Kind::Method, fn_detail(prog_.fns[fn]));
     }
     for (const std::string& name : builtin_method_names(t)) {

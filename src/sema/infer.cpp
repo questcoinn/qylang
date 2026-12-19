@@ -142,17 +142,50 @@ bool Sema::fits(Type actual, Type expected) {
 }
 
 // 타입 t가 트레잇 trait을 구현할 때 그 타입 인자. 타입 매개변수면 제약에 적은 것, 아니면 구현(impl)에 적은 것이다.
-// 한 타입은 같은 트레잇을 한 번만 구현하므로 하나로 정해진다. 구현하지 않으면 nullptr
-const std::vector<Type>* Sema::implemented_args(Type t, int trait) {
+// 한 타입은 같은 트레잇을 한 번만 구현하므로 하나로 정해진다. 구현하지 않으면 nullopt.
+// 구현의 제약(Box<T: Show>의 Show)은 보지 않는다. 제약을 지키는지는 satisfies가 본다
+std::optional<std::vector<Type>> Sema::implemented_args(Type t, int trait) {
     if (t.is_param()) {
-        if (!ctx_ || t.id >= static_cast<int>(ctx_->size())) return nullptr;
+        if (!ctx_ || t.id >= static_cast<int>(ctx_->size())) return std::nullopt;
         for (const TraitRef& b : (*ctx_)[t.id].bounds) {
-            if (b.trait == trait) return &b.args;
+            if (b.trait == trait) return b.args;
         }
-        return nullptr;
+        return std::nullopt;
     }
-    int impl = tt_.find_impl(trait, t);
-    return impl >= 0 ? &tt_.impls[impl].trait_args : nullptr;
+    std::optional<ImplMatch> m = select_impl(t, [&](const ImplDef& impl) { return impl.trait == trait; });
+    if (!m) return std::nullopt;
+    std::vector<Type> args;
+    for (Type a : tt_.impls[m->impl].trait_args) args.push_back(tt_.subst(a, m->args));
+    return args;
+}
+
+std::optional<std::vector<Type>> Sema::impl_args(const ImplDef& impl, Type t, bool loose) {
+    std::vector<std::optional<Type>> slots(impl.generics.size());
+    if (!tt_.match_target(impl.target, tt_.zonk(t), slots, loose)) return std::nullopt;
+    std::vector<Type> args;
+    for (const auto& s : slots) args.push_back(s ? *s : Type::Error);
+    return args;
+}
+
+// want를 만족하고 타입 t에 맞는 구현. t에 아직 정해지지 않은 타입이 남아 있으면(Pair { a: 1, b: "x" }의 1)
+// 맞을 수 있는 구현이 하나뿐일 때 그 구현으로 정하고 t의 남은 타입을 구현의 대상 타입에 맞춘다
+std::optional<ImplMatch> Sema::select_impl(Type t, const std::function<bool(const ImplDef&)>& want) {
+    t = tt_.zonk(t);
+    int found = -1;
+    for (size_t i = 0; i < tt_.impls.size(); ++i) {
+        const ImplDef& impl = tt_.impls[i];
+        if (!want(impl)) continue;
+        if (auto args = impl_args(impl, t)) return ImplMatch{static_cast<int>(i), *args};
+        if (!tt_.has_var(t) || !impl_args(impl, t, true)) continue;
+        if (found >= 0) return std::nullopt;  // 둘 이상이면 아직 정할 수 없다
+        found = static_cast<int>(i);
+    }
+    if (found < 0) return std::nullopt;
+    // @generic의 이름은 모두 대상 타입에 나오므로 args가 모두 t의 한 부분으로 정해져 있다
+    std::vector<Type> args = *impl_args(tt_.impls[found], t, true);
+    if (!unify(t, tt_.subst(tt_.impls[found].target, args))) return std::nullopt;
+    for (Type& a : args) a = tt_.zonk(a);
+    return ImplMatch{found, args};
 }
 
 // 타입이 트레잇을 만족하는가. 추론 변수가 남아 있으면 일단 true (함수 끝에서 다시 본다).
@@ -166,10 +199,21 @@ bool Sema::satisfies(Type t, const TraitRef& ref) {
         return is_eq_type(t, visiting);
     }
     if (!t.is_param() && ref.trait == kHashTrait) return t.is_integer() || t == Type::Str || t == Type::Bool;
-    const std::vector<Type>* have = implemented_args(t, ref.trait);
+    std::optional<std::vector<Type>> have = implemented_args(t, ref.trait);
     if (!have) return false;
     for (size_t i = 0; i < ref.args.size() && i < have->size(); ++i) {
         if (!unify(ref.args[i], (*have)[i])) return false;
+    }
+    if (t.is_param()) return true;
+    // @generic(T) for Box<T: Show>: Box<X>가 Show이려면 X도 Show여야 한다
+    std::optional<ImplMatch> m = tt_.match_impl(ref.trait, t);
+    const ImplDef& impl = tt_.impls[m->impl];
+    for (size_t g = 0; g < impl.generics.size(); ++g) {
+        for (const TraitRef& b : impl.generics[g].bounds) {
+            TraitRef need{b.trait, {}};
+            for (Type a : b.args) need.args.push_back(tt_.subst(a, m->args));
+            if (!satisfies(m->args[g], need)) return false;
+        }
     }
     return true;
 }
@@ -214,8 +258,26 @@ std::string Sema::bound_help(Type t, const TraitRef& ref) {
     if (t.is_array()) return "arrays cannot implement traits; handle the elements one by one";
     if (t.is_fn()) return "function values cannot implement traits";
     // 같은 트레잇을 다른 타입 인자로 구현했다
-    if (const std::vector<Type>* have = implemented_args(t, ref.trait); have && !have->empty()) {
+    std::optional<std::vector<Type>> have = implemented_args(t, ref.trait);
+    if (have && !have->empty() && *have != ref.args) {
         return "type '" + type_name(t) + "' implements " + trait_ref_name(TraitRef{ref.trait, *have});
+    }
+    // 구현은 있는데 그 구현의 제약을 지키지 않는다: @generic(T) for Box<T: Show>와 Box<[int]>
+    if (have && !t.is_param()) {
+        ImplMatch m = *tt_.match_impl(ref.trait, tt_.zonk(t));
+        const ImplDef& impl = tt_.impls[m.impl];
+        for (size_t g = 0; g < impl.generics.size(); ++g) {
+            for (const TraitRef& b : impl.generics[g].bounds) {
+                TraitRef need{b.trait, {}};
+                for (Type a : b.args) need.args.push_back(tt_.subst(a, m.args));
+                if (satisfies(m.args[g], need)) continue;
+                tt_.param_names = &impl.generics;
+                std::string pattern = type_name(impl.target);
+                tt_.param_names = nullptr;
+                return "the implementation for '" + pattern + "' requires " + impl.generics[g].name + ": " +
+                       trait_ref_name(need) + ", but " + impl.generics[g].name + " is '" + type_name(m.args[g]) + "'";
+            }
+        }
     }
     if (t.is_param()) return "add a bound (e.g. " + type_name(t) + ": " + trait_ref_name(ref) + ")";
     if (ref.trait == kEqTrait || ref.trait == kHashTrait) return "";
@@ -252,7 +314,7 @@ void Sema::solve_obligations() {
             if (before == 0) continue;
             Type t = tt_.zonk(obligations_[i].type);
             if (t == Type::Error || tt_.has_var(t)) continue;
-            const std::vector<Type>* have = implemented_args(t, obligations_[i].trait);
+            std::optional<std::vector<Type>> have = implemented_args(t, obligations_[i].trait);
             if (!have) continue;
             std::vector<Type> want = obligations_[i].args;  // unify가 obligations_를 바꾸지 않지만 복사해 둔다
             for (size_t k = 0; k < want.size() && k < have->size(); ++k) unify(want[k], (*have)[k]);

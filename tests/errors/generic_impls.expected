@@ -1,0 +1,47 @@
+tests/errors/generic_impls.qy:22:9: error: unknown type 'T' (available: int, i8-i64, u8-u64, f32, f64, bool, str, [type], struct and enum names)
+ 22 | for Box<T> impl Show {
+    |         ^
+    = help: to implement for every type, declare it with @generic(T)
+tests/errors/generic_impls.qy:29:13: error: type parameter 'U' does not appear in the type 'Pair<T, int>'
+ 29 | @generic(T, U)
+    |             ^
+    = help: every name in @generic must be used in the type after 'for'
+tests/errors/generic_impls.qy:38:19: error: bounds of type parameter 'T' are already written
+ 38 | for Pair<T: Show, T: Show> impl Display {
+    |                   ^
+    = help: write the bounds at only one place where 'T' appears
+tests/errors/generic_impls.qy:44:9: error: a bound can only be written on a type parameter declared with @generic
+ 44 | for Box<int: Show> impl Display {
+    |         ^^^
+    = help: e.g. @generic(T) for Box<T: Display> impl ...
+tests/errors/generic_impls.qy:58:1: error: this implementation of trait 'Show' for 'Box<T>' overlaps the implementation for 'Box<str>'
+ 58 | for Box<T> impl Show {
+    | ^^^^^^^^^^^^^^^^^^^^
+    = help: a type implements a trait only once; make the types after 'for' not overlap
+tests/errors/generic_impls.qy:72:1: error: this implementation of trait 'Iterator' for 'Pair<T, str>' overlaps the implementation for 'Pair<int, T>'
+ 72 | for Pair<T, str> impl Iterator<int> {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: a type implements a trait only once; make the types after 'for' not overlap
+tests/errors/generic_impls.qy:79:1: error: '@generic' needs the names of type parameters
+ 79 | @generic
+    | ^^^^^^^^
+    = help: e.g. @generic(T)
+tests/errors/generic_impls.qy:86:10: error: type parameter names in '@generic' are written without quotes
+ 86 | @generic("T", T, T)
+    |          ^^^
+    = help: e.g. @generic(T)
+tests/errors/generic_impls.qy:86:18: error: duplicate type parameter name: 'T'
+ 86 | @generic("T", T, T)
+    |                  ^
+tests/errors/generic_impls.qy:93:1: error: '@generic' can only be placed on trait implementations (for ... impl)
+ 93 | @generic(T)
+    | ^^^^^^^^^^^
+tests/errors/generic_impls.qy:110:14: error: type '[int]' does not implement Show (required by T of method 'Pair.show')
+ 110 |     io.print(p.show())
+     |              ^^^^^^^^
+     = help: arrays cannot implement traits; handle the elements one by one
+tests/errors/generic_impls.qy:111:5: error: type 'Pair<[int], bool>' does not implement Show (required by T of function 'need_show')
+ 111 |     need_show(Pair { a: [2], b: false })
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = help: the implementation for 'Pair<T, bool>' requires T: Show, but T is '[int]'
+aborting due to 12 errors

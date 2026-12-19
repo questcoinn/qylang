@@ -100,7 +100,7 @@ trait Source<T> {
     fn next(mut self) => Option<T>
 }
 
-impl Source<int> for Count {}
+for Count impl Source<int> {}
 
 fn count<T, I: Source<T> + Show>(src: I) => int {
     0
@@ -126,11 +126,11 @@ fn count<T, I: Source<T> + Show>(src: I) => int {
           (type_arguments
             (type_identifier))))))
   (impl_declaration
+    (type_identifier)
     (generic_type
       (type_identifier)
       (type_arguments
         (type_identifier)))
-    (type_identifier)
     (declaration_list))
   (function_declaration
     (identifier)
@@ -329,3 +329,28 @@ export struct Account {
             (self_parameter
               (self)))
           (block))))))
+
+================================================================================
+Implementation for a generic type
+================================================================================
+
+@generic(T)
+for Box<T: Show + Eq> impl Show {}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (impl_declaration
+    (attribute
+      (identifier)
+      (identifier))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (bounded_type
+          (type_identifier)
+          (trait_bounds
+            (type_identifier)
+            (type_identifier)))))
+    (type_identifier)
+    (declaration_list)))

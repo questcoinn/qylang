@@ -161,6 +161,7 @@ private:
 
     // 선언 에러 복구: 다음 선언 키워드까지 건너뛴다.
     // 선언 키워드는 파싱을 시작할 때 바로 소비하므로 같은 자리에서 다시 멈추지 않는다.
+    // 트레잇 구현을 여는 for는 넣지 않는다. 함수 본문의 for 반복문에서 멈추면 그 뒤를 선언으로 잘못 읽는다
     void sync_to_next_decl() {
         while (!check(TokenKind::Eof)) {
             switch (peek().kind) {
@@ -171,6 +172,7 @@ private:
                 case TokenKind::KwImpl:
                 case TokenKind::KwImport:
                 case TokenKind::KwExport:
+                case TokenKind::At:
                     return;
                 default:
                     advance();
@@ -242,6 +244,7 @@ private:
     }
 
     void parse_top_level() {
+        target_bounds_ = false;  // 대상 타입을 읽다 문법 에러로 빠져나왔을 수 있다
         std::vector<Attribute> attrs = parse_attributes();
         if (check(TokenKind::KwImport)) {
             if (!attrs.empty()) fail(peek(), attrs[0].span, "attributes can only be placed on declarations, not on import");
@@ -276,17 +279,23 @@ private:
                 prog_.fns.push_back(std::move(fn));
                 return;
             }
-            case TokenKind::KwImpl: {
-                if (exported) diag_.error(*export_span, "impl cannot be exported (trait implementations are not exported separately)");
+            case TokenKind::KwFor: {
+                if (exported) diag_.error(*export_span, "trait implementations cannot be exported (they are not exported separately)");
                 size_t id = prog_.impls.size();
-                parse_impl();
+                parse_for_impl();
+                prog_.impls[id].attributes = std::move(attrs);
+                return;
+            }
+            case TokenKind::KwImpl: {
+                size_t id = prog_.impls.size();
+                parse_old_impl();
                 prog_.impls[id].attributes = std::move(attrs);
                 return;
             }
             default:
                 if (exported) fail(peek(), "expected fn, struct, enum, or trait after export, found " + describe(peek()));
                 if (!attrs.empty()) fail(peek(), "expected a declaration after attributes, found " + describe(peek()));
-                fail(peek(), "only functions, structs, enums, traits, impl, and import are allowed at the top level, found " +
+                fail(peek(), "only functions, structs, enums, traits, trait implementations, and import are allowed at the top level, found " +
                                  describe(peek()));
         }
     }
@@ -432,7 +441,7 @@ private:
         }
         if (check(TokenKind::LBracket)) {
             const Token& lb = advance();
-            auto elem = std::make_shared<TypeExpr>(parse_type());
+            auto elem = std::make_shared<TypeExpr>(parse_type_arg());
             const Token& rb = expect(TokenKind::RBracket, "']'");
             TypeExpr t;
             t.span = Span{lb.span.start, rb.span.end};
@@ -455,11 +464,32 @@ private:
         TypeExpr t = parse_path_type();
         if (match(TokenKind::Lt)) {
             do {
-                t.args.push_back(parse_type());
+                t.args.push_back(parse_type_arg());
             } while (match(TokenKind::Comma));
             const Token& gt = expect(TokenKind::Gt, "'>'");
             t.span.end = gt.span.end;
         }
+        return t;
+    }
+
+    // 타입 인자나 배열의 원소 타입. 트레잇 구현의 대상 타입에서는 이름 뒤에 제약을 쓸 수 있다: Box<T: Display>
+    TypeExpr parse_type_arg() {
+        TypeExpr t = parse_type();
+        if (target_bounds_ && match(TokenKind::Colon)) {
+            target_bounds_ = false;  // 제약의 트레잇 인자 안에는 쓸 수 없다
+            do {
+                t.bounds.push_back(parse_generic_path());
+            } while (match(TokenKind::Plus));
+            target_bounds_ = true;
+        }
+        return t;
+    }
+
+    // 트레잇 구현의 대상 타입 (for 뒤). 타입 인자 안에 제약을 쓸 수 있다
+    TypeExpr parse_impl_target() {
+        target_bounds_ = true;
+        TypeExpr t = parse_type();
+        target_bounds_ = false;
         return t;
     }
 
@@ -561,7 +591,7 @@ private:
 
     // 구조체·열거형 선언 바로 뒤의 impl { ... }
     void parse_attached_impl(OwnerKind kind, const std::string& owner, int owner_decl) {
-        // '}' 다음 줄에서 시작하는 impl도 받아 준다 (else와 같음). 단 impl Trait for ...는 따로 쓰는 선언이다
+        // '}' 다음 줄에서 시작하는 impl { }도 받아 준다 (else와 같음)
         size_t ahead = check(TokenKind::Newline) ? 1 : 0;
         if (peek_at(ahead).kind != TokenKind::KwImpl || peek_at(ahead + 1).kind != TokenKind::LBrace) return;
         if (ahead) advance();
@@ -618,8 +648,9 @@ private:
         prog_.traits.push_back(std::move(decl));
     }
 
-    // impl Show for Point { fn ... }
-    void parse_impl() {
+    // 최상위의 impl: 구조체·열거형에서 떨어진 impl { }은 에러다. 트레잇 구현의 옛 문법 impl Show for Point는
+    // 에러를 내고 새 문법처럼 읽는다. 본문까지 읽어야 메서드의 self에서 엉뚱한 에러가 이어지지 않는다
+    void parse_old_impl() {
         const Token& kw = advance();  // impl
         if (check(TokenKind::LBrace)) {
             fail(peek(), "impl { } must directly follow a struct or enum declaration");
@@ -627,8 +658,25 @@ private:
         ImplDecl decl;
         decl.trait = parse_generic_path();
         expect(TokenKind::KwFor, "'for'");
-        decl.target = parse_type();
+        decl.target = parse_impl_target();
         decl.span = Span{kw.span.start, decl.target.span.end};
+        diag_.error(decl.span, "trait implementations are written as 'for Type impl Trait { ... }'",
+                    "e.g. for Point impl Show { ... }");
+        parse_impl_body(std::move(decl));
+    }
+
+    // for Point impl Show { fn ... }. 타입이 앞, impl이 뒤라 구조체에 붙은 impl { }과 같은 순서로 읽힌다
+    void parse_for_impl() {
+        const Token& kw = advance();  // for
+        ImplDecl decl;
+        decl.target = parse_impl_target();
+        expect(TokenKind::KwImpl, "'impl'");
+        decl.trait = parse_generic_path();
+        decl.span = Span{kw.span.start, decl.trait.span.end};
+        parse_impl_body(std::move(decl));
+    }
+
+    void parse_impl_body(ImplDecl decl) {
         decl.module = module_;
         int id = static_cast<int>(prog_.impls.size());
         std::string owner = decl.target.name.empty() ? "?" : decl.target.name;
@@ -1165,6 +1213,7 @@ private:
     int module_;
     size_t pos_ = 0;
     bool no_struct_lit_ = false;
+    bool target_bounds_ = false;  // 트레잇 구현의 대상 타입을 읽는 중: 타입 인자에 제약을 쓸 수 있다
 };
 
 }  // namespace
