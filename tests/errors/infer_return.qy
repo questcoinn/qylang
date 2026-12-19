@@ -28,11 +28,20 @@ export fn add(x: int, y: int) {
     x + y
 }
 
-// 공개 타입의 메서드도 추론하지 않는다
+// 공개 메서드도 추론하지 않는다
 export struct Counter {
     n: int,
 } impl {
-    fn get(self) {
+    export fn get(self) {
+        self.n
+    }
+}
+
+// 비공개 타입의 공개 메서드도 추론하지 않는다. 공개 함수가 이 타입의 값을 돌려주면 다른 모듈에서 부를 수 있다
+struct Hidden {
+    n: int,
+} impl {
+    export fn get(self) {
         self.n
     }
 }

@@ -193,7 +193,7 @@ Type Sema::check_static_call(Expr& e, CallExpr& call, FieldExpr& field, const Pa
     std::string type_display = is_enum ? tt_.enums[owner.id].name : tt_.structs[owner.id].name;
     auto it = methods.find(field.name);
     if (it == methods.end()) {
-        std::vector<std::string> names = keys_of(methods);
+        std::vector<std::string> names = visible_method_names(methods);
         if (is_enum) {
             for (const VariantDef& v : tt_.enums[owner.id].variants) names.push_back(v.name);
         }
@@ -203,6 +203,13 @@ Type Sema::check_static_call(Expr& e, CallExpr& call, FieldExpr& field, const Pa
         return Type::Error;
     }
     const FnDecl& target = prog_.fns[it->second];
+    note_ref(field.name_span, target.name_span);
+    if (!member_visible(target.module, target.exported)) {
+        diag_.error(field.name_span, "method '" + field.name + "' of " + kind + " '" + type_display + "' is private",
+                    private_help(target.module));
+        check_args_loose(call);
+        return Type::Error;
+    }
     if (target.self_kind != SelfKind::None) {
         diag_.error(field.name_span, "a method that takes self cannot be called on the " + kind + " name: '" + field.name + "'",
                     "call it on a value (e.g. p." + field.name + "(...))");
@@ -266,6 +273,15 @@ Type Sema::check_method_call(Expr& e, CallExpr& call, FieldExpr& field, bool bas
         if (it != methods.end()) {
             const FnDecl& target = prog_.fns[it->second];
             std::string type_display = recv.is_enum() ? tt_.edef(recv).name : tt_.sdef(recv).name;
+            if (!member_visible(target.module, target.exported)) {
+                note_ref(field.name_span, target.name_span);
+                diag_.error(field.name_span,
+                            "method '" + field.name + "' of " + std::string(recv.is_enum() ? "enum" : "struct") + " '" +
+                                type_display + "' is private",
+                            private_help(target.module));
+                check_args_loose(call);
+                return Type::Error;
+            }
             if (target.self_kind == SelfKind::None) {
                 diag_.error(field.name_span,
                             "a static method without self cannot be called on a value: '" + field.name + "'",
@@ -329,7 +345,7 @@ Type Sema::check_method_call(Expr& e, CallExpr& call, FieldExpr& field, bool bas
                     "its type is " + type_name(t) + ", not a function type");
     } else if (recv.is_adt()) {
         const auto& methods = recv.is_enum() ? tt_.edef(recv).methods : tt_.sdef(recv).methods;
-        std::vector<std::string> names = keys_of(methods);
+        std::vector<std::string> names = visible_method_names(methods);
         for (const ImplDef& impl : tt_.impls) {
             if (impl.target == recv) {
                 for (const auto& [n, f] : impl.methods) names.push_back(n);

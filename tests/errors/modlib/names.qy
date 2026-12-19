@@ -2,5 +2,5 @@
 export fn one() => int { 1 }
 export fn two() => int { 2 }
 export fn fs() => int { 3 }
-export struct Pt { x: int }
+export struct Pt { export x: int }
 fn secret() => int { 4 }

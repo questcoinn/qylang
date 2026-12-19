@@ -455,9 +455,10 @@ private:
         decl.generics = parse_generics();
         expect(TokenKind::LBrace, "'{'");
         parse_separated_items("fields", [&] {
+            bool field_exported = match(TokenKind::KwExport);
             const Token& fname = expect(TokenKind::Ident, "field name");
             expect(TokenKind::Colon, "':'");
-            decl.fields.push_back(FieldDecl{std::string(fname.text), fname.span, parse_type()});
+            decl.fields.push_back(FieldDecl{std::string(fname.text), fname.span, parse_type(), field_exported});
         });
         int id = static_cast<int>(prog_.structs.size());
         prog_.structs.push_back(std::move(decl));
@@ -507,11 +508,15 @@ private:
     void parse_methods(OwnerKind kind, const std::string& owner, int owner_decl, std::vector<FnId>* ids = nullptr) {
         skip_newlines();
         while (!check(TokenKind::RBrace) && !check(TokenKind::Eof)) {
+            std::optional<Span> export_span;
+            if (check(TokenKind::KwExport)) export_span = advance().span;
             if (!check(TokenKind::KwFn)) {
                 fail(peek(), "expected a method (fn) in impl block, found " + describe(peek()));
             }
             if (ids) ids->push_back(static_cast<FnId>(prog_.fns.size()));
             prog_.fns.push_back(parse_fn(kind, owner, owner_decl));
+            prog_.fns.back().exported = export_span.has_value();
+            prog_.fns.back().export_span = export_span;
             skip_newlines();
         }
         expect(TokenKind::RBrace, "'}'");
@@ -531,11 +536,14 @@ private:
         expect(TokenKind::LBrace, "'{'");
         skip_newlines();
         while (!check(TokenKind::RBrace) && !check(TokenKind::Eof)) {
+            std::optional<Span> export_span;
+            if (check(TokenKind::KwExport)) export_span = advance().span;
             if (!check(TokenKind::KwFn)) {
                 fail(peek(), "expected a method declaration (fn) in trait, found " + describe(peek()));
             }
             decl.methods.push_back(static_cast<FnId>(prog_.fns.size()));
             prog_.fns.push_back(parse_fn(OwnerKind::Trait, decl.name, id, /*needs_body=*/false));
+            prog_.fns.back().export_span = export_span;
             if (!match(TokenKind::Newline) && !check(TokenKind::RBrace)) fail_unexpected("newline after method declaration");
             skip_newlines();
         }

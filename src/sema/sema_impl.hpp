@@ -129,6 +129,9 @@ private:
     std::optional<Span> item_def(const Item& item);
     const Item* find_item(const std::string& name) const;
     bool item_exported(const Item& item) const;
+    bool member_visible(int decl_module, bool exported) const;
+    std::string private_help(int decl_module) const;
+    std::vector<std::string> visible_method_names(const std::unordered_map<std::string, int>& methods) const;
     std::optional<Item> module_item(int module, const std::string& name, Span span);
     std::optional<int> find_module(const std::string& alias) const;
     std::optional<TraitRef> resolve_trait(const TypeExpr& t);

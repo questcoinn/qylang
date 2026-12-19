@@ -1,0 +1,27 @@
+// 필드와 메서드의 공개 범위: export한 필드와 메서드만 다른 모듈에서 쓴다
+import modlib.account
+import modlib.account.{Describe}
+import std.io
+
+fn main() {
+    let mut a = account.Account.open("민지")
+    a.deposit(30)
+    a.deposit(-10)
+    io.print(a.owner)
+    io.print(a.total())
+    a.owner = "수아"
+    io.print(account.audit(a))
+
+    let p = account.Point { x: 1, y: 2 }
+    io.print(p.x + p.y)
+    io.print(p.describe())
+
+    let levels = [account.Level.Low, account.Level.High(3)]
+    for l in levels {
+        match l {
+            account.Level.Low => io.print("low")
+            account.Level.High(n) => io.print(n)
+        }
+        io.print(l.describe())
+    }
+}

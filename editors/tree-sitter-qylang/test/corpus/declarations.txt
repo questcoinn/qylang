@@ -230,3 +230,54 @@ fn fail(msg: str, f: fn(str) => !) => ! {
           (arguments
             (argument
               (identifier))))))))
+
+================================================================================
+Exported fields and methods
+================================================================================
+
+export struct Account {
+    export owner: str,
+    balance: int,
+} impl {
+    export fn total(self) => int {
+        self.balance
+    }
+
+    fn check(self) {
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (visibility)
+    (type_identifier)
+    (field_declaration_list
+      (field_declaration
+        (visibility)
+        (field_identifier)
+        (type_identifier))
+      (field_declaration
+        (field_identifier)
+        (type_identifier)))
+    (impl_block
+      (declaration_list
+        (function_declaration
+          (visibility)
+          (identifier)
+          (parameters
+            (self_parameter
+              (self)))
+          (type_identifier)
+          (block
+            (expression_statement
+              (field_expression
+                (self)
+                (field_identifier)))))
+        (function_declaration
+          (identifier)
+          (parameters
+            (self_parameter
+              (self)))
+          (block))))))

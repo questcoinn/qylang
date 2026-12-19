@@ -366,15 +366,22 @@ Type Sema::field_type(FieldExpr& f, Type base) {
         const StructDef& def = tt_.sdef(base);
         auto it = def.field_index.find(f.name);
         if (it != def.field_index.end()) {
-            f.field = it->second;
             note_ref(f.name_span, def.fields[it->second].span);
+            if (!member_visible(def.module, def.fields[it->second].exported)) {
+                diag_.error(f.name_span, "field '" + f.name + "' of struct '" + def.name + "' is private",
+                            private_help(def.module));
+                return Type::Error;
+            }
+            f.field = it->second;
             return tt_.field_type(base, it->second);
         }
         if (def.methods.count(f.name)) {
             diag_.error(f.name_span, "methods must be called with parentheses: '" + f.name + "'", "e.g. " + f.name + "(...)");
         } else {
             std::vector<std::string> names;
-            for (const FieldDef& fd : def.fields) names.push_back(fd.name);
+            for (const FieldDef& fd : def.fields) {
+                if (member_visible(def.module, fd.exported)) names.push_back(fd.name);
+            }
             diag_.error(f.name_span, "struct '" + def.name + "' has no field '" + f.name + "'",
                         suggestion(f.name, names));
         }
@@ -448,6 +455,17 @@ Type Sema::check(Expr& e, StructLit& lit) {
     std::vector<Type> targs = fresh_args(def.generics, e.span, "struct '" + def.name + "'");
     Type result = tt_.struct_of(item->id, targs);
     if (shallow(hint_).is_struct() && tt_.inst(shallow(hint_)).decl == item->id) unify(result, hint_);
+    // 비공개 필드는 밖에서 이름을 쓸 수 없으므로 값을 줄 수도 없다. 그 모듈이 공개한 함수로 만든다
+    bool has_private = false;
+    for (const FieldDef& fd : def.fields) has_private = has_private || !member_visible(def.module, fd.exported);
+    if (has_private) {
+        diag_.error(lit.name_span,
+                    "struct '" + def.name + "' has private fields and cannot be created outside module '" +
+                        prog_.modules[def.module].path + "'",
+                    "use a function or static method of that module that creates it");
+        for (StructLitField& f : lit.fields) check_expr(*f.value);
+        return result;
+    }
 
     std::vector<bool> given(def.fields.size(), false);
     bool diverges = false;

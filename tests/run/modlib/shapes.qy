@@ -7,8 +7,8 @@ export enum Shape {
 }
 
 export struct Named {
-    name: str,
-    shape: Shape,
+    export name: str,
+    export shape: Shape,
 }
 
 export trait Describe {

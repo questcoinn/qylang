@@ -22,6 +22,9 @@ struct Point {
 //     ^^^^^ entity.name.type.qy
     x: int,
 //     ^^^ support.type.primitive.qy
+    export y: int,
+//  ^^^^^^ storage.modifier.qy
+//            ^^^ support.type.primitive.qy
 }
 
 enum Shape {

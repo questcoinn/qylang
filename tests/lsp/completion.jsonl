@@ -19,6 +19,10 @@
 {"jsonrpc":"2.0","id":17,"method":"textDocument/completion","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/comp.qy"},"position":{"line":27,"character":13}}}
 # 타입 표기: let q: |Point
 {"jsonrpc":"2.0","id":18,"method":"textDocument/completion","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/comp.qy"},"position":{"line":29,"character":11}}}
+# 다른 모듈 구조체의 정적 메서드는 공개한 것만: Box.|new
+{"jsonrpc":"2.0","id":21,"method":"textDocument/completion","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/comp.qy"},"position":{"line":31,"character":23}}}
+# 다른 모듈 구조체 값의 필드와 메서드는 공개한 것만: b.|area
+{"jsonrpc":"2.0","id":22,"method":"textDocument/completion","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/comp.qy"},"position":{"line":32,"character":15}}}
 {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/comp_typing.qy","languageId":"qylang","version":1,"text":"{{FILE:tests/lsp/files/comp_typing.qy}}"}}}
 # 치는 중인 p. 뒤
 {"jsonrpc":"2.0","id":19,"method":"textDocument/completion","params":{"textDocument":{"uri":"file://{{ROOT}}/tests/lsp/files/comp_typing.qy"},"position":{"line":11,"character":6}}}

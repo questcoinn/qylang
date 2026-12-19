@@ -133,7 +133,8 @@ module.exports = grammar({
       )),
     field_declaration_list: ($) =>
       seq('{', repeat($._newline), optional(seq($.field_declaration, repeat(seq($._separator, $.field_declaration)), optional($._separator))), '}'),
-    field_declaration: ($) => seq(field('name', alias($.identifier, $.field_identifier)), ':', field('type', $._type)),
+    field_declaration: ($) =>
+      seq(optional($.visibility), field('name', alias($.identifier, $.field_identifier)), ':', field('type', $._type)),
 
     enum_declaration: ($) =>
       prec.right(seq(

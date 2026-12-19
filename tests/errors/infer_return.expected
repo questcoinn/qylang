@@ -17,19 +17,23 @@ tests/errors/infer_return.qy:28:5: error: the expression at the end of function 
 tests/errors/infer_return.qy:36:9: error: the expression at the end of function 'Counter.get' produces a value of type int, but the function has no return type
  36 |         self.n
     |         ^^^^^^
-    = help: methods of exported types need a written return type; write it after the parameters: => int
-tests/errors/infer_return.qy:44:8: error: cannot infer the return type of method 'Node.deepest' because it calls itself (directly or through other functions)
- 44 |     fn deepest(self) {
+    = help: exported methods need a written return type; write it after the parameters: => int
+tests/errors/infer_return.qy:45:9: error: the expression at the end of function 'Hidden.get' produces a value of type int, but the function has no return type
+ 45 |         self.n
+    |         ^^^^^^
+    = help: exported methods need a written return type; write it after the parameters: => int
+tests/errors/infer_return.qy:53:8: error: cannot infer the return type of method 'Node.deepest' because it calls itself (directly or through other functions)
+ 53 |     fn deepest(self) {
     |        ^^^^^^^
     = help: write the return type after the parameters (e.g. => int)
-tests/errors/infer_return.qy:57:5: error: return value: expected int, found str
- 57 |     "하나"
+tests/errors/infer_return.qy:66:5: error: return value: expected int, found str
+ 66 |     "하나"
     |     ^^^^^^
-tests/errors/infer_return.qy:65:1: error: function 'partial' must return a value of type int, but its body ends without one
- 65 | }
+tests/errors/infer_return.qy:74:1: error: function 'partial' must return a value of type int, but its body ends without one
+ 74 | }
     | ^
-tests/errors/infer_return.qy:69:5: error: cannot infer the element type of an empty array
- 69 |     []
+tests/errors/infer_return.qy:78:5: error: cannot infer the element type of an empty array
+ 78 |     []
     |     ^^
     = help: add a type annotation (e.g. let v: [int] = [])
-aborting due to 9 errors
+aborting due to 10 errors

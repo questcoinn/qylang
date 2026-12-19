@@ -25,8 +25,7 @@
 - **트레잇의 기본 구현과 정적 메서드, 트레잇 객체(동적 디스패치)** ([generics.md](spec/generics.md#트레잇))
 - **타입 인자를 적는 호출 `f<int>()`** ([generics.md](spec/generics.md#제네릭))
 - **`import a.b as c` 별칭, 열거형 변형만 골라 가져오기** ([modules.md](spec/modules.md))
-- **필드별 공개 범위** ([modules.md](spec/modules.md))
-- **구조체 필드의 기본값, 고정 크기 배열** ([data.md](spec/data.md))
+- **고정 크기 배열** ([data.md](spec/data.md))
 
 ## 표준 라이브러리
 

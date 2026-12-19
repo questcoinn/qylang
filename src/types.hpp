@@ -109,6 +109,7 @@ struct FieldDef {
     std::string name;
     Span span;
     Type type;  // 구조체의 타입 매개변수는 Param으로 들어 있다
+    bool exported = false;
 };
 
 struct StructDef {

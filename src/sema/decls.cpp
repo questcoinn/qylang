@@ -151,7 +151,7 @@ void Sema::resolve_type_decls() {
             Type t = resolve_type(f.type);
             StructDef& def = tt_.structs[i];
             def.field_index[f.name] = static_cast<int>(def.fields.size());
-            def.fields.push_back(FieldDef{f.name, f.name_span, t});
+            def.fields.push_back(FieldDef{f.name, f.name_span, t, f.exported});
         }
     }
     for (size_t i = 0; i < prog_.enums.size(); ++i) {
@@ -302,6 +302,11 @@ void Sema::collect_signatures() {
         } else if (fn.owner_kind == OwnerKind::Trait) {
             owner_params = tt_.traits[trait_ids_[fn.owner_decl]].generics;
         }
+        // 트레잇 메서드는 트레잇이 보이는 곳이면 어디서나 쓴다. 트레잇 구현을 따로 공개하지 않는 것과 같다
+        if ((fn.owner_kind == OwnerKind::Trait || fn.owner_kind == OwnerKind::TraitImpl) && fn.export_span) {
+            diag_.error(*fn.export_span, "trait methods cannot be exported separately",
+                        "a trait method can be used wherever the trait is visible; remove 'export'");
+        }
         if ((fn.owner_kind == OwnerKind::Trait || fn.owner_kind == OwnerKind::TraitImpl) && !fn.generics.empty()) {
             diag_.error(fn.generics[0].span, "trait methods cannot have type parameters");
         }
@@ -315,11 +320,12 @@ void Sema::collect_signatures() {
             fn.param_types.push_back(is_self ? self_type : resolve_type(fn.params[p].type));
         }
         fn.ret_type = fn.ret ? resolve_ret_type(*fn.ret) : Type::Unit;
-        // 공개하지 않은 함수와 공개하지 않은 타입의 메서드는 반환 타입을 적지 않으면 본문에서 추론한다.
-        // 공개한 것은 모듈 밖에 보이는 약속이라 적게 한다 (docs/spec/control-flow.md#함수)
-        bool private_owner = (fn.owner_kind == OwnerKind::None && !fn.exported) ||
-                             (fn.owner_kind == OwnerKind::Struct && !prog_.structs[fn.owner_decl].exported) ||
-                             (fn.owner_kind == OwnerKind::Enum && !prog_.enums[fn.owner_decl].exported);
+        // export하지 않은 함수와 메서드는 반환 타입을 적지 않으면 본문에서 추론한다.
+        // export한 것은 모듈 밖에 보이는 약속이라 적게 한다. 비공개 타입의 메서드도 그 타입의 값을
+        // 공개 함수가 돌려주면 밖에서 부를 수 있으므로 같다 (docs/spec/control-flow.md#함수)
+        bool private_owner = (fn.owner_kind == OwnerKind::None || fn.owner_kind == OwnerKind::Struct ||
+                              fn.owner_kind == OwnerKind::Enum) &&
+                             !fn.exported;
         fn.infer_ret = !fn.ret && fn.has_body && private_owner && !(fn.name == "main" && fn.module == 0 && !fn.is_method());
         ctx_ = nullptr;
 
