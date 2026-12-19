@@ -504,9 +504,9 @@ private:
             auto* local = std::get_if<ir::Local>(&ix->index);
             if (local && is_mutable_var(local->id)) ix->index = assign_temp(Type::Int, ir::Use{*local});
         }
-        int impl = tt_.find_impl(prog_.iterator_trait, it_type);
-        FnId next = tt_.impls[impl].methods.at("next");
-        Type option = prog_.fns[next].ret_type;
+        ImplMatch impl = *tt_.match_impl(prog_.iterator_trait, it_type);
+        FnId next = tt_.impls[impl.impl].methods.at("next");
+        Type option = tt_.subst(prog_.fns[next].ret_type, impl.args);
         const EnumDef& def = tt_.edef(option);
         int some = def.variant_index.at("Some");
         int none = def.variant_index.at("None");
@@ -517,7 +517,7 @@ private:
             {
                 AtLoc at(*this, s.iter->span);
                 if (!in_std() && prog_.modules[prog_.fns[next].module].is_std) emit(ir::SetCaller{loc(s.iter->span)});
-                r = assign_temp(option, ir::Call{pl_.instance(next, {}), {*place}});
+                r = assign_temp(option, ir::Call{pl_.instance(next, impl.args), {*place}});
             }
             ir::Place result = place_of_value(r, option);
             ir::Value tag = assign_temp(Type::Int, ir::Tag{result});
@@ -728,9 +728,9 @@ private:
                           : recv_type == Type::Str   ? Builtin::HashStr
                                                      : Builtin::HashBool;
             } else {
-                int impl = tt_.find_impl(call.trait, recv_type);
-                fn = tt_.impls[impl].methods.at(call.trait_method);
-                fn_args.clear();
+                ImplMatch impl = *tt_.match_impl(call.trait, recv_type);
+                fn = tt_.impls[impl.impl].methods.at(call.trait_method);
+                fn_args = impl.args;
             }
         }
 

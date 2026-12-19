@@ -254,8 +254,10 @@ Type Sema::resolve_type(const TypeExpr& t) {
         if (ctx_) {
             for (const TypeParamInfo& p : *ctx_) names.push_back(p.name);
         }
+        std::string help = suggestion(t.name, names);
+        if (help.empty() && impl_head_) help = "to implement for every type, declare it with @generic(" + t.name + ")";
         diag_.error(t.span, "unknown type '" + t.name + "' (available: int, i8-i64, u8-u64, f32, f64, bool, str, [type], struct and enum names)",
-                    suggestion(t.name, names));
+                    help);
         return Type::Error;
     }
     if (item->kind == Item::Kind::Trait) {

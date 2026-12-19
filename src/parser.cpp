@@ -244,6 +244,7 @@ private:
     }
 
     void parse_top_level() {
+        target_bounds_ = false;  // 대상 타입을 읽다 문법 에러로 빠져나왔을 수 있다
         std::vector<Attribute> attrs = parse_attributes();
         if (check(TokenKind::KwImport)) {
             if (!attrs.empty()) fail(peek(), attrs[0].span, "attributes can only be placed on declarations, not on import");
@@ -440,7 +441,7 @@ private:
         }
         if (check(TokenKind::LBracket)) {
             const Token& lb = advance();
-            auto elem = std::make_shared<TypeExpr>(parse_type());
+            auto elem = std::make_shared<TypeExpr>(parse_type_arg());
             const Token& rb = expect(TokenKind::RBracket, "']'");
             TypeExpr t;
             t.span = Span{lb.span.start, rb.span.end};
@@ -463,11 +464,32 @@ private:
         TypeExpr t = parse_path_type();
         if (match(TokenKind::Lt)) {
             do {
-                t.args.push_back(parse_type());
+                t.args.push_back(parse_type_arg());
             } while (match(TokenKind::Comma));
             const Token& gt = expect(TokenKind::Gt, "'>'");
             t.span.end = gt.span.end;
         }
+        return t;
+    }
+
+    // 타입 인자나 배열의 원소 타입. 트레잇 구현의 대상 타입에서는 이름 뒤에 제약을 쓸 수 있다: Box<T: Display>
+    TypeExpr parse_type_arg() {
+        TypeExpr t = parse_type();
+        if (target_bounds_ && match(TokenKind::Colon)) {
+            target_bounds_ = false;  // 제약의 트레잇 인자 안에는 쓸 수 없다
+            do {
+                t.bounds.push_back(parse_generic_path());
+            } while (match(TokenKind::Plus));
+            target_bounds_ = true;
+        }
+        return t;
+    }
+
+    // 트레잇 구현의 대상 타입 (for 뒤). 타입 인자 안에 제약을 쓸 수 있다
+    TypeExpr parse_impl_target() {
+        target_bounds_ = true;
+        TypeExpr t = parse_type();
+        target_bounds_ = false;
         return t;
     }
 
@@ -636,7 +658,7 @@ private:
         ImplDecl decl;
         decl.trait = parse_generic_path();
         expect(TokenKind::KwFor, "'for'");
-        decl.target = parse_type();
+        decl.target = parse_impl_target();
         decl.span = Span{kw.span.start, decl.target.span.end};
         diag_.error(decl.span, "trait implementations are written as 'for Type impl Trait { ... }'",
                     "e.g. for Point impl Show { ... }");
@@ -647,7 +669,7 @@ private:
     void parse_for_impl() {
         const Token& kw = advance();  // for
         ImplDecl decl;
-        decl.target = parse_type();
+        decl.target = parse_impl_target();
         expect(TokenKind::KwImpl, "'impl'");
         decl.trait = parse_generic_path();
         decl.span = Span{kw.span.start, decl.trait.span.end};
@@ -1191,6 +1213,7 @@ private:
     int module_;
     size_t pos_ = 0;
     bool no_struct_lit_ = false;
+    bool target_bounds_ = false;  // 트레잇 구현의 대상 타입을 읽는 중: 타입 인자에 제약을 쓸 수 있다
 };
 
 }  // namespace

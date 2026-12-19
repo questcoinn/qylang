@@ -304,16 +304,17 @@ Type Sema::check_method_call(Expr& e, CallExpr& call, FieldExpr& field, bool bas
     }
 
     // 트레잇 구현의 메서드
-    for (const ImplDef& impl : tt_.impls) {
-        if (!(impl.target == recv)) continue;
+    // @generic 구현이면 대상 타입에 맞춰 정한 타입 매개변수를 메서드의 타입 인자로 넘긴다
+    if (auto m = select_impl(recv, [&](const ImplDef& impl) { return impl.methods.count(field.name) > 0; })) {
+        const ImplDef& impl = tt_.impls[m->impl];
         auto it = impl.methods.find(field.name);
-        if (it == impl.methods.end()) continue;
+        std::optional<std::vector<Type>> targs = m->args;
         const FnDecl& target = prog_.fns[it->second];
         call.fn = it->second;
         note_ref(field.name_span, target.name_span);
         call.mut_receiver = target.self_kind == SelfKind::Mut;
         if (call.mut_receiver) require_mutable(*field.base, field.name);
-        return finish_call(e, call, {}, true, "method '" + target.display_name() + "'");
+        return finish_call(e, call, *targs, true, "method '" + target.display_name() + "'");
     }
 
     // 기본 타입의 내장 메서드
@@ -347,7 +348,7 @@ Type Sema::check_method_call(Expr& e, CallExpr& call, FieldExpr& field, bool bas
         const auto& methods = recv.is_enum() ? tt_.edef(recv).methods : tt_.sdef(recv).methods;
         std::vector<std::string> names = visible_method_names(methods);
         for (const ImplDef& impl : tt_.impls) {
-            if (impl.target == recv) {
+            if (impl_args(impl, recv, true)) {
                 for (const auto& [n, f] : impl.methods) names.push_back(n);
             }
         }
@@ -358,7 +359,7 @@ Type Sema::check_method_call(Expr& e, CallExpr& call, FieldExpr& field, bool bas
     } else {
         std::vector<std::string> names = builtin_method_names(recv);
         for (const ImplDef& impl : tt_.impls) {
-            if (impl.target == recv) {
+            if (impl_args(impl, recv, true)) {
                 for (const auto& [n, f] : impl.methods) names.push_back(n);
             }
         }

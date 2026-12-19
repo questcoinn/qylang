@@ -208,8 +208,11 @@ module.exports = grammar({
     scoped_type_identifier: ($) =>
       seq(field('module', alias($.identifier, $.module_identifier)), '.', field('name', alias($.identifier, $.type_identifier))),
     generic_type: ($) => seq(field('type', $._type_path), field('type_arguments', $.type_arguments)),
-    type_arguments: ($) => seq('<', commaSep1($._type), '>'),
-    array_type: ($) => seq('[', field('element', $._type), ']'),
+    // 트레잇 구현의 대상 타입에서는 타입 인자와 배열 원소에 제약을 쓴다: Box<T: Show>. 다른 자리의 제약은 컴파일러처럼
+    // 의미 분석이 아니라 문법 에러지만, 여기서는 너그럽게 읽는다
+    type_arguments: ($) => seq('<', commaSep1(choice($._type, $.bounded_type)), '>'),
+    array_type: ($) => seq('[', field('element', choice($._type, $.bounded_type)), ']'),
+    bounded_type: ($) => seq(field('type', $._type), ':', field('bounds', $.trait_bounds)),
     unit_type: (_) => seq('(', ')'),
     never_type: (_) => '!',
     // fn(int, mut [str]) => bool. 컴파일러처럼 매개변수 끝의 쉼표는 받지 않는다

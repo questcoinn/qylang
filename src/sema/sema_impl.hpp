@@ -2,6 +2,7 @@
 // 파일마다 Sema의 한 구역을 정의한다 (docs/internals/pipeline.md#의미-분석).
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <set>
 #include <string>
@@ -94,6 +95,8 @@ private:
     void collect_signatures();
     void check_attributes();
     void check_allow(const Attribute& attr, FnDecl& fn);
+    void check_generic(const Attribute& attr);
+    bool collect_target_bounds(const TypeExpr& t, std::vector<TypeParamInfo>& generics);
     void check_deprecated(const Attribute& attr, Span def, const std::string& what);
     void check_field_method_names();
     void check_impls();
@@ -165,7 +168,11 @@ private:
     bool satisfies(Type t, const TraitRef& ref);
     bool satisfies(Type t, int trait) { return satisfies(t, TraitRef{trait, {}}); }
     bool is_eq_type(Type t, std::set<std::pair<int, int>>& visiting);
-    const std::vector<Type>* implemented_args(Type t, int trait);
+    std::optional<std::vector<Type>> implemented_args(Type t, int trait);
+    // 트레잇 구현 impl이 타입 t에 맞으면 구현의 타입 매개변수(@generic)에 넣을 타입. loose면 t의 추론 변수는
+    // 무엇과도 맞는다고 본다 (그때 정해지지 않은 자리는 Error)
+    std::optional<std::vector<Type>> impl_args(const ImplDef& impl, Type t, bool loose = false);
+    std::optional<ImplMatch> select_impl(Type t, const std::function<bool(const ImplDef&)>& want);
     std::string trait_ref_name(const TraitRef& ref);
     std::string bound_help(Type t, const TraitRef& ref);
     void require_bounds(const std::vector<TypeParamInfo>& params, const std::vector<Type>& args, Span span, const std::string& owner);
@@ -341,6 +348,7 @@ private:
     };
     std::unordered_map<uint32_t, Deprecation> deprecated_;
     std::unordered_set<uint32_t> deprecated_warned_;  // 경고한 사용 위치. 같은 이름을 두 번 해석해도 한 번만 낸다
+    bool impl_head_ = false;  // 트레잇 구현의 머리(for 타입 impl 트레잇)를 해석하는 중
     bool deprecated_scope_ = false;  // @deprecated가 붙은 선언의 머리(필드 타입, 시그니처)를 해석하는 중
     bool in_deprecated_fn(const FnDecl& fn) const;
     void warn_deprecated(Span use, Span def);

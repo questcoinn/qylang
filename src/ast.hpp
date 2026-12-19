@@ -87,6 +87,7 @@ struct TypeExpr {
     bool is_unit = false;            // ()
     bool is_never = false;           // ! (반환 타입에만 쓸 수 있다. 의미 분석이 검사한다)
     bool is_fn = false;              // 함수 타입
+    std::vector<TypeExpr> bounds;    // 트레잇 구현의 대상 타입에서 이름 뒤에 쓴 제약: Box<T: Display>의 Display
 };
 
 // 제네릭 매개변수. <T: Show + Eq>

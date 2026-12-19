@@ -6,7 +6,7 @@
 
 ## 언어
 
-- **반복자를 더 반영하기:** 글자와 그 바이트 위치(`s.iter_char_indices()`. 바이트 위치로 `slice`할 수 있다), 맵의 키와 값(`m.iter_keys()`). 이름은 [관례](spec/data.md#문자열)대로 `iter_`로 시작한다. 맵 반복자는 `Map<K, V>`처럼 제네릭 타입의 반복자라 아래 "제네릭 타입에 트레잇 구현"이 먼저 필요하다.
+- **반복자를 더 반영하기:** 글자와 그 바이트 위치(`s.iter_char_indices()`. 바이트 위치로 `slice`할 수 있다), 맵의 키와 값(`m.iter_keys()`). 이름은 [관례](spec/data.md#문자열)대로 `iter_`로 시작한다.
   - **정할 것:** 글자와 위치를 함께 주는 방법. qylang에는 튜플이 없고 반복자 `for`는 변수를 하나만 받는다.
     - `iter_char_indices()`가 위치와 글자를 담은 prelude 구조체(`CharAt { pos: int, c: str }` 같은)를 준다. 글자마다 위치가 필요한 코드에서 편하다
     - `CharIter`에 다음 글자의 바이트 위치를 묻는 메서드를 둔다. 새 타입이 없고, 읽은 구간을 `slice` 한 번으로 잘라 낼 수 있다. 글자를 `+=`로 모으는 JSON 예제 파서는 바이트 파서보다 약 2.5배 느린데(0.69초와 0.27초), 구간을 한 번에 잘라 내면 글자마다 부르는 `+=`가 없어진다. `CharIter`의 필드 `pos`와 이름이 겹친다
@@ -19,18 +19,10 @@
     - 표현은 함수 값과 같은 {함수 포인터, 환경} 쌍으로 정해 두었다([llvm.md](internals/llvm.md#함수-값)). 환경을 GC로 할당하고 잡은 값을 담는다
 - **상수 선언 문법:** 지금은 상수를 선언할 방법이 없다. 쓸 곳: `inf`·`NaN`(지금은 `0.0 / 0.0`처럼 계산으로만 만든다), JSON 예제의 바이트 값(`const QUOTE = 34`). 새 문법이라 에디터 문법(VS Code, tree-sitter)도 고쳐야 한다.
 - **모듈에 정의한 상수의 `import`, `export`:** 다른 모듈의 상수를 `math.INF`처럼 쓰거나 `import std.math.{INF}`로 골라 가져온다. 함수·타입과 같은 공개 범위 규칙을 따를지 정한다([modules.md](spec/modules.md)).
-- **제네릭 타입에 트레잇 구현:** `for Pair<int, str> impl Show`는 에러다. 배열과 `()`에도 구현할 수 없다([generics.md](spec/generics.md#트레잇)).
-  - 범위: 타입 인자를 정한 타입(`Pair<int, str>`)과 모든 타입 인자(`Box<T>`)에 구현한다. 배열과 `()`는 넣지 않는다.
-  - 타입 매개변수는 `@generic` 속성으로 적는다. `impl<T>`처럼 따로 선언하는 자리를 두지 않고, 대상 타입에 쓴 이름이 매개변수인지 기존 타입인지 헷갈리지 않게 한다(`Box<Strng>` 같은 오타가 조용히 "모든 타입에 대한 구현"이 되지 않는다).
-
-    ```
-    for Pair<int, str> impl Display { ... }
-
-    @generic(T)
-    for Box<T: Display> impl Display { ... }
-    ```
-
-  - **정할 것:** `@generic`에 적는 이름이 타입 선언의 이름(`struct Box<T>`의 `T`)과 같아야 하는지.
+- **트레잇 구현의 특수화:** 겹치는 구현을 허락하고 더 구체적인 구현을 고른다. `@generic(T) for Box<T> impl Show`와 `for Box<str> impl Show`를 함께 두면 `Box<str>`은 뒤의 것을 쓴다. 지금은 겹치면 에러다([generics.md](spec/generics.md#제네릭-타입에-구현)).
+  - **정할 것:**
+    - 어느 쪽도 더 구체적이지 않게 겹칠 때(`Pair<int, T>`와 `Pair<T, str>`가 `Pair<int, str>`에서 만난다) 에러로 할지, 둘이 만나는 타입의 구현을 따로 쓰게 할지
+    - 트레잇의 타입 인자: 지금은 한 타입이 같은 트레잇을 한 번만 구현해서 `Box<str>`의 `Iterator` 타입 인자가 하나로 정해진다. 겹치는 두 구현의 트레잇 인자가 다를 수 있는지
 - **`if let`, `while let`** ([enums.md](spec/enums.md))
 - **`?`의 에러 타입 자동 변환:** 지금은 에러 타입이 같아야 해서 `main`에서 `?`를 쓸 수 없다([enums.md](spec/enums.md)).
 - **트레잇의 기본 구현과 정적 메서드, 트레잇 객체(동적 디스패치)** ([generics.md](spec/generics.md#트레잇))

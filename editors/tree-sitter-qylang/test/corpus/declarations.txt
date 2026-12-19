@@ -329,3 +329,28 @@ export struct Account {
             (self_parameter
               (self)))
           (block))))))
+
+================================================================================
+Implementation for a generic type
+================================================================================
+
+@generic(T)
+for Box<T: Show + Eq> impl Show {}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (impl_declaration
+    (attribute
+      (identifier)
+      (identifier))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (bounded_type
+          (type_identifier)
+          (trait_bounds
+            (type_identifier)
+            (type_identifier)))))
+    (type_identifier)
+    (declaration_list)))

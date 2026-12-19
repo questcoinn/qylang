@@ -193,7 +193,7 @@ void Sema::check(Stmt& stmt, ForStmt& s) {
             unify(iter, tt_.array_of(elem));
             iter = shallow(iter);
         }
-        const std::vector<Type>* item = nullptr;  // Iterator<T>를 구현하면 {T}
+        std::optional<std::vector<Type>> item;  // Iterator<T>를 구현하면 {T}
         if (prog_.iterator_trait >= 0 && !skip(iter)) item = implemented_args(iter, prog_.iterator_trait);
         if (iter.is_array()) {
             elem_type = tt_.elem(iter);

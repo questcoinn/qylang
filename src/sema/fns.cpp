@@ -126,7 +126,7 @@ void Sema::finish_inference(FnDecl& fn) {
     // 남은 타입 인자는 에러 타입으로 정해 "추론할 수 없다"가 함께 나오지 않게 한다
     for (Obligation& ob : obligations_) {
         Type t = tt_.zonk(ob.type);
-        if (ob.args.empty() || t == Type::Error || tt_.has_var(t) || implemented_args(t, ob.trait)) continue;
+        if (ob.args.empty() || t == Type::Error || tt_.has_var(t) || implemented_args(t, ob.trait).has_value()) continue;
         TraitRef need{ob.trait, ob.args};
         diag_.error(ob.span, "type '" + type_name(t) + "' does not implement " + trait_ref_name(need) +
                                  " (required by " + ob.what + ")",

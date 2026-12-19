@@ -243,29 +243,56 @@ void Sema::check_recursive_structs() {
     }
 }
 
-// impl 트레잇 for 타입: 트레잇과 대상 타입을 정하고 등록한다
+// for 타입 impl 트레잇: 트레잇과 대상 타입을 정하고 등록한다 (docs/spec/generics.md#트레잇)
 void Sema::resolve_impl_targets() {
     impl_ids_.assign(prog_.impls.size(), -1);
     for (size_t i = 0; i < prog_.impls.size(); ++i) {
         const ImplDecl& d = prog_.impls[i];
         module_ = d.module;
-        ctx_ = nullptr;
+        // @generic(T, ...)의 이름이 타입 매개변수다. 잘못 쓴 인자는 check_generic이 이미 알렸다
+        std::vector<TypeParamInfo> generics;
+        std::vector<Span> generic_spans;
+        for (const Attribute& a : d.attributes) {
+            if (a.name != "generic") continue;
+            for (const AttributeArg& arg : a.args) {
+                bool dup = false;
+                for (const TypeParamInfo& g : generics) dup = dup || g.name == arg.text;
+                if (arg.is_string || dup) continue;
+                generics.push_back(TypeParamInfo{arg.text, arg.span, {}});
+            }
+        }
+        ctx_ = &generics;
+        impl_head_ = true;
         std::optional<TraitRef> ref = resolve_trait(d.trait);
         Type target = resolve_type(d.target);
-        if (!ref || target == Type::Error) continue;
+        bool bounds_ok = collect_target_bounds(d.target, generics);
+        impl_head_ = false;
+        ctx_ = nullptr;
+        if (!ref || target == Type::Error || !bounds_ok) continue;
         int trait = ref->trait;
         if (trait == kEqTrait || trait == kHashTrait) {
             diag_.error(d.trait.span, "built-in traits cannot be implemented manually: '" + tt_.traits[trait].name + "'");
             continue;
         }
-        if (target.is_array() || target.is_fn() || target == Type::Unit) {
+        if (target.is_array() || target.is_fn() || target == Type::Unit || target.is_param()) {
             diag_.error(d.target.span, "traits can only be implemented for int, bool, str, structs, and enums");
             continue;
         }
-        if (tt_.has_param(target) || (target.is_adt() && !tt_.inst(target).args.empty())) {
-            diag_.error(d.target.span, "traits cannot be implemented for generic types yet");
-            continue;
+        // 대상 타입에 나오지 않는 이름은 Box<int>를 보고도 무엇인지 정할 수 없다. 트레잇 인자에만 쓰면
+        // 한 타입이 같은 트레잇을 타입 인자마다 따로 구현하는 셈이 되어 "한 번만 구현한다"가 깨진다
+        bool all_used = true;
+        for (size_t g = 0; g < generics.size(); ++g) {
+            std::vector<std::optional<Type>> probe(generics.size());
+            tt_.match_target(target, target, probe);  // 대상 타입에 나온 매개변수만 채워진다
+            if (probe[g]) continue;
+            tt_.param_names = &generics;
+            diag_.error(generics[g].span, "type parameter '" + generics[g].name + "' does not appear in the type '" +
+                                              type_name(target) + "'",
+                        "every name in @generic must be used in the type after 'for'");
+            tt_.param_names = nullptr;
+            all_used = false;
         }
+        if (!all_used) continue;
         int target_module = -1;
         if (target.is_struct()) target_module = tt_.sdef(target).module;
         if (target.is_enum()) target_module = tt_.edef(target).module;
@@ -273,19 +300,67 @@ void Sema::resolve_impl_targets() {
             diag_.error(d.span, "either the trait or the type must be declared in this module");
             continue;
         }
-        // 한 타입은 같은 트레잇을 한 번만 구현한다. 타입 인자가 달라도 같다 (docs/spec/generics.md#트레잇)
-        if (int prev = tt_.find_impl(trait, target); prev >= 0) {
-            bool other_args = tt_.impls[prev].trait_args != ref->args;
-            diag_.error(d.span, "trait '" + tt_.traits[trait].name + "' is already implemented for type '" +
-                                    type_name(target) + "'",
-                        other_args ? "a type implements a trait only once, even with different type arguments (already: " +
-                                         trait_ref_name(TraitRef{trait, tt_.impls[prev].trait_args}) + ")"
-                                   : "");
-            continue;
+        // 한 타입은 같은 트레잇을 한 번만 구현한다. 타입 인자가 달라도 같다. 그래서 두 구현의 대상 타입이
+        // 함께 맞는 타입이 있으면 에러다. 제약은 보지 않는다: 보면 다른 모듈에서 구현을 하나 더하는 것만으로
+        // 멀리 떨어진 두 구현이 겹칠 수 있다 (docs/spec/generics.md#트레잇)
+        bool overlaps = false;
+        for (const ImplDef& prev : tt_.impls) {
+            if (prev.trait != trait || !tt_.targets_overlap(prev.target, prev.generics.size(), target, generics.size())) {
+                continue;
+            }
+            tt_.param_names = &prev.generics;
+            std::string prev_name = type_name(prev.target);
+            tt_.param_names = &generics;
+            std::string this_name = type_name(target);
+            tt_.param_names = nullptr;
+            if (prev_name == this_name) {
+                bool other_args = prev.trait_args != ref->args;
+                diag_.error(d.span, "trait '" + tt_.traits[trait].name + "' is already implemented for type '" + this_name + "'",
+                            other_args ? "a type implements a trait only once, even with different type arguments (already: " +
+                                             trait_ref_name(TraitRef{trait, prev.trait_args}) + ")"
+                                       : "");
+            } else {
+                diag_.error(d.span, "this implementation of trait '" + tt_.traits[trait].name + "' for '" + this_name +
+                                        "' overlaps the implementation for '" + prev_name + "'",
+                            "a type implements a trait only once; make the types after 'for' not overlap");
+            }
+            overlaps = true;
+            break;
         }
+        if (overlaps) continue;
         impl_ids_[i] = static_cast<int>(tt_.impls.size());
-        tt_.impls.push_back(ImplDef{trait, ref->args, target, d.module, {}});
+        tt_.impls.push_back(ImplDef{trait, ref->args, target, d.module, {}, std::move(generics)});
     }
+}
+
+// 대상 타입에 쓴 제약(Box<T: Display>)을 그 타입 매개변수에 붙인다. 제약은 @generic의 이름에만,
+// 이름마다 한 곳에만 쓴다. 에러가 있으면 false
+bool Sema::collect_target_bounds(const TypeExpr& t, std::vector<TypeParamInfo>& generics) {
+    bool ok = true;
+    if (!t.bounds.empty()) {
+        int id = -1;
+        if (t.qual.empty() && t.args.empty()) {
+            for (size_t g = 0; g < generics.size(); ++g) {
+                if (generics[g].name == t.name) id = static_cast<int>(g);
+            }
+        }
+        if (id < 0) {
+            diag_.error(t.span, "a bound can only be written on a type parameter declared with @generic",
+                        "e.g. @generic(T) for Box<T: Display> impl ...");
+            ok = false;
+        } else if (!generics[id].bounds.empty()) {
+            diag_.error(t.span, "bounds of type parameter '" + t.name + "' are already written",
+                        "write the bounds at only one place where '" + t.name + "' appears");
+            ok = false;
+        } else {
+            for (const TypeExpr& b : t.bounds) {
+                if (auto r = resolve_trait(b)) generics[id].bounds.push_back(std::move(*r));
+            }
+        }
+    }
+    for (const TypeExpr& a : t.args) ok = collect_target_bounds(a, generics) && ok;
+    if (t.elem) ok = collect_target_bounds(*t.elem, generics) && ok;
+    return ok;
 }
 
 // 함수와 메서드의 시그니처
@@ -306,7 +381,10 @@ void Sema::collect_signatures() {
             self_type = tt_.enum_of(fn.owner_decl, param_args(owner_params.size()));
         } else if (fn.owner_kind == OwnerKind::TraitImpl) {
             int impl = impl_ids_[fn.owner_decl];
-            if (impl >= 0) self_type = tt_.impls[impl].target;
+            if (impl >= 0) {
+                owner_params = tt_.impls[impl].generics;  // @generic(T): 메서드의 앞쪽 타입 매개변수가 된다
+                self_type = tt_.impls[impl].target;
+            }
         } else if (fn.owner_kind == OwnerKind::Trait) {
             owner_params = tt_.traits[trait_ids_[fn.owner_decl]].generics;
         }
@@ -482,7 +560,7 @@ void Sema::check_main() {
     if (!main_fn.generics.empty()) diag_.error(main_fn.generics[0].span, "main cannot have type parameters");
 }
 
-// 속성 (docs/spec/syntax.md#속성). 아는 속성은 @allow와 @deprecated다.
+// 속성 (docs/spec/syntax.md#속성). 아는 속성은 @allow, @deprecated, @generic이다.
 // 모르는 속성을 그냥 넘기면 이름을 잘못 쳐도 아무 일도 일어나지 않아 원인을 찾기 어렵다
 void Sema::check_attributes() {
     // 속성이 붙은 선언. fn: 함수·메서드면 그 선언. def, what: @deprecated를 붙일 수 있으면 이름 위치와 경고 문구.
@@ -492,14 +570,23 @@ void Sema::check_attributes() {
         Span def{};
         std::string what;
         std::string no_deprecated;
+        bool is_impl = false;  // 트레잇 구현: @generic을 붙일 수 있다
     };
     auto check = [&](const std::vector<Attribute>& attrs, const Target& t) {
         std::set<std::string> seen;
         for (const Attribute& a : attrs) {
-            if (a.name != "allow" && a.name != "deprecated") {
-                diag_.error(a.span, "unknown attribute '@" + a.name + "'", suggestion(a.name, {"allow", "deprecated"}));
+            if (a.name != "allow" && a.name != "deprecated" && a.name != "generic") {
+                diag_.error(a.span, "unknown attribute '@" + a.name + "'",
+                            suggestion(a.name, {"allow", "deprecated", "generic"}));
             } else if (!seen.insert(a.name).second) {
                 diag_.error(a.span, "attribute '@" + a.name + "' is given twice");
+            } else if (a.name == "generic") {
+                // 함수는 fn f<T>로 적고, 다른 선언에는 쓸 곳이 없다
+                if (t.is_impl) {
+                    check_generic(a);
+                } else {
+                    diag_.error(a.span, "'@generic' can only be placed on trait implementations (for ... impl)");
+                }
             } else if (a.name == "allow") {
                 // 경고가 나는 단위에만 붙여, 붙인 곳과 효과가 나는 곳을 같게 한다
                 if (t.fn) {
@@ -538,7 +625,23 @@ void Sema::check_attributes() {
     }
     for (const TraitDecl& t : prog_.traits) check(t.attributes, Target{nullptr, t.name_span, "trait '" + t.name + "'", ""});
     for (const ImplDecl& i : prog_.impls) {
-        check(i.attributes, Target{nullptr, {}, "", "'@deprecated' cannot be placed on trait implementations"});
+        check(i.attributes, Target{nullptr, {}, "", "'@deprecated' cannot be placed on trait implementations", true});
+    }
+}
+
+// @generic(T, ...): 트레잇 구현의 타입 매개변수 이름. 이름은 자유이고 겹치면 안 된다
+void Sema::check_generic(const Attribute& attr) {
+    if (attr.args.empty()) {
+        diag_.error(attr.span, "'@generic' needs the names of type parameters", "e.g. @generic(T)");
+        return;
+    }
+    std::set<std::string> seen;
+    for (const AttributeArg& arg : attr.args) {
+        if (arg.is_string) {
+            diag_.error(arg.span, "type parameter names in '@generic' are written without quotes", "e.g. @generic(T)");
+        } else if (!seen.insert(arg.text).second) {
+            diag_.error(arg.span, "duplicate type parameter name: '" + arg.text + "'");
+        }
     }
 }
 
