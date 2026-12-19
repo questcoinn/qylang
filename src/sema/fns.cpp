@@ -28,6 +28,19 @@ void Sema::check_fn(FnDecl& fn) {
     float_lits_.clear();
     negs_.clear();
 
+    check_body(fn);
+    finish_inference(fn);
+    if (fn.infer_ret) fn.ret_type = tt_.zonk(fn.ret_type);
+    warn_unused_locals(fn);
+    ctx_ = nullptr;
+    checking_.pop_back();
+    fn_check_[id] = FnCheck::Done;
+}
+
+// 매개변수를 선언하고 본문을 검사한다. 반환 타입을 추론하는 함수면 여기서 정한다. 함수와 익명 함수가 함께 쓴다
+void Sema::check_body(FnDecl& fn) {
+    auto id = static_cast<FnId>(&fn - prog_.fns.data());
+    std::string title = fn.is_lambda() ? "anonymous function" : "function '" + fn.display_name() + "'";
     for (size_t i = 0; i < fn.params.size(); ++i) {
         const Param& p = fn.params[i];
         bool is_mut = (i == 0 && fn.self_kind == SelfKind::Mut) || p.is_mut;
@@ -52,29 +65,23 @@ void Sema::check_fn(FnDecl& fn) {
         // 돌아오지 않는 함수: 본문의 모든 경로가 빠져나가야 한다
         if (body != Type::Never && body != Type::Error) {
             diag_.error(body == Type::Unit ? fn.body.rbrace : end,
-                        "function '" + fn.display_name() + "' has return type !, but its body can reach the end",
+                        title + " has return type !, but its body can reach the end",
                         "end every path with panic, env.exit or another function that returns !");
         }
     } else if (!(body == Type::Never || body == Type::Error || fn.ret_type == Type::Error)) {
         if (fn.ret_type == Type::Unit) {
             if (body != Type::Unit) {
-                diag_.error(end, "the expression at the end of function '" + fn.display_name() + "' produces a value of type " + type_name(body) +
+                diag_.error(end, "the expression at the end of " + title + " produces a value of type " + type_name(body) +
                                      ", but the function has no return type",
                             no_return_type_help(fn, body));
             }
         } else if (body == Type::Unit) {
-            diag_.error(fn.body.rbrace, "function '" + fn.display_name() + "' must return a value of type " + type_name(fn.ret_type) +
+            diag_.error(fn.body.rbrace, title + " must return a value of type " + type_name(fn.ret_type) +
                                             ", but its body ends without one");
         } else if (!fits(body, fn.ret_type)) {
             diag_.error(end, "return value: " + need(fn.ret_type, body));
         }
     }
-    finish_inference(fn);
-    if (infer) fn.ret_type = tt_.zonk(fn.ret_type);
-    warn_unused_locals(fn);
-    ctx_ = nullptr;
-    checking_.pop_back();
-    fn_check_[id] = FnCheck::Done;
 }
 
 std::string Sema::no_return_type_help(const FnDecl& fn, Type body) const {
@@ -143,6 +150,8 @@ void Sema::finish_inference(FnDecl& fn) {
         if (!reported.insert(o.span.start).second) continue;
         if (o.what == "empty array") {
             diag_.error(o.span, "cannot infer the element type of an empty array", "add a type annotation (e.g. let v: [int] = [])");
+        } else if (o.what.rfind("type of parameter", 0) == 0) {
+            diag_.error(o.span, "cannot infer type: " + o.what, "write the parameter type (e.g. fn(x: int) { ... })");
         } else if (o.what.find("function value") != std::string::npos) {
             diag_.error(o.span, "cannot infer type: " + o.what,
                         "write the function type where it is used (e.g. let f: fn([int]) => int = first)");
@@ -308,6 +317,13 @@ void Sema::zonk_expr(Expr& e) {
                 for (auto& x : n.exprs) zonk_expr(*x);
             } else if constexpr (std::is_same_v<T, FnRef>) {
                 for (Type& t : n.type_args) t = tt_.zonk(t);
+            } else if constexpr (std::is_same_v<T, LambdaExpr>) {
+                // 익명 함수는 바깥 함수의 추론 변수를 함께 쓰므로 바깥 함수가 끝날 때 함께 정한다
+                FnDecl& lam = prog_.fns[n.fn];
+                for (Type& t : lam.param_types) t = tt_.zonk(t);
+                lam.ret_type = tt_.zonk(lam.ret_type);
+                for (LocalInfo& l : lam.locals) l.type = tt_.zonk(l.type);
+                zonk_block(lam.body);
             }
         },
         e.kind);
@@ -353,17 +369,115 @@ LocalId Sema::declare(const std::string& name, Span span, Type type, bool is_mut
     return id;
 }
 
-LocalId Sema::lookup(const std::string& name) const {
-    for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
+static LocalId find_local(const std::vector<std::unordered_map<std::string, LocalId>>& scopes, const std::string& name) {
+    for (auto it = scopes.rbegin(); it != scopes.rend(); ++it) {
         auto found = it->find(name);
         if (found != it->end()) return found->second;
     }
     return kNoLocal;
 }
 
+LocalId Sema::lookup(const std::string& name, Span use) {
+    if (LocalId id = find_local(scopes_, name); id != kNoLocal) return id;
+    return capture(name, lambda_frames_.size(), use);
+}
+
+bool Sema::is_local(const std::string& name) const {
+    if (find_local(scopes_, name) != kNoLocal) return true;
+    for (const LambdaFrame& f : lambda_frames_) {
+        if (find_local(f.scopes, name) != kNoLocal) return true;
+    }
+    return false;
+}
+
+// level번째(1부터) 익명 함수가 바깥 변수 name을 잡는다. 바로 바깥에 없으면 바깥 익명 함수가 먼저 잡게 한다.
+// 잡은 변수는 만들 때 값을 복사해 두므로, 바뀔 수 있는 변수를 잡으면 바깥에서 바꾼 값과 달라진다. 그래서
+// 바꿀 수 없는 변수만 잡는다 (docs/spec/control-flow.md#익명-함수)
+LocalId Sema::capture(const std::string& name, size_t level, Span use) {
+    if (level == 0) return kNoLocal;
+    LambdaFrame& f = lambda_frames_[level - 1];
+    LocalId outer = find_local(f.scopes, name);
+    if (outer == kNoLocal) outer = capture(name, level - 1, use);
+    if (outer == kNoLocal) return kNoLocal;
+    for (const Capture& c : f.lam->captures) {
+        if (c.outer == outer) return c.inner;
+    }
+    LocalInfo& src = f.outer->locals[outer];
+    src.used = true;
+    if (src.is_mut) {
+        std::string copy = name == "self" ? "s" : name + "2";
+        diag_.error(use, "an anonymous function cannot capture '" + name + "' because it can be modified",
+                    "copy it into an immutable variable first (e.g. let " + copy + " = " + name + ")");
+    }
+    LocalInfo info{name, src.type, false, false, src.span};
+    info.used = true;
+    info.is_capture = true;
+    auto inner = static_cast<LocalId>(f.lam->locals.size());
+    f.lam->locals.push_back(info);
+    f.lam->captures.push_back(Capture{outer, inner});
+    return inner;
+}
+
+// 익명 함수 fn(x) { ... }. 바깥 함수의 추론 중에 함께 검사한다: 매개변수와 반환 타입은 적은 것, 아니면 넘기는
+// 자리의 함수 타입(hint_)에서 정하고, 그것도 없으면 본문에서 추론한다. 바깥 함수의 타입 매개변수를 그대로 쓴다
+Type Sema::check(Expr&, LambdaExpr& l) {
+    FnDecl& lam = prog_.fns[l.fn];
+    Type hint = shallow(hint_);
+    std::optional<FnSig> want;
+    if (hint.is_fn() && tt_.fn_sig(hint).params.size() == lam.params.size()) want = tt_.fn_sig(hint);
+    lam.module = fn_->module;
+    lam.type_params = fn_->type_params;
+    lam.allow_unused = fn_->allow_unused;
+    lam.owner = fn_->display_name();
+    lam.param_types.clear();
+    std::vector<bool> muts;
+    for (size_t i = 0; i < lam.params.size(); ++i) {
+        const Param& p = lam.params[i];
+        Type t = p.typed ? resolve_type(p.type) : want ? want->params[i] : fresh(p.name_span, "type of parameter '" + p.name + "'");
+        lam.param_types.push_back(t);
+        muts.push_back(p.is_mut);
+    }
+    lam.infer_ret = false;
+    if (lam.ret) {
+        lam.ret_type = resolve_ret_type(*lam.ret);
+    } else if (want) {
+        lam.ret_type = want->ret;
+    } else {
+        lam.infer_ret = true;
+    }
+
+    // 본문은 새 변수 범위다. 바깥 변수는 lookup이 lambda_frames_를 따라가 잡는다
+    FnDecl* outer = fn_;
+    int saved_loop = loop_depth_;
+    std::unordered_set<LocalId> saved_pattern_locals = std::move(pattern_locals_);
+    pattern_locals_.clear();
+    lambda_frames_.push_back(LambdaFrame{outer, std::move(scopes_), &lam});
+    fn_ = &lam;
+    lam.locals.clear();
+    lam.captures.clear();
+    scopes_.clear();
+    scopes_.emplace_back();
+    loop_depth_ = 0;  // break, continue는 바깥 반복문으로 가지 못한다
+    check_body(lam);
+    warn_unused_locals(lam);
+    fn_ = outer;
+    scopes_ = std::move(lambda_frames_.back().scopes);
+    lambda_frames_.pop_back();
+    loop_depth_ = saved_loop;
+    pattern_locals_ = std::move(saved_pattern_locals);
+    l.captured.clear();
+    for (const Capture& c : lam.captures) l.captured.push_back(c.outer);
+    return tt_.fn_of(FnSig{lam.param_types, muts, lam.ret_type});
+}
+
 // 지금 보이는 변수 이름들 (이름 제안용)
 std::vector<std::string> Sema::visible_locals() const {
     std::vector<std::string> names;
+    for (const LambdaFrame& f : lambda_frames_) {
+        for (const auto& scope : f.scopes) {
+            for (const auto& [name, id] : scope) names.push_back(name);
+        }
+    }
     for (const auto& scope : scopes_) {
         for (const auto& [name, id] : scope) names.push_back(name);
     }
@@ -408,6 +522,11 @@ void Sema::require_mutable(const Expr& target, const std::string& method, bool a
     } else if (info.is_param) {
         diag_.error(target.span, whole && method.empty() ? "cannot assign to parameter '" + info.name + "'"
                                                          : "cannot modify parameter '" + info.name + "'" + via);
+    } else if (info.is_capture) {
+        diag_.error(target.span,
+                    whole && method.empty() ? "cannot assign to captured variable '" + info.name + "'"
+                                            : "cannot modify captured variable '" + info.name + "'" + via,
+                    "an anonymous function only reads the variables it captures");
     } else if (info.is_loop_var) {
         diag_.error(target.span,
                     whole && method.empty() ? "cannot assign to loop variable '" + info.name + "'"
@@ -425,10 +544,12 @@ void Sema::require_mutable(const Expr& target, const std::string& method, bool a
 }
 
 Sema::SavedFnState Sema::save_fn_state() {
-    return {fn_, module_, ctx_, tt_.param_names, std::move(scopes_), loop_depth_, hint_, std::move(origins_),
-            std::move(obligations_), std::move(never_vars_), std::move(int_lits_), std::move(int_pats_),
-            std::move(float_lits_), std::move(negs_), std::move(pattern_locals_), bind_mode_, pat_bindings_,
-            std::move(rebound_), var_base_};
+    SavedFnState s{fn_, module_, ctx_, tt_.param_names, std::move(scopes_), loop_depth_, hint_, std::move(origins_),
+                   std::move(obligations_), std::move(never_vars_), std::move(int_lits_), std::move(int_pats_),
+                   std::move(float_lits_), std::move(negs_), std::move(pattern_locals_), bind_mode_, pat_bindings_,
+                   std::move(rebound_), var_base_, std::move(lambda_frames_)};
+    lambda_frames_.clear();  // 새로 검사하는 함수는 이 익명 함수들의 바깥이 아니다
+    return s;
 }
 
 void Sema::restore_fn_state(SavedFnState&& s) {
@@ -451,6 +572,7 @@ void Sema::restore_fn_state(SavedFnState&& s) {
     pat_bindings_ = s.pat_bindings;
     rebound_ = std::move(s.rebound);
     var_base_ = s.var_base;
+    lambda_frames_ = std::move(s.lambda_frames);
 }
 
 }  // namespace qy::sema

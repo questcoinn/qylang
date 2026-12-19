@@ -110,7 +110,8 @@ void Sema::run() {
     // 반환 타입을 추론하는 함수는 처음 불릴 때 먼저 검사한다(need_ret_type). 이미 검사했으면 건너뛴다
     fn_check_.assign(prog_.fns.size(), FnCheck::NotYet);
     for (size_t i = 0; i < prog_.fns.size(); ++i) {
-        if (prog_.fns[i].has_body && fn_check_[i] == FnCheck::NotYet) check_fn(prog_.fns[i]);
+        // 익명 함수는 바깥 함수를 검사할 때 함께 검사한다
+        if (prog_.fns[i].has_body && !prog_.fns[i].is_lambda() && fn_check_[i] == FnCheck::NotYet) check_fn(prog_.fns[i]);
     }
 }
 

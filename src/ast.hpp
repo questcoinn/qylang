@@ -187,6 +187,12 @@ struct FnRef {
     std::vector<Type> type_args;  // 제네릭 함수의 타입 인자. 들어갈 자리의 타입으로 정한다
 };
 
+// 익명 함수 fn(x) { x + k }. 매개변수와 본문은 prog.fns[fn]에 있다 (OwnerKind::Lambda)
+struct LambdaExpr {
+    FnId fn;
+    std::vector<LocalId> captured;  // sema가 채움. 잡은 바깥 변수 (바로 바깥 함수의 변수 번호. prog.fns[fn].captures의 outer)
+};
+
 // base.name (필드 접근)
 struct FieldExpr {
     ExprPtr base;
@@ -299,7 +305,7 @@ struct TryExpr {
 struct Expr {
     Span span;
     std::variant<IntLit, FloatLit, BoolLit, StrLit, InterpExpr, UnitLit, NameExpr, UnaryExpr, BinaryExpr, CallExpr, FieldExpr, IndexExpr,
-                 StructLit, EnumLit, ArrayLit, ArrayFill, IfExpr, BlockExpr, MatchExpr, TryExpr, FnRef>
+                 StructLit, EnumLit, ArrayLit, ArrayFill, IfExpr, BlockExpr, MatchExpr, TryExpr, FnRef, LambdaExpr>
         kind;
     Type type = Type::Error;  // sema가 채움
 };
@@ -368,6 +374,7 @@ struct Param {
     Span name_span;
     TypeExpr type;
     bool is_mut = false;  // mut 매개변수: 부른 쪽의 변수를 직접 바꾼다 (mut self는 FnDecl::self_kind)
+    bool typed = true;    // 타입을 적었는가. 익명 함수는 넘기는 자리에서 정할 수 있으면 생략한다
 };
 
 struct LocalInfo {
@@ -379,6 +386,13 @@ struct LocalInfo {
     bool used = false;      // 값을 한 번이라도 읽었는가 (경고용)
     bool assigned = false;  // 선언 뒤에 값을 바꾼 적이 있는가 (불필요한 mut 경고용)
     bool is_loop_var = false;  // for 문의 반복 변수인가 (에러 메시지용)
+    bool is_capture = false;   // 익명 함수가 바깥에서 잡은 변수인가 (읽기만 한다)
+};
+
+// 익명 함수가 잡은 바깥 변수. outer는 바로 바깥 함수의 변수, inner는 익명 함수 안에서 그 값을 담는 변수다
+struct Capture {
+    LocalId outer;
+    LocalId inner;
 };
 
 enum class SelfKind { None, Value, Mut };
@@ -398,7 +412,7 @@ struct Attribute {
 };
 
 // 메서드가 어디에 붙어 있는가
-enum class OwnerKind { None, Struct, Enum, Trait, TraitImpl };
+enum class OwnerKind { None, Struct, Enum, Trait, TraitImpl, Lambda };
 
 struct FnDecl {
     std::string name;
@@ -427,8 +441,10 @@ struct FnDecl {
     bool infer_ret = false;  // 반환 타입을 적지 않아 본문에서 추론한다 (공개하지 않은 함수)
     Type self_type = Type::Error;   // 메서드면 붙은 타입
     std::vector<LocalInfo> locals;  // 앞쪽 params.size()개가 매개변수
+    std::vector<Capture> captures;  // 익명 함수가 잡은 바깥 변수. 만들 때 값을 복사해 환경에 담는다
 
-    bool is_method() const { return owner_kind != OwnerKind::None; }
+    bool is_method() const { return owner_kind != OwnerKind::None && owner_kind != OwnerKind::Lambda; }
+    bool is_lambda() const { return owner_kind == OwnerKind::Lambda; }
     // 에러 메시지에 쓸 이름. 예: Point.dist2
     std::string display_name() const { return owner.empty() ? name : owner + "." + name; }
 };

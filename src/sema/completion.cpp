@@ -54,6 +54,14 @@ void Sema::complete_names() {
             add_completion(name, Completion::Kind::Variable, type_name(shallow(fn_->locals[id].type)));
         }
     }
+    // 익명 함수 안이면 잡을 수 있는 바깥 변수도 보인다
+    for (auto f = lambda_frames_.rbegin(); f != lambda_frames_.rend(); ++f) {
+        for (auto scope = f->scopes.rbegin(); scope != f->scopes.rend(); ++scope) {
+            for (const auto& [name, id] : *scope) {
+                add_completion(name, Completion::Kind::Variable, type_name(shallow(f->outer->locals[id].type)));
+            }
+        }
+    }
     for (const auto* table : {&items_[module_], &imported_[module_], &prelude_}) {
         for (const auto& [name, item] : *table) {
             if (item.kind != Item::Kind::Trait) add_item(name, item);  // 트레잇 이름은 식에 쓸 수 없다

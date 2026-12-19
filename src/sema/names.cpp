@@ -299,7 +299,7 @@ Type Sema::resolve_type(const TypeExpr& t) {
 // 경로의 일부가 틀렸으면 에러를 보고하고 Kind::Error를 돌려준다.
 std::optional<PathRes> Sema::resolve_path(const Expr& e) {
     if (auto* n = std::get_if<NameExpr>(&e.kind)) {
-        if (n->name == "self" || lookup(n->name) != kNoLocal) return std::nullopt;
+        if (n->name == "self" || is_local(n->name)) return std::nullopt;
         std::optional<PathRes> res;
         if (auto m = find_module(n->name)) {
             res = PathRes{PathRes::Kind::Module, *m, -1, n->name};

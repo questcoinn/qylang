@@ -83,7 +83,7 @@ Type Sema::check(Expr& e, NameExpr& name) {
         complete_names();
         return Type::Error;
     }
-    LocalId id = lookup(name.name);
+    LocalId id = lookup(name.name, e.span);
     if (id != kNoLocal) {
         name.local = id;
         note_ref(e.span, fn_->locals[id].span);

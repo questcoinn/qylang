@@ -124,7 +124,9 @@ for        = "for" IDENT [ "," IDENT ] "in" expr⁰ [ ".." expr⁰ ] block
 expr       = 정수 | 실수 | 문자열 | "true" | "false" | 이름 | "self" | "(" expr ")" | "(" ")" | block | if | match
            | 구조체리터럴 | "[" [ expr { "," expr } ] "]" | "[" expr ";" expr "]"
            | ("-" | "!") expr | expr 이항연산자 expr | expr "?"
-           | expr "(" [ arg { "," arg } ] ")" | expr "." IDENT | expr "[" expr "]"
+           | expr "(" [ arg { "," arg } ] ")" | expr "." IDENT | expr "[" expr "]" | lambda
+lambda     = "fn" "(" [ lparam { "," lparam } ] ")" [ "=>" type ] block     익명 함수
+lparam     = [ "mut" ] IDENT [ ":" type ]                     타입은 넘기는 자리에서 정할 수 있으면 생략
 arg        = [ "mut" ] expr                                   mut: mut 매개변수에 넘기는 인자
 구조체리터럴 = path "{" [ 필드값 { (","|NEWLINE) 필드값 } ] "}"     필드값 = IDENT [ ":" expr ]
 if         = "if" expr⁰ block [ "else" ( if | block ) ]

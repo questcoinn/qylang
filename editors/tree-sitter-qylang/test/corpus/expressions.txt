@@ -290,3 +290,45 @@ fn main() {
                   (expression_statement
                     (string
                       (string_content))))))))))))
+
+================================================================================
+Anonymous functions
+================================================================================
+
+fn main() {
+    let f = fn(x, mut v: [int]) => int { x }
+    apply(fn() { 1 })
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (let_statement
+        (identifier)
+        (anonymous_function
+          (anonymous_parameters
+            (anonymous_parameter
+              (identifier))
+            (anonymous_parameter
+              (mutable_specifier)
+              (identifier)
+              (array_type
+                (type_identifier))))
+          (type_identifier)
+          (block
+            (expression_statement
+              (identifier)))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (argument
+              (anonymous_function
+                (anonymous_parameters)
+                (block
+                  (expression_statement
+                    (integer)))))))))))

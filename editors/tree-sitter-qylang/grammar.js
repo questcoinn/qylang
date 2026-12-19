@@ -276,7 +276,20 @@ module.exports = grammar({
         $.block,
         $.if_expression,
         $.match_expression,
+        $.anonymous_function,
       ),
+
+    // fn(x, y: int) => int { ... }. 매개변수 타입은 생략할 수 있다
+    anonymous_function: ($) =>
+      seq(
+        'fn',
+        field('parameters', $.anonymous_parameters),
+        optional(seq('=>', field('return_type', $._type))),
+        field('body', $.block),
+      ),
+    anonymous_parameters: ($) => seq('(', commaSep($.anonymous_parameter), ')'),
+    anonymous_parameter: ($) =>
+      seq(optional($.mutable_specifier), field('name', $.identifier), optional(seq(':', field('type', $._type)))),
 
     parenthesized_expression: ($) => seq('(', $._expression, ')'),
     unit_expression: (_) => seq('(', ')'),

@@ -104,9 +104,10 @@ struct Call {
     FnId fn;
     std::vector<Arg> args;
 };
-// 함수 값 {함수 포인터, 환경}. fn은 IR 함수 번호이고, 환경은 아직 늘 비어 있다
+// 함수 값 {함수 포인터, 환경}. fn은 IR 함수 번호다. 익명 함수면 env의 값을 담은 환경을 새로 만든다
 struct FnValue {
     FnId fn;
+    std::vector<Value> env;
 };
 // 함수 값 호출. type은 callee의 함수 타입이다. 인자는 Call과 같다
 struct CallValue {
@@ -217,6 +218,9 @@ struct Function {
     Block body;
     SrcLoc loc;  // 함수 이름의 위치
     bool is_std = false;  // 표준 라이브러리 함수. -g 빌드의 호출 경로에서 뺀다
+    // 익명 함수: 환경 포인터를 첫 인자로 받고, 시작할 때 환경의 값을 env의 변수들에 차례로 옮긴다
+    bool takes_env = false;
+    std::vector<LocalId> env;
 };
 
 struct Program {

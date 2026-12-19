@@ -1,0 +1,5 @@
+tests/errors/nested_fn.qy:3:8: error: functions cannot be declared inside a function
+ 3 |     fn helper() {
+   |        ^^^^^^
+   = help: use an anonymous function instead (e.g. let f = fn(x: int) => int { x + 1 })
+aborting due to 1 error

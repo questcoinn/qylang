@@ -199,7 +199,13 @@ private:
     // ---- 범위와 변수 ----
 
     LocalId declare(const std::string& name, Span span, Type type, bool is_mut, bool is_param);
-    LocalId lookup(const std::string& name) const;
+    // 이름이 가리키는 지역 변수. 익명 함수 안에서 바깥 변수를 찾으면 잡아서(capture) 익명 함수의 변수를 돌려준다.
+    // use는 그 이름을 쓴 자리로, 잡을 수 없는 변수(바꿀 수 있는 변수)일 때 에러 위치다
+    LocalId lookup(const std::string& name, Span use);
+    // 지역 변수(바깥 함수의 것 포함)인가. 잡지 않고 보기만 한다
+    bool is_local(const std::string& name) const;
+    LocalId capture(const std::string& name, size_t level, Span use);
+    void check_body(FnDecl& fn);
     std::vector<std::string> visible_locals() const;
     std::vector<std::string> callable_names() const;
     void expect_type(const Expr& e, Type expected, const std::string& context);
@@ -234,6 +240,7 @@ private:
     Type path_value(Expr& e, const PathRes& path);
     Type fn_value(Expr& e, FnId id);
     Type check(Expr& e, FnRef&);
+    Type check(Expr& e, LambdaExpr& l);
     Type make_enum(Expr& e, int enum_decl, int variant, std::vector<ExprPtr> args);
     Type check(Expr& e, UnaryExpr& u);
     Type check(Expr&, BinaryExpr& b);
@@ -375,6 +382,14 @@ private:
     std::unordered_set<std::string> rebound_;
 
     // 검사 중인 함수의 상태. 다른 함수를 먼저 검사할 때 저장했다가 되돌린다
+    // 검사 중인 익명 함수 하나. outer는 바로 바깥 함수, scopes는 익명 함수를 만난 자리에서 보이던 바깥 변수들이다
+    struct LambdaFrame {
+        FnDecl* outer;
+        std::vector<std::unordered_map<std::string, LocalId>> scopes;
+        FnDecl* lam;
+    };
+    std::vector<LambdaFrame> lambda_frames_;  // 바깥 것부터
+
     struct SavedFnState {
         FnDecl* fn;
         int module;
@@ -395,6 +410,7 @@ private:
         std::unordered_map<std::string, LocalId>* pat_bindings;
         std::unordered_set<std::string> rebound;
         int var_base;
+        std::vector<LambdaFrame> lambda_frames;
     };
     SavedFnState save_fn_state();
     void restore_fn_state(SavedFnState&& s);
