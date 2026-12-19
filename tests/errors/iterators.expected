@@ -1,0 +1,18 @@
+tests/errors/iterators.qy:21:14: error: cannot modify immutable variable 'it' (method that modifies the value: 'next'); declare it with 'let mut' to modify it
+ 21 |     for x in it {
+    |              ^^
+tests/errors/iterators.qy:27:12: error: an iterator loop takes only one variable
+ 27 |     for i, x in it2 {
+    |            ^
+tests/errors/iterators.qy:32:14: error: for loop target: expected an array or an iterator, found Plain
+ 32 |     for x in (Plain { x: 1 }) {
+    |              ^^^^^^^^^^^^^^^^
+    = help: implement Iterator<T> for 'Plain' to iterate over it
+tests/errors/iterators.qy:37:14: error: cannot iterate over a string directly
+ 37 |     for c in "abc" {
+    |              ^^^^^
+    = help: iterate over its characters with s.iter_chars()
+tests/errors/iterators.qy:44:22: error: variable 'n': expected int, found str
+ 44 |         let n: int = c
+    |                      ^
+aborting due to 5 errors

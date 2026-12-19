@@ -193,18 +193,27 @@ void Sema::check(Stmt& stmt, ForStmt& s) {
             unify(iter, tt_.array_of(elem));
             iter = shallow(iter);
         }
+        const std::vector<Type>* item = nullptr;  // Iterator<T>를 구현하면 {T}
+        if (prog_.iterator_trait >= 0 && !skip(iter)) item = implemented_args(iter, prog_.iterator_trait);
         if (iter.is_array()) {
             elem_type = tt_.elem(iter);
+        } else if (item) {
+            // 반복자는 복사하지 않고 그 자리의 next()를 부른다. 변수면 it.next()처럼 바꿀 수 있어야 한다
+            s.over_iterator = true;
+            elem_type = (*item)[0];
+            if (place_root(*s.iter) != kNoLocal) require_mutable(*s.iter, "next");
+            if (s.second) diag_.error(s.second_span, "an iterator loop takes only one variable");
         } else if (iter == Type::Str) {
             diag_.error(s.iter->span, "cannot iterate over a string directly",
-                        "split it into an array with split_whitespace() or lines() and iterate over that");
+                        "iterate over its characters with s.iter_chars()");
         } else if (!skip(iter)) {
-            diag_.error(s.iter->span, "for loop target: expected an array, found " + type_name(iter),
-                        "integer ranges are written like 'for i in 0..n'");
+            diag_.error(s.iter->span, "for loop target: expected an array or an iterator, found " + type_name(iter),
+                        iter.is_adt() ? "implement Iterator<T> for '" + type_name(iter) + "' to iterate over it"
+                                      : "integer ranges are written like 'for i in 0..n'");
         }
         has_elem = true;
         has_index = s.second.has_value();
-        index_type = Type::Int;
+        index_type = s.over_iterator ? Type::Error : Type::Int;  // 반복자의 for i, x는 위에서 에러를 냈다
     }
 
     // 반복 변수는 본문 블록 바깥 범위에 둔다. 본문에서 같은 이름으로 다시 선언(가리기)할 수 있다.

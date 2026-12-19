@@ -33,6 +33,15 @@ for i, x in arr { body }
 
 카운터를 본문 앞에서 늘리므로 `continue`가 다음 반복으로 바로 넘어갈 수 있다. `arr`가 가변 변수이면 `t = arr`에서 복사한다(반복을 시작할 때의 값을 돌기 위해).
 
+```
+for x in it { body }
+  →  loop { r = next(&it); if tag(r) == None break; x = r.Some.0; body }
+```
+
+반복자는 복사하지 않으므로 `it`의 위치(`lower_place`)를 `next`에 `mut self`로 넘긴다. 위치가 아닌 식(`s.iter_chars()`)은 임시 변수에 담아 그 위치를 쓴다. 위치에 든 인덱스(`its[i]`)가 가변 변수면 반복 전에 복사해, 본문이 `i`를 바꿔도 처음 고른 반복자를 돈다. `next`는 반복자 타입의 `Iterator` 구현에서 찾는다. 타입 매개변수면 단형화한 뒤의 실제 타입으로 찾는다.
+
+`s.iter_chars()`는 런타임 함수가 아니라 prelude의 구조체 값 `CharIter { s, pos: 0 }`로 바꾼다. 글자를 자르는 `next`는 prelude에 qylang으로 썼다.
+
 ## match
 
 팔을 차례로 시험한다. `ok` 변수가 false인 동안만 다음 팔을 본다.

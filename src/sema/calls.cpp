@@ -371,6 +371,9 @@ std::optional<BuiltinSig> Sema::builtin_method(Type recv, const std::string& nam
         if (name == "split") return BuiltinSig{Builtin::StrSplit, {Type::Str}, strs};
         if (name == "split_whitespace") return BuiltinSig{Builtin::StrSplitWs, {}, strs};
         if (name == "lines") return BuiltinSig{Builtin::StrLines, {}, strs};
+        if (name == "iter_chars" && prog_.char_iter_struct >= 0) {
+            return BuiltinSig{Builtin::StrIterChars, {}, tt_.struct_of(prog_.char_iter_struct, {})};
+        }
         if (name == "trim") return BuiltinSig{Builtin::StrTrim, {}, Type::Str};
         if (name == "contains") return BuiltinSig{Builtin::StrContains, {Type::Str}, Type::Bool};
         if (name == "starts_with") return BuiltinSig{Builtin::StrStartsWith, {Type::Str}, Type::Bool};
@@ -425,7 +428,7 @@ std::vector<std::string> Sema::builtin_method_names(Type recv) const {
     for (const IntTypeName& n : kIntTypes) convs.push_back(std::string("to_") + n.name);
     if (recv == Type::Str) {
         std::vector<std::string> names = {"len",  "byte_at",  "slice",       "split", "split_whitespace", "lines",
-                                          "trim", "contains", "starts_with", "hash",  "to_int"};
+                                          "iter_chars", "trim", "contains", "starts_with", "hash", "to_int"};
         names.insert(names.end(), convs.begin(), convs.end());
         names.insert(names.end(), {"to_f32", "to_f64"});
         return names;

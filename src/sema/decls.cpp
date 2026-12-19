@@ -41,6 +41,7 @@ void Sema::declare_items() {
         def.exported = s.exported;
         tt_.structs.push_back(std::move(def));
         add(s.module, s.name, s.name_span, {Item::Kind::Struct, static_cast<int>(i)}, s.exported);
+        if (prog_.modules[s.module].is_prelude && s.name == "CharIter") prog_.char_iter_struct = static_cast<int>(i);
     }
     for (size_t i = 0; i < prog_.enums.size(); ++i) {
         const EnumDecl& e = prog_.enums[i];
@@ -66,6 +67,7 @@ void Sema::declare_items() {
         }
         tt_.traits.push_back(TraitDef{t.name, t.name_span, t.module, t.exported, std::move(generics), {}});
         trait_ids_.push_back(id);
+        if (prog_.modules[t.module].is_prelude && t.name == "Iterator") prog_.iterator_trait = id;
         if (t.name == "Eq" || t.name == "Hash") {
             diag_.error(t.name_span, "a built-in trait name cannot be reused: '" + t.name + "'");
             continue;

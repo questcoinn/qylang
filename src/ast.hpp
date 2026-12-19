@@ -53,6 +53,7 @@ enum class Builtin {
     StrSplit,
     StrSplitWs,
     StrLines,
+    StrIterChars,  // s.iter_chars(): lower가 prelude의 CharIter { s, pos: 0 } 값으로 바꾼다
     StrTrim,
     StrContains,
     StrStartsWith,
@@ -349,7 +350,8 @@ struct ForStmt {
 
     // sema가 채움
     LocalId index_local = kNoLocal;  // 범위 반복의 i, 또는 for i, x의 i
-    LocalId elem_local = kNoLocal;   // 배열 원소 x
+    LocalId elem_local = kNoLocal;   // 배열 원소 x, 또는 반복자가 준 값 x
+    bool over_iterator = false;      // 배열이 아니라 Iterator를 구현한 값을 돈다
 };
 
 struct Stmt {
@@ -512,6 +514,8 @@ struct Program {
     // sema가 채움
     int option_enum = -1;  // prelude의 Option, Result 열거형 번호
     int result_enum = -1;
+    int iterator_trait = -1;    // prelude의 Iterator 트레잇 번호 (TypeTable::traits의 번호)
+    int char_iter_struct = -1;  // prelude의 CharIter 구조체 번호
     FnId main_fn = kNoFn;
     std::vector<NameRef> name_refs;
     bool completion_found = false;  // 의미 분석이 kCompletionName을 만났는가

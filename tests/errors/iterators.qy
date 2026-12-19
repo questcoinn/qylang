@@ -1,0 +1,46 @@
+// 반복자 for의 에러
+import std.io
+
+struct Countdown {
+    n: int,
+}
+
+impl Iterator<int> for Countdown {
+    fn next(mut self) => Option<int> {
+        None
+    }
+}
+
+struct Plain {
+    x: int,
+}
+
+fn main() {
+    // for는 반복자의 next()를 부르므로 let mut이어야 한다
+    let it = Countdown { n: 3 }
+    for x in it {
+        io.print(x)
+    }
+
+    // 반복자에는 인덱스 변수를 둘 수 없다
+    let mut it2 = Countdown { n: 3 }
+    for i, x in it2 {
+        io.print(x)
+    }
+
+    // 반복자도 배열도 아니다
+    for x in (Plain { x: 1 }) {
+        io.print(1)
+    }
+
+    // 문자열은 바로 돌 수 없다
+    for c in "abc" {
+        io.print(c)
+    }
+
+    // 반복 변수의 타입은 Iterator의 타입 인자다
+    let mut it3 = "ab".iter_chars()
+    for c in it3 {
+        let n: int = c
+    }
+}

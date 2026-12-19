@@ -447,6 +447,7 @@ private:
 
     // for를 loop로 푼다 (docs/internals/ir.md#for-풀기)
     void lower(const ForStmt& s) {
+        if (s.over_iterator) return lower_iterator_for(s);
         ir::LocalId counter;
         Type counter_type = Type::Int;
         ir::Value end;
@@ -485,6 +486,48 @@ private:
             if (s.index_local != kNoLocal) emit(ir::Assign{ir::place_of(s.index_local), ir::Use{ir::Local{counter}}});
             emit(ir::Assign{ir::place_of(counter),
                             ir::Binary{ir::BinOp::Add, ir::Local{counter}, ir::ConstInt{1, counter_type}, counter_type, {}}});
+            lower_block(s.body);
+        });
+        emit(std::move(loop));
+    }
+
+    // for x in it  →  loop { r = it.next(); if tag(r) == None { break }; x = r.Some.0; 본문 }
+    // 반복자는 복사하지 않고 그 자리(변수, 필드)의 next()를 부른다. 위치가 아닌 값은 임시 변수에 담아 돈다
+    void lower_iterator_for(const ForStmt& s) {
+        Type it_type = T(s.iter->type);
+        std::optional<ir::Place> place = lower_place(*s.iter);
+        if (!place) return;
+        // its[i]의 i를 본문이 바꿔도 처음 고른 반복자를 돈다
+        for (ir::Proj& proj : place->projs) {
+            auto* ix = std::get_if<ir::ProjIndex>(&proj);
+            if (!ix) continue;
+            auto* local = std::get_if<ir::Local>(&ix->index);
+            if (local && is_mutable_var(local->id)) ix->index = assign_temp(Type::Int, ir::Use{*local});
+        }
+        int impl = tt_.find_impl(prog_.iterator_trait, it_type);
+        FnId next = tt_.impls[impl].methods.at("next");
+        Type option = prog_.fns[next].ret_type;
+        const EnumDef& def = tt_.edef(option);
+        int some = def.variant_index.at("Some");
+        int none = def.variant_index.at("None");
+
+        ir::Loop loop;
+        with_block(loop.body, [&] {
+            ir::Value r;
+            {
+                AtLoc at(*this, s.iter->span);
+                if (!in_std() && prog_.modules[prog_.fns[next].module].is_std) emit(ir::SetCaller{loc(s.iter->span)});
+                r = assign_temp(option, ir::Call{pl_.instance(next, {}), {*place}});
+            }
+            ir::Place result = place_of_value(r, option);
+            ir::Value tag = assign_temp(Type::Int, ir::Tag{result});
+            ir::Value is_none = assign_temp(Type::Bool, ir::Binary{ir::BinOp::Eq, tag, ir::ConstInt{none}, Type::Int, {}});
+            ir::If done{is_none, {}, {}};
+            done.then_block.push_back(ir::Stmt{ir::Break{}, cur_loc_});
+            emit(std::move(done));
+            ir::Place item = result;
+            item.projs.push_back(ir::ProjVariant{some, 0});
+            emit(ir::Assign{ir::place_of(s.elem_local), ir::Read{item}});
             lower_block(s.body);
         });
         emit(std::move(loop));
@@ -701,6 +744,10 @@ private:
         }
         if (builtin == Builtin::ArrPush) (*args)[0] = own((*args)[0], T(call.args[0]->type));
         if (builtin == Builtin::StrToInt) return lower_to_int((*args)[0], T(e.type), loc(e.span));
+        if (builtin == Builtin::StrIterChars) {
+            Type it = T(e.type);
+            return assign_temp(it, ir::StructLit{it, {(*args)[0], ir::ConstInt{0}}});
+        }
         if (builtin == Builtin::WrapAdd || builtin == Builtin::WrapSub || builtin == Builtin::WrapMul) {
             // 늘 감싸는 연산: 검사하지 않는 Binary
             ir::BinOp op = builtin == Builtin::WrapAdd   ? ir::BinOp::Add

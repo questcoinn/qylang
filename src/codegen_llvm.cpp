@@ -1054,6 +1054,7 @@ private:
             case Builtin::Print:
             case Builtin::Panic:
             case Builtin::StrToInt:
+            case Builtin::StrIterChars:
             case Builtin::WrapAdd:
             case Builtin::WrapSub:
             case Builtin::WrapMul:

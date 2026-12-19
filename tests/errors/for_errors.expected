@@ -1,11 +1,11 @@
-tests/errors/for_errors.qy:4:14: error: for loop target: expected an array, found int
+tests/errors/for_errors.qy:4:14: error: for loop target: expected an array or an iterator, found int
  4 |     for x in 5 {
    |              ^
    = help: integer ranges are written like 'for i in 0..n'
 tests/errors/for_errors.qy:7:14: error: cannot iterate over a string directly
  7 |     for c in "abc" {
    |              ^^^^^
-   = help: split it into an array with split_whitespace() or lines() and iterate over that
+   = help: iterate over its characters with s.iter_chars()
 tests/errors/for_errors.qy:10:12: error: a range loop takes only one variable
  10 |     for i, j in 0..3 {
     |            ^
