@@ -1,0 +1,58 @@
+// mut 인자와 함께 넘긴 불변 인자는 복사하지 않아도 값이 바뀌지 않고, 받은 쪽이 저장하면 따로 가진다
+import std.io
+
+struct Store {
+    rows: [[int]],
+} impl {
+    fn keep(mut self, row: [int]) {
+        self.rows.push(row)
+        self.rows[0][0] = 99
+    }
+}
+
+fn inner(mut v: [int], w: [int]) => int {
+    v[0] = 99
+    w[0]
+}
+
+// w는 부른 쪽이 넘긴 값이다. 한 번 더 넘겨도 v와 내용을 공유하지 않는다
+fn outer(mut v: [int], w: [int]) => int {
+    inner(mut v, w) + w[0]
+}
+
+fn main() {
+    let mut v = [1, 2]
+    io.print(outer(mut v, v))  // 2
+
+    // let 변수, for와 익명 함수의 변수
+    let mut a = [1, 2]
+    let b = a
+    io.print(inner(mut a, b))  // 1
+    let mut rows = [[1], [2]]
+    for row in rows {
+        io.print(inner(mut rows[1], row))  // 1 2
+    }
+    let table = [5, 6]
+    let f = fn(mut x: [int]) { inner(mut x, table) }
+    let mut c = [1, 2]
+    io.print(f(mut c))  // 5
+    io.print(table[0])  // 5
+
+    // 저장하면 복사한다. push와 mut self 메서드
+    let row = [1, 2]
+    let mut store = Store { rows: [] }
+    store.keep(row)
+    io.print(row[0])            // 1
+    io.print(store.rows[0][0])  // 99
+    let mut list: [[int]] = []
+    list.push(row)
+    list[0][0] = 77
+    io.print(row[0])  // 1
+
+    // 가변 변수의 필드와 원소는 복사한다
+    let mut grid = [[1, 2], [3]]
+    io.print(inner(mut grid[0], grid[0]))  // 1
+    grid.push(grid[0])
+    grid[0][0] = 5
+    io.print(grid[2][0])  // 99
+}

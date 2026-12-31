@@ -332,7 +332,7 @@ private:
         return local && (is_mutable_var(local->id) || mut_alias_temps_.count(local->id));
     }
 
-    // 값을 쓰는 동안 가변 변수가 바뀌어도 그대로여야 하는 자리(match)에 쓴다
+    // 값을 쓰는 동안 가변 변수가 바뀌어도 그대로여야 하는 자리(match, for, mut 인자와 함께 넘기는 인자)에 쓴다
     ir::Value own_if_may_change(const ir::Value& v, Type type) { return may_change(v) ? own(v, type) : v; }
 
     // 저장할 값을 준비한다. 공유할 수 있는 배열이 든 값이면 깊은 복사본을 만든다.
@@ -727,7 +727,7 @@ private:
             // 바뀌는 인자가 있으면 다른 인자가 그 내용을 공유하지 않도록 복사한다 (메서드 호출과 같다)
             for (size_t i = 0, k = 0; i < all.size(); ++i) {
                 if (!by_ref[i]) {
-                    (*values)[k] = own((*values)[k], T(all[i]->type));
+                    (*values)[k] = own_if_may_change((*values)[k], T(all[i]->type));
                     ++k;
                 }
             }
@@ -777,7 +777,10 @@ private:
         }
         if (std::find(by_ref.begin(), by_ref.end(), true) != by_ref.end()) {
             // 바뀌는 인자가 있으면 다른 인자가 그 내용을 공유하지 않도록 복사한다. 예: v.push(v[0]), f(mut a, a)
-            for (size_t i = 0; i < args->size(); ++i) (*args)[i] = own((*args)[i], T(arg_exprs[i]->type));
+            // 불변 변수에서 읽은 인자는 바뀌는 인자와 내용을 공유하지 않으므로 복사하지 않는다
+            for (size_t i = 0; i < args->size(); ++i) {
+                (*args)[i] = own_if_may_change((*args)[i], T(arg_exprs[i]->type));
+            }
         }
         std::optional<ir::Place> self_ref = call.has_receiver ? places[0] : std::nullopt;
 
