@@ -1,0 +1,113 @@
+// 피연산자는 왼쪽부터 계산한 그때의 값이다. 뒤 피연산자가 배열의 내용을 바꿔도 앞의 값은 바뀌지 않는다
+import std.io
+
+struct Bag {
+    items: [int],
+} impl {
+    fn first(self, _n: int) => int {
+        self.items[0]
+    }
+    fn change(mut self) => int {
+        self.items[0] = 99
+        0
+    }
+}
+
+struct Pair {
+    left: [int],
+    right: int,
+}
+
+enum Shape {
+    Poly([int], int)
+}
+
+fn change(mut v: [int]) => int {
+    v[0] = 99
+    0
+}
+
+fn first(v: [int], _n: int) => int {
+    v[0]
+}
+
+fn replace(mut v: [int]) => int {
+    v = [7, 7]
+    0
+}
+
+// mut 매개변수도 바꿀 수 있는 변수다
+fn through_param(mut v: [int]) => int {
+    first(v, change(mut v))
+}
+
+fn add_len(mut total: int, v: [int], _n: int) => int {
+    total += v.len()
+    v[0]
+}
+
+fn main() {
+    // 뒤 인자가 mut 인자, 블록 안의 대입, push, mut self 메서드로 바꾼다
+    let mut a = [1, 2]
+    io.print(first(a, change(mut a)))  // 1
+    io.print(a[0])                     // 99
+    let mut b = [1, 2]
+    io.print(first(b, {
+        b[0] = 99
+        0
+    }))  // 1
+    let mut c = Bag { items: [1, 2] }
+    io.print(c.first(c.change()))  // 1
+    let mut d = Bag { items: [1, 2] }
+    io.print(first(d.items, d.change()))  // 1
+    let mut e = [1, 2]
+    io.print(through_param(mut e))  // 1
+
+    // 앞 인자가 원소이거나, if가 준 값이다
+    let mut g = [[1], [2]]
+    io.print(first(g[1], {
+        g[1][0] = 99
+        0
+    }))  // 2
+    let mut h = [1, 2]
+    io.print(first(if h.len() > 0 { h } else { [0] }, change(mut h)))  // 1
+
+    // 통째로 다시 대입한다
+    let mut r = [1, 2]
+    io.print(first(r, replace(mut r)))  // 1
+    r = [3, 4]
+    io.print(first(r, {
+        r = [9, 9]
+        0
+    }))  // 3
+
+    // 구조체, 배열, 열거형 값, 비교, 함수 값 호출
+    let mut s = [1, 2]
+    let pair = Pair { left: s, right: change(mut s) }
+    io.print(pair.left[0] + pair.right)  // 1
+    let mut t = [1, 2]
+    let both = [t, {
+        t[0] = 99
+        t
+    }]
+    io.print(both[0][0])  // 1
+    io.print(both[1][0])  // 99
+    let mut m = [1, 2]
+    match Shape.Poly(m, change(mut m)) {
+        Shape.Poly(points, n) => io.print(points[0] + n)  // 1
+    }
+    let mut q = [1, 2]
+    io.print(q == {
+        q[0] = 99
+        q
+    })  // false
+    let f = first
+    let mut w = [1, 2]
+    io.print(f(w, change(mut w)))  // 1
+
+    // 다른 mut 인자가 함께 있다
+    let mut total = 0
+    let mut x = [1, 2]
+    io.print(add_len(mut total, x, change(mut x)))  // 1
+    io.print(total)                                  // 2
+}

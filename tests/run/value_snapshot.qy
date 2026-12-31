@@ -1,0 +1,97 @@
+// match와 for는 시작할 때의 값을 본다. 본문이 원래 변수를 바꿔도 묶은 변수와 반복은 바뀌지 않는다
+import std.io
+
+struct Bag {
+    items: [int],
+} impl {
+    // self.items를 도는 동안 self를 바꾼다
+    fn double_all(mut self) => int {
+        let mut sum = 0
+        for i, x in { self.items } {
+            self.items[self.items.len() - 1 - i] = 100
+            sum += x
+        }
+        sum
+    }
+}
+
+fn set_first(mut v: [int], x: int) {
+    v[0] = x
+}
+
+fn swap_in(mut v: [int], w: [int]) {
+    v[0] = 50
+    v.push(w[0])
+}
+
+fn main() {
+    // match: 변수
+    let mut v: [int] = [1, 2]
+    match v {
+        w => {
+            v[0] = 99
+            io.print(w[0])  // 1
+            io.print(v[0])  // 99
+        }
+    }
+
+    // match: 필드, 원소
+    let mut bag = Bag { items: [1, 2] }
+    match bag.items {
+        w => {
+            bag.items[0] = 99
+            io.print(w[0])  // 1
+        }
+    }
+    let mut grid: [[int]] = [[1], [2]]
+    match grid[1] {
+        row => {
+            grid[1][0] = 99
+            io.print(row[0])  // 2
+        }
+    }
+
+    // match: 배열이 든 구조체, 블록과 if가 준 값, 가드
+    match bag {
+        b => {
+            bag.items[1] = 77
+            io.print(b.items[1])  // 2
+        }
+    }
+    let mut u: [int] = [1, 2]
+    match if u.len() > 1 { u } else { [0] } {
+        w if w.len() > 5 => io.print("길다")
+        w => {
+            set_first(mut u, 99)
+            io.print(w[0])  // 1
+        }
+    }
+
+    // match로 묶은 변수를 mut 인자와 함께 넘기기
+    let mut p: [int] = [1, 2]
+    match p {
+        w => swap_in(mut p, w)
+    }
+    io.print(p[2])  // 1
+
+    // for: 블록과 if가 준 배열
+    let mut a = [1, 2, 3]
+    for x in { a } {
+        a[2] = 99
+        io.print(x)  // 1 2 3
+    }
+    let mut b = [1, 2, 3]
+    for x in if b.len() > 0 { b } else { [0] } {
+        b[2] = 99
+        io.print(x)  // 1 2 3
+    }
+    let mut c = Bag { items: [1, 2, 3] }
+    io.print(c.double_all())  // 6
+
+    // for: 원소가 배열이면 묶은 변수도 바뀌지 않는다
+    let mut rows = [[1], [2]]
+    for row in rows {
+        rows[1][0] = 99
+        io.print(row[0])  // 1 2
+    }
+}
