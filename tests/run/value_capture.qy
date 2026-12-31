@@ -1,0 +1,58 @@
+// 익명 함수는 만들 때의 값을 잡는다. 잡은 배열 매개변수의 원래 변수를 나중에 바꿔도 잡은 값은 그대로다
+import std.io
+
+struct Bag {
+    items: [int],
+} impl {
+    fn getter(self) => fn() => int {
+        fn() { self.items[0] }
+    }
+}
+
+fn make(p: [int]) => fn() => int {
+    fn() { p[0] }
+}
+
+// 익명 함수 안의 익명 함수
+fn make_nested(p: [int]) => fn() => fn() => int {
+    fn() { fn() { p[0] } }
+}
+
+// 원소는 p와 내용을 공유한다
+fn make_last(p: [[int]]) => fn() => int {
+    let mut last = fn() { 0 }
+    for row in p {
+        last = fn() { row[0] }
+    }
+    last
+}
+
+fn main() {
+    let mut v = [1, 2]
+    let f = make(v)
+    let nested = make_nested(v)
+    v[0] = 99
+    io.print(f())         // 1
+    io.print(nested()())  // 1
+
+    let mut bag = Bag { items: [1, 2] }
+    let g = bag.getter()
+    bag.items[0] = 99
+    io.print(g())  // 1
+
+    let mut rows = [[1], [2]]
+    let h = make_last(rows)
+    rows[1][0] = 99
+    io.print(h())  // 2
+
+    // 블록이 준 반복자는 복사본이라 원래 반복자가 나아가지 않는다
+    let mut it = "abc".iter_chars()
+    for c in { it } {
+        io.print(c)  // a b c
+    }
+    io.print(it.next().unwrap_or("없음"))  // a
+    for c in it {
+        io.print(c)  // b c
+    }
+    io.print(it.next().unwrap_or("없음"))  // 없음
+}

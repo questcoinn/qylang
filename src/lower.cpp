@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <functional>
 #include <map>
+#include <set>
 #include <unordered_set>
 
 namespace qy {
@@ -41,9 +42,11 @@ LocalId place_root(const Expr& e) {
 }
 
 // 식 안에서 변수 이름이 몇 번 나오는지 센다. 반복문 안에서 나오면 여러 번 계산되므로 2로 센다.
+// 내용(필드, 원소)을 바꿀 수 있는 변수도 모은다. 통째로 다시 대입하는 것(v = [1])은 전의 배열을 바꾸지 않으므로 뺀다.
 class NameCounter {
 public:
     std::map<LocalId, int> counts;
+    std::set<LocalId> changed;
 
     void expr(const Expr& e, bool in_loop) {
         std::visit([&](const auto& node) { visit(node, in_loop); }, e.kind);
@@ -52,6 +55,9 @@ public:
 private:
     void add(LocalId id, bool in_loop) {
         if (id != kNoLocal) counts[id] += in_loop ? 2 : 1;
+    }
+    void change(const Expr& place) {
+        if (LocalId root = place_root(place); root != kNoLocal) changed.insert(root);
     }
     void opt(const ExprPtr& e, bool in_loop) {
         if (e) expr(*e, in_loop);
@@ -81,6 +87,10 @@ private:
     void visit(const CallExpr& c, bool in_loop) {
         expr(*c.callee, in_loop);
         for (const ExprPtr& a : c.args) expr(*a, in_loop);
+        if (c.mut_receiver) change(*std::get<FieldExpr>(c.callee->kind).base);
+        for (size_t i = 0; i < c.mut_args.size(); ++i) {
+            if (c.mut_args[i]) change(*c.args[i]);
+        }
     }
     void visit(const FieldExpr& f, bool in_loop) { expr(*f.base, in_loop); }
     void visit(const IndexExpr& i, bool in_loop) {
@@ -125,6 +135,7 @@ private:
     void visit_stmt(const AssignStmt& s, bool in_loop) {
         expr(*s.target, in_loop);
         expr(*s.value, in_loop);
+        if (!std::holds_alternative<NameExpr>(s.target->kind)) change(*s.target);
     }
     void visit_stmt(const ReturnStmt& s, bool in_loop) { opt(s.value, in_loop); }
     void visit_stmt(const BreakStmt&, bool) {}
@@ -137,6 +148,7 @@ private:
         expr(*s.iter, true);
         opt(s.range_end, true);
         block(s.body, true);
+        if (s.over_iterator) change(*s.iter);  // next()가 반복자를 바꾼다
     }
 };
 
@@ -253,9 +265,21 @@ private:
     // 임시 변수에 계산 결과를 담는다
     ir::Value assign_temp(Type type, ir::Rvalue rv) {
         bool aliases = std::holds_alternative<ir::Read>(rv);
-        if (auto* u = std::get_if<ir::Use>(&rv)) aliases = may_alias(u->value);
+        bool may_change_later = false;
+        if (auto* r = std::get_if<ir::Read>(&rv)) {
+            // 열거형 안의 값은 만든 뒤 바뀌지 않는다. 가변 변수에 다시 대입해도 전의 배열은 그대로다
+            bool in_enum = std::any_of(r->place.projs.begin(), r->place.projs.end(), [](const ir::Proj& proj) {
+                return std::holds_alternative<ir::ProjVariant>(proj);
+            });
+            may_change_later = !in_enum && may_change(ir::Local{r->place.base});
+        }
+        if (auto* u = std::get_if<ir::Use>(&rv)) {
+            aliases = may_alias(u->value);
+            may_change_later = may_change(u->value);
+        }
         ir::LocalId t = new_temp(type);
         if (aliases) alias_temps_.insert(t);
+        if (may_change_later) mut_alias_temps_.insert(t);
         emit(ir::Assign{ir::place_of(t), std::move(rv)});
         return ir::Local{t};
     }
@@ -300,6 +324,16 @@ private:
         auto* local = std::get_if<ir::Local>(&v);
         return local && (is_named(local->id) || alias_temps_.count(local->id));
     }
+
+    // 가변 변수와 내용을 공유할 수 있는 값인가. 그 변수를 바꾸면 이 값도 바뀐다.
+    // 불변 변수에서 읽은 값은 may_alias여도 바뀌지 않는다 (docs/internals/ir.md#값-타입-의미론)
+    bool may_change(const ir::Value& v) const {
+        auto* local = std::get_if<ir::Local>(&v);
+        return local && (is_mutable_var(local->id) || mut_alias_temps_.count(local->id));
+    }
+
+    // 값을 쓰는 동안 가변 변수가 바뀌어도 그대로여야 하는 자리(match)에 쓴다
+    ir::Value own_if_may_change(const ir::Value& v, Type type) { return may_change(v) ? own(v, type) : v; }
 
     // 저장할 값을 준비한다. 공유할 수 있는 배열이 든 값이면 깊은 복사본을 만든다.
     ir::Value own(const ir::Value& v, Type type) {
@@ -392,6 +426,7 @@ private:
     void lower(const ExprStmt& s) { lower_expr(*s.expr); }
 
     void lower(const LetStmt& s) {
+        lets_.insert(s.local);
         std::optional<ir::Value> init = lower_owned(*s.init);
         if (init) emit(ir::Assign{ir::place_of(s.local), ir::Use{*init}});
     }
@@ -471,9 +506,7 @@ private:
             if (!v) return;
             Type arr_type = T(s.iter->type);
             // 반복을 시작할 때의 값을 돈다. 본문이 원래 변수를 바꿀 수 있으면(가변 변수) 복사해 둔다.
-            LocalId root = place_root(*s.iter);
-            bool copy = root != kNoLocal && fn_.locals[root].is_mut;
-            ir::Rvalue snapshot = copy ? ir::Rvalue{ir::Copy{*v, arr_type}} : ir::Rvalue{ir::Use{*v}};
+            ir::Rvalue snapshot = may_change(*v) ? ir::Rvalue{ir::Copy{*v, arr_type}} : ir::Rvalue{ir::Use{*v}};
             ir::LocalId arr = new_temp(arr_type);
             emit(ir::Assign{ir::place_of(arr), std::move(snapshot)});
             array = arr;
@@ -499,11 +532,22 @@ private:
         emit(std::move(loop));
     }
 
+    // next()로 바꿀 반복자의 위치. 위치가 아닌 식({ it })이면 복사본을 담은 임시 변수라 원래 변수는 바뀌지 않는다
+    std::optional<ir::Place> iterator_place(const Expr& e, Type type) {
+        if (place_root(e) != kNoLocal) return lower_place(e);
+        std::optional<ir::Value> v = value_of(e);
+        if (!v) return std::nullopt;
+        ir::Value copy = own(*v, type);
+        auto* local = std::get_if<ir::Local>(&copy);
+        if (local && is_named(local->id)) copy = assign_temp(type, ir::Use{copy});
+        return place_of_value(copy, type);
+    }
+
     // for x in it  →  loop { r = it.next(); if tag(r) == None { break }; x = r.Some.0; 본문 }
     // 반복자는 복사하지 않고 그 자리(변수, 필드)의 next()를 부른다. 위치가 아닌 값은 임시 변수에 담아 돈다
     void lower_iterator_for(const ForStmt& s) {
         Type it_type = T(s.iter->type);
-        std::optional<ir::Place> place = lower_place(*s.iter);
+        std::optional<ir::Place> place = iterator_place(*s.iter, it_type);
         if (!place) return;
         // its[i]의 i를 본문이 바꿔도 처음 고른 반복자를 돈다
         for (ir::Proj& proj : place->projs) {
@@ -655,11 +699,16 @@ private:
         return assign_temp(T(e.type), ir::FnValue{pl_.instance(r.fn, args), {}});
     }
 
-    // 익명 함수: 잡은 변수의 지금 값을 환경에 담는다. 잡은 변수는 바꿀 수 없어 그 값을 바꾸는 쪽이 없으므로
-    // 배열이 들어 있어도 깊은 복사를 하지 않는다. 익명 함수는 바깥 함수와 같은 타입 인자로 만든다
+    // 익명 함수: 잡은 변수의 지금 값을 환경에 담는다. let 변수와 바깥 익명 함수가 잡은 변수는 내용을 혼자 가지고
+    // 바뀌지도 않으므로 배열이 들어 있어도 복사하지 않는다. 매개변수와 for·match로 묶은 변수는 부른 쪽의 가변
+    // 변수와 내용을 공유할 수 있고, 익명 함수가 그 호출보다 오래 살 수 있어 복사한다.
+    // 익명 함수는 바깥 함수와 같은 타입 인자로 만든다
     std::optional<ir::Value> lower(const Expr& e, const LambdaExpr& l) {
         std::vector<ir::Value> env;
-        for (LocalId id : l.captured) env.push_back(ir::Local{id});
+        for (LocalId id : l.captured) {
+            bool unshared = lets_.count(id) || fn_.locals[id].is_capture;
+            env.push_back(unshared ? ir::Value{ir::Local{id}} : own(ir::Local{id}, T(fn_.locals[id].type)));
+        }
         return assign_temp(T(e.type), ir::FnValue{pl_.instance(l.fn, targs_), std::move(env)});
     }
 
@@ -885,6 +934,7 @@ private:
     void store_result(std::optional<ir::LocalId> result, const std::optional<ir::Value>& v) {
         if (!result || !v) return;
         if (may_alias(*v)) alias_temps_.insert(*result);
+        if (may_change(*v)) mut_alias_temps_.insert(*result);
         emit(ir::Assign{ir::place_of(*result), ir::Use{*v}});
     }
 
@@ -948,8 +998,10 @@ private:
     std::optional<ir::Value> lower(const Expr& e, const MatchExpr& m) {
         std::optional<ir::Value> v = value_of(*m.scrutinee);
         if (!v) return std::nullopt;
-        ir::Place scrut = place_of_value(*v, T(m.scrutinee->type));
-        // 가변 변수를 그대로 쓰면 팔 안에서 바뀔 수 있다. 시작할 때 값으로 고정한다
+        // 팔 안에서 원래 변수를 바꿔도 묶은 변수는 시작할 때의 값이어야 한다. 배열이 들었으면 복사하고,
+        // 아니면 가변 변수의 값을 임시 변수에 고정한다
+        Type scrut_type = T(m.scrutinee->type);
+        ir::Place scrut = place_of_value(own_if_may_change(*v, scrut_type), scrut_type);
         if (is_mutable_var(scrut.base)) {
             ir::LocalId copy = new_temp(out_.locals[scrut.base].type);
             emit(ir::Assign{ir::place_of(copy), ir::Use{ir::Local{scrut.base}}});
@@ -1050,9 +1102,21 @@ private:
         emit(std::move(branch));
     }
 
-    // 피연산자를 왼쪽부터 계산한다. 앞의 가변 변수를 뒤 피연산자가 바꿀 수 있으면 임시 변수에 고정한다 (docs/internals/ir.md#계산-순서-고정)
+    // exprs[k]의 값이 가변 변수와 공유하는 배열을 뒤 피연산자가 바꿀 수 있는가.
+    // exprs[k]의 값이 공유할 수 있는 변수는 exprs[k]에 이름이 나온다
+    bool changed_by_later(const std::vector<const Expr*>& exprs, size_t k) const {
+        NameCounter later;
+        for (size_t i = k + 1; i < exprs.size(); ++i) later.expr(*exprs[i], false);
+        if (later.changed.empty()) return false;
+        NameCounter own;
+        own.expr(*exprs[k], false);
+        return std::any_of(later.changed.begin(), later.changed.end(),
+                           [&](LocalId id) { return own.counts.count(id) > 0; });
+    }
+
     // 피연산자를 왼쪽부터 계산한다. by_ref[i]면 값 대신 저장 위치를 places[i]에 둔다(돌려주는 값에는 빠진다).
-    // 뒤 피연산자를 계산하는 동안 앞의 가변 변수가 바뀔 수 있으므로, 그런 변수는 계산한 시점의 값을 복사해 둔다.
+    // 뒤 피연산자를 계산하는 동안 앞의 가변 변수가 바뀔 수 있으므로, 그런 변수는 계산한 시점의 값을 임시 변수에 둔다.
+    // 뒤 피연산자가 배열의 내용을 바꾸면 깊은 복사본을 둔다 (docs/internals/ir.md#계산-순서-고정)
     std::optional<std::vector<ir::Value>> lower_operands(const std::vector<const Expr*>& exprs,
                                                          const std::vector<bool>& by_ref = {},
                                                          std::vector<std::optional<ir::Place>>* places = nullptr) {
@@ -1077,11 +1141,18 @@ private:
                 continue;
             }
             auto* local = std::get_if<ir::Local>(&*values[k]);
-            if (!local || !is_mutable_var(local->id)) continue;
-            ir::LocalId copy = new_temp(out_.locals[local->id].type);
-            alias_temps_.insert(copy);
+            if (!local || !may_change(*local)) continue;
+            Type type = out_.locals[local->id].type;
+            bool deep = tt_.contains_array(type) && changed_by_later(exprs, k);
+            if (!deep && !is_mutable_var(local->id)) continue;  // 이미 임시 변수에 있다
+            ir::LocalId copy = new_temp(type);
+            if (!deep) {
+                alias_temps_.insert(copy);
+                mut_alias_temps_.insert(copy);
+            }
+            ir::Rvalue rv = deep ? ir::Rvalue{ir::Copy{*local, type}} : ir::Rvalue{ir::Use{*local}};
             cur_->insert(cur_->begin() + static_cast<std::ptrdiff_t>(ends[k]),
-                         ir::Stmt{ir::Assign{ir::place_of(copy), ir::Use{*local}}, cur_loc_});
+                         ir::Stmt{ir::Assign{ir::place_of(copy), std::move(rv)}, cur_loc_});
             values[k] = ir::Local{copy};
         }
         std::vector<ir::Value> out;
@@ -1101,6 +1172,8 @@ private:
     ir::SrcLoc cur_loc_;  // 지금 내리는 문장의 위치 (AtLoc)
     ir::Block* cur_ = nullptr;
     std::unordered_set<ir::LocalId> alias_temps_;  // 다른 저장 위치와 내용을 공유할 수 있는 임시 변수
+    std::unordered_set<ir::LocalId> mut_alias_temps_;  // 그중 가변 변수와 공유할 수 있는 것
+    std::unordered_set<ir::LocalId> lets_;             // let으로 선언한 변수. 저장할 때 복사해 내용을 혼자 가진다
     std::unordered_set<ir::LocalId> movable_;      // 반환식에서 복사 없이 넘길 가변 지역 변수
 };
 
