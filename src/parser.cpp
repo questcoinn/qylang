@@ -432,7 +432,7 @@ private:
         Span span{kw.span.start, fn.body.span.end};
         auto id = static_cast<FnId>(prog_.fns.size());
         prog_.fns.push_back(std::move(fn));
-        return make_expr(span, LambdaExpr{id});
+        return make_expr(span, LambdaExpr{id, {}});
     }
 
     void parse_param(FnDecl& fn) {
