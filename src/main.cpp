@@ -5,6 +5,12 @@
 #include <string_view>
 #include <vector>
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#include <windows.h>
+#endif
+
 #include "driver.hpp"
 #include "lsp.hpp"
 
@@ -36,6 +42,13 @@ void print_usage() {
 }  // namespace
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+    // '\n'을 "\r\n"으로 바꾸지 않게 한다. LSP의 Content-Length와 본문 길이가 어긋난다
+    _setmode(_fileno(stdin), _O_BINARY);
+    _setmode(_fileno(stdout), _O_BINARY);
+    _setmode(_fileno(stderr), _O_BINARY);
+    SetConsoleOutputCP(CP_UTF8);
+#endif
     std::vector<std::string_view> args(argv + 1, argv + argc);
 
     if (args.empty()) {

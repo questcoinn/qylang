@@ -21,6 +21,9 @@ find_library(QY_GC_LIBRARY gc
 if(NOT QY_GC_INCLUDE_DIR OR NOT QY_GC_LIBRARY)
   if(APPLE)
     message(FATAL_ERROR "Boehm GC not found. Run: brew install bdw-gc")
+  elseif(WIN32)
+    message(FATAL_ERROR "Boehm GC not found. Run in the MSYS2 CLANG64 shell: "
+      "pacman -S mingw-w64-clang-x86_64-gc")
   else()
     message(FATAL_ERROR "Boehm GC not found. "
       "Run sudo apt install libgc-dev (Debian/Ubuntu), sudo dnf install gc-devel (Fedora), "
@@ -79,6 +82,14 @@ if(LLVM_LINK_LLVM_DYLIB OR TARGET LLVM)
 else()
   llvm_map_components_to_libnames(QY_LLVM_LIBS core support passes target native)
   target_link_libraries(qylang PRIVATE ${QY_LLVM_LIBS})
+endif()
+
+# 윈도우에서 명령행 인자와 파일 경로를 UTF-8로 받게 하는 매니페스트를 넣는다
+if(WIN32)
+  enable_language(RC)
+  target_sources(qylang PRIVATE src/windows/qylang.rc)
+  # 윈도우의 기본 스택은 1MB다. 깊이 중첩된 소스도 읽을 수 있게 Linux의 기본값 8MB로 늘린다
+  target_link_options(qylang PRIVATE -Wl,--stack,8388608)
 endif()
 
 target_compile_options(qylang PRIVATE -Wall -Wextra -Wpedantic)

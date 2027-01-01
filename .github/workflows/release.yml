@@ -61,8 +61,8 @@ jobs:
 
       - name: Test
         run: |
-          tests/run.sh
-          DEBUG=1 tests/run.sh
+          python3 tests/run.py
+          python3 tests/run.py -g
 
       - name: Package
         run: |

@@ -83,7 +83,8 @@ int hex_value(char c) {
     return -1;
 }
 
-// file:///home/a%20b/x.qy → /home/a b/x.qy. file URI가 아니면 nullopt
+// file:///home/a%20b/x.qy → /home/a b/x.qy. file URI가 아니면 nullopt.
+// 윈도우의 file:///c%3A/x.qy는 C:/x.qy로 바꾼다. 드라이브 문자는 에디터마다 대소문자가 달라 대문자로 맞춘다
 std::optional<std::string> uri_to_path(std::string_view uri) {
     constexpr std::string_view kScheme = "file://";
     if (uri.substr(0, kScheme.size()) != kScheme) return std::nullopt;
@@ -97,12 +98,25 @@ std::optional<std::string> uri_to_path(std::string_view uri) {
             path.push_back(uri[i]);
         }
     }
+#ifdef _WIN32
+    if (path.size() >= 3 && path[0] == '/' && path[2] == ':') {
+        path.erase(0, 1);
+        if (path[0] >= 'a' && path[0] <= 'z') path[0] = static_cast<char>(path[0] - 'a' + 'A');
+    }
+#endif
     return path;
 }
 
 std::string path_to_uri(std::string_view path) {
     static const char* kHex = "0123456789ABCDEF";
     std::string uri = "file://";
+#ifdef _WIN32
+    // C:/x.qy → file:///C:/x.qy
+    if (path.size() >= 2 && path[1] == ':') {
+        uri.append("/").append(path.substr(0, 2));
+        path.remove_prefix(2);
+    }
+#endif
     for (unsigned char c : path) {
         bool plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '/' ||
                      c == '-' || c == '_' || c == '.' || c == '~';
@@ -121,7 +135,7 @@ std::string path_to_uri(std::string_view path) {
 std::optional<std::string> doc_path(std::string_view uri) {
     std::optional<std::string> path = uri_to_path(uri);
     if (!path) return std::nullopt;
-    return std::filesystem::path(*path).lexically_normal().string();
+    return std::filesystem::path(*path).lexically_normal().generic_string();
 }
 
 // LSP 위치를 전체 오프셋으로 바꾼다. 줄이 파일 밖이면 nullopt. 열이 줄보다 길면 줄 끝이다.

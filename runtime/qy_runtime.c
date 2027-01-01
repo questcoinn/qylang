@@ -6,6 +6,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#include <locale.h>
+#include <windows.h>
+#include <shellapi.h>
+#endif
 
 static int qy_argc;
 static char **qy_argv;
@@ -553,10 +560,37 @@ int64_t qy_hash_str(qy_str s) {
     return (int64_t)(h >> 1);
 }
 
+#ifdef _WIN32
+/* 표준 입출력, 파일 경로, 명령행 인자를 다른 OS처럼 UTF-8과 '\n'으로 맞춘다 (docs/internals/runtime.md#윈도우) */
+static void qy_init_windows(void) {
+    _setmode(_fileno(stdin), _O_BINARY);
+    _setmode(_fileno(stdout), _O_BINARY);
+    _setmode(_fileno(stderr), _O_BINARY);
+    SetConsoleCP(CP_UTF8);
+    SetConsoleOutputCP(CP_UTF8);
+    setlocale(LC_CTYPE, ".UTF8"); /* fopen이 경로를 UTF-8로 읽는다 */
+
+    wchar_t **wide = CommandLineToArgvW(GetCommandLineW(), &qy_argc);
+    qy_argv = GC_MALLOC(sizeof(char *) * (size_t)qy_argc);
+    for (int i = 0; i < qy_argc; i++) {
+        int n = WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, NULL, 0, NULL, NULL);
+        qy_argv[i] = GC_MALLOC_ATOMIC((size_t)n);
+        WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, qy_argv[i], n, NULL, NULL);
+    }
+    LocalFree(wide);
+}
+#endif
+
 int main(int argc, char **argv) {
     GC_INIT();
+#ifdef _WIN32
+    (void)argc;
+    (void)argv;
+    qy_init_windows();
+#else
     qy_argc = argc;
     qy_argv = argv;
+#endif
     qy_main();
     return 0;
 }

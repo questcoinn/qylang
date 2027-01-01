@@ -1,8 +1,14 @@
 #include "driver.hpp"
 
+#ifdef _WIN32
+#include <llvm/ADT/SmallString.h>
+#include <llvm/Support/FileSystem.h>
+#include <llvm/Support/Program.h>
+#else
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#endif
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #endif
@@ -28,7 +34,9 @@
 #include "sema.hpp"
 #include "source.hpp"
 
+#ifndef _WIN32
 extern char** environ;
+#endif
 
 namespace qy {
 
@@ -53,6 +61,15 @@ bool write_file(const std::string& path, const std::string& content) {
 // 프로그램을 실행하고 끝날 때까지 기다린다.
 // 실행 자체를 못 하면 errno 값을, 실행했으면 0을 돌려주고 종료 코드를 exit_code에 담는다.
 int spawn_and_wait(const std::vector<std::string>& args, int& exit_code) {
+#ifdef _WIN32
+    // 윈도우는 명령행을 문자열 하나로 넘겨 인자마다 따옴표로 감싸야 한다. 그 일을 하는 LLVM 함수를 쓴다
+    llvm::ErrorOr<std::string> program = llvm::sys::findProgramByName(args[0]);
+    if (!program) return ENOENT;
+    std::vector<llvm::StringRef> argv(args.begin(), args.end());
+    bool failed = false;
+    exit_code = llvm::sys::ExecuteAndWait(*program, argv, std::nullopt, {}, 0, 0, nullptr, &failed);
+    return failed ? ENOEXEC : 0;
+#else
     std::vector<char*> argv;
     for (const std::string& a : args) argv.push_back(const_cast<char*>(a.c_str()));
     argv.push_back(nullptr);
@@ -67,6 +84,7 @@ int spawn_and_wait(const std::vector<std::string>& args, int& exit_code) {
     }
     exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
     return 0;
+#endif
 }
 
 // 이 qylang 실행 파일의 경로. 심볼릭 링크를 따라간 실제 위치다
@@ -77,6 +95,8 @@ std::optional<fs::path> exe_path() {
     std::string buf(size, '\0');
     if (_NSGetExecutablePath(buf.data(), &size) != 0) return std::nullopt;
     fs::path path(buf.c_str());
+#elif defined(_WIN32)
+    fs::path path = llvm::sys::fs::getMainExecutable(nullptr, nullptr);
 #else
     fs::path path = "/proc/self/exe";
 #endif
@@ -121,9 +141,9 @@ std::vector<std::string> gc_link_args() {
     fs::path bundled = lib_dirs().runtime / "libgc.a";
     fs::path static_lib = fs::path(QY_GC_LIB_DIR) / "libgc.a";
     if (fs::exists(bundled)) {
-        args.push_back(bundled.string());
+        args.push_back(bundled.generic_string());
     } else if (fs::exists(static_lib)) {
-        args.push_back(static_lib.string());
+        args.push_back(static_lib.generic_string());
     } else {
         args.push_back(std::string("-L") + QY_GC_LIB_DIR);
         args.push_back("-lgc");
@@ -139,8 +159,11 @@ int run_cc(const std::string& object, const fs::path& runtime_lib, const std::st
     const char* env_cc = std::getenv("QY_CC");
     std::string cc = (env_cc && *env_cc) ? env_cc : "cc";
 
-    std::vector<std::string> args = {cc, object, runtime_lib.string()};
+    std::vector<std::string> args = {cc, object, runtime_lib.generic_string()};
     for (std::string& a : gc_link_args()) args.push_back(std::move(a));
+#ifdef _WIN32
+    args.push_back("-Wl,--stack,8388608");  // 윈도우의 기본 스택 1MB를 Linux의 기본값 8MB로 늘린다
+#endif
     args.push_back("-o");
     args.push_back(output);
 
@@ -180,6 +203,14 @@ int run_dsymutil(const std::string& output) {
 
 // 임시 파일 경로를 만든다. suffix는 ".c" 같은 확장자
 std::optional<std::string> temp_path(const std::string& suffix) {
+#ifdef _WIN32
+    llvm::SmallString<128> path;
+    if (std::error_code ec = llvm::sys::fs::createTemporaryFile("qylang", suffix.substr(1), path)) {
+        std::fprintf(stderr, "qylang: cannot create temporary file: %s\n", ec.message().c_str());
+        return std::nullopt;
+    }
+    return std::string(path);
+#else
     std::string path = (fs::temp_directory_path() / ("qylang-XXXXXX" + suffix)).string();
     int fd = mkstemps(path.data(), static_cast<int>(suffix.size()));
     if (fd < 0) {
@@ -188,13 +219,14 @@ std::optional<std::string> temp_path(const std::string& suffix) {
     }
     close(fd);
     return path;
+#endif
 }
 
 // LLVM으로 오브젝트 파일을 만들고, C 컴파일러로 런타임과 함께 링크한다
 int compile_llvm(const ir::Program& program, const std::string& output, bool debug) {
     fs::path runtime = lib_dirs().runtime / (debug ? "libqyrt_g.a" : "libqyrt.a");
     if (!fs::exists(runtime)) {
-        std::fprintf(stderr, "qylang: cannot find runtime: %s\n", runtime.string().c_str());
+        std::fprintf(stderr, "qylang: cannot find runtime: %s\n", runtime.generic_string().c_str());
         print_home_hint();
         return 1;
     }
@@ -215,7 +247,7 @@ int compile_llvm(const ir::Program& program, const std::string& output, bool deb
 }
 
 // 표준 라이브러리 폴더
-std::string std_dir() { return lib_dirs().std.string(); }
+std::string std_dir() { return lib_dirs().std.generic_string(); }
 
 // import를 따라가며 모듈 파일을 모두 읽고 파싱한다 (docs/internals/pipeline.md#모듈-읽기).
 class ModuleLoader {
@@ -241,7 +273,7 @@ public:
                                    : add_module("main", entry_path, entry_text, false);
         int prelude_module = main_module;
         if (std_name != "prelude") {
-            std::string prelude_path = (std_dir_ / "prelude.qy").string();
+            std::string prelude_path = (std_dir_ / "prelude.qy").generic_string();
             std::optional<std::string> prelude = read(prelude_path);
             if (!prelude) {
                 error = "cannot find standard library: " + prelude_path;
@@ -276,7 +308,7 @@ private:
     // 다른 std 폴더면 전체 경로를 쓴다. disk_path가 std/를 이 qylang의 폴더로 바꾸기 때문이다
     std::string std_display(const std::string& name) const {
         if (std_dir_ == fs::absolute(std_dir()).lexically_normal()) return "std/" + name + ".qy";
-        return (std_dir_ / (name + ".qy")).string();
+        return (std_dir_ / (name + ".qy")).generic_string();
     }
 
     int add_module(const std::string& module_path, const std::string& display_path, const std::string& text,
@@ -322,13 +354,13 @@ private:
             fs::path file = is_std ? std_dir_ : root_;
             for (size_t k = is_std ? 1 : 0; k < imp.path.size(); ++k) file /= imp.path[k];
             file += ".qy";
-            std::optional<std::string> text = read(file.string());
+            std::optional<std::string> text = read(file.generic_string());
             if (!text) {
                 diag_.error(imp.span, "module not found: '" + path + "' (looked for: " +
-                                          (is_std ? "std/" + file.filename().string() : file.string()) + ")");
+                                          (is_std ? "std/" + file.filename().string() : file.generic_string()) + ")");
                 continue;
             }
-            std::string display = is_std ? std_display(file.stem().string()) : file.string();
+            std::string display = is_std ? std_display(file.stem().string()) : file.generic_string();
             int id = add_module(path, display, *text, is_std);
             prog_.modules[module].imports[i].module = id;
             resolve_imports(id);
@@ -339,7 +371,7 @@ private:
     // 에디터에 열린 파일이면 그 내용을, 아니면 디스크의 내용을 읽는다
     std::optional<std::string> read(const std::string& path) const {
         if (open_files_) {
-            auto it = open_files_->find(fs::absolute(path).lexically_normal().string());
+            auto it = open_files_->find(fs::absolute(path).lexically_normal().generic_string());
             if (it != open_files_->end()) return it->second;
         }
         return read_file(path);
@@ -392,7 +424,7 @@ std::string disk_path(const std::string& source_path) {
     // 사용자 모듈은 시작 파일의 폴더를 앞에 붙인 경로 그대로 넣는다. 시작 파일을 절대 경로로 주면
     // "std/"로 시작할 수 없다
     if (source_path.rfind("std/", 0) == 0) {
-        return fs::absolute(fs::path(std_dir()) / source_path.substr(4)).lexically_normal().string();
+        return fs::absolute(fs::path(std_dir()) / source_path.substr(4)).lexically_normal().generic_string();
     }
     return source_path;
 }

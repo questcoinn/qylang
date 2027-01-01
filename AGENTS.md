@@ -15,8 +15,8 @@ qylang 컴파일러를 고칠 때 지킬 규칙이다. 빌드와 테스트 방�
 
 ## 검사
 
-- `UPDATE=1 tests/run.sh`로 `.expected`를 덮어쓰기 전에 실제 출력을 눈으로 확인한다.
-- 코드 생성, 디버그 정보, 오버플로 검사를 고쳤으면 `DEBUG=1 tests/run.sh`도 돌린다.
+- `python tests/run.py --update`로 `.expected`를 덮어쓰기 전에 실제 출력을 눈으로 확인한다.
+- 코드 생성, 디버그 정보, 오버플로 검사를 고쳤으면 `python tests/run.py -g`도 돌린다.
 - 문법(키워드, 연산자, 리터럴, 문장 구조)을 바꿨으면 `editors/vscode/`와 `editors/tree-sitter-qylang/`의 문법과 테스트도 고치고 두 폴더에서 `npm test`를 돌린다.
 
 ## 문서
