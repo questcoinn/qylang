@@ -13,7 +13,11 @@ namespace qy {
 
 struct BuildOptions {
     std::string input;
+#ifdef _WIN32
+    std::string output = "a.exe";
+#else
     std::string output = "a.out";
+#endif
     bool output_given = false;  // -o를 직접 줬는지
     bool emit_ir = false;       // 실행 파일 대신 IR을 출력한다
     bool debug = false;         // -g: 디버그 정보를 넣고 최적화하지 않는다

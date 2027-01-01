@@ -4,7 +4,7 @@ qylang 컴파일러를 빌드하고, 테스트하고, 고칠 때 필요한 것�
 
 ## 준비
 
-macOS(arm64)와 Linux(x86_64, arm64)를 지원한다. C 컴파일러(`cc`, clang 또는 gcc), CMake, Boehm GC, LLVM 23 개발 패키지가 필요하다. C 컴파일러는 컴파일러를 빌드할 때 런타임을 컴파일하고, qylang 프로그램을 빌드할 때 실행 파일을 링크하는 데 쓴다.
+macOS(arm64), Linux(x86_64, arm64), 윈도우(x86_64)를 지원한다. C 컴파일러(`cc`, clang 또는 gcc), CMake, Boehm GC, LLVM 23 개발 패키지가 필요하다. C 컴파일러는 컴파일러를 빌드할 때 런타임을 컴파일하고, qylang 프로그램을 빌드할 때 실행 파일을 링크하는 데 쓴다.
 
 LLVM은 23.1만 쓴다([D10](decisions/d10-pin-llvm-23.md)). 다른 버전이 있으면 CMake가 설정 단계에서 멈춘다.
 
@@ -38,6 +38,14 @@ sudo apt install llvm-23-dev
 
 Fedora는 `sudo dnf install gcc cmake gc-devel`, Arch는 `sudo pacman -S base-devel cmake gc`로 설치하고, LLVM 23은 배포판 패키지나 직접 빌드로 준비한다. GC를 다른 경로에 설치했다면 `cmake -S . -B build -DCMAKE_PREFIX_PATH=<설치 경로>`로, LLVM을 다른 경로에 설치했다면 `-DLLVM_DIR=<.../lib/cmake/llvm>`로 알려 준다.
 
+윈도우: [MSYS2](https://www.msys2.org/)를 설치하고, 시작 메뉴의 "MSYS2 CLANG64" 셸에서 아래 패키지를 설치한다. 이 문서의 나머지 명령도 이 셸에서 실행한다. CLANG64를 쓰는 까닭은 [D12](decisions/d12-windows-msys2-clang64.md)에 있다.
+
+```bash
+pacman -S mingw-w64-clang-x86_64-{clang,lld,llvm,gc,cmake,ninja}
+```
+
+다른 셸에서 `qylang`을 쓰려면 `C:\msys64\clang64\bin`을 `PATH`에 넣는다. `qylang`이 쓰는 LLVM DLL과 링크할 `cc`가 거기 있다. 만든 프로그램은 윈도우에 있는 DLL만 쓰므로 `PATH`와 상관없이 돈다.
+
 ## 빌드
 
 ```bash
@@ -53,12 +61,22 @@ cmake --install build --prefix ~/.local
 
 `<prefix>/bin/qylang`과 [라이브러리 폴더](internals/pipeline.md#라이브러리-폴더) `<prefix>/lib/qylang/`을 만든다. 이 둘을 함께 옮기면 다른 폴더나 OS와 CPU가 같은 다른 기계에서도 쓸 수 있다. 그 기계에는 LLVM 23.1이 빌드한 기계와 같은 경로에 있어야 하고, 링크할 C 컴파일러가 있어야 한다. `--prefix`를 빼면 `/usr/local`에 설치한다.
 
+윈도우(PowerShell)에서는 `--prefix`를 꼭 준다. 빼면 관리자 권한이 필요한 `C:\Program Files (x86)\qylang`에 설치한다.
+
+```powershell
+cmake --install build --prefix "$HOME\qylang"
+```
+
+`$HOME\qylang\bin`과 `C:\msys64\clang64\bin`을 `PATH`에 넣는다. 뒤의 폴더에는 `qylang.exe`가 쓰는 DLL(`libLLVM-23.dll`, `libc++.dll`)과 링크할 `cc`가 있다. 설치 묶음에는 DLL을 넣지 않는다. 링크하려면 어차피 MSYS2가 필요하기 때문이다. DLL을 찾지 못하면 PowerShell에서는 `qylang`이 에러 메시지 없이 끝난다.
+
 지울 때는 두 곳을 지운다. CMake가 남기는 `build/install_manifest.txt`는 쓰지 않는다. `tests/run.sh`가 테스트 폴더에 설치하면서 이 파일을 덮어쓴다.
 
 ```bash
 rm ~/.local/bin/qylang
 rm -rf ~/.local/lib/qylang
 ```
+
+윈도우에서는 `bin\qylang.exe`와 `lib\qylang`을 지운다.
 
 ## 사용
 
