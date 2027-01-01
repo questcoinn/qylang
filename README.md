@@ -16,7 +16,7 @@ fn main() {
 
 ## 빠른 시작
 
-macOS(arm64)와 Linux(x86_64, arm64)를 지원한다. CMake, Boehm GC, LLVM 23이 필요하다. 설치 방법은 [개발 안내](docs/development.md#준비)에 있다.
+macOS(arm64), Linux(x86_64, arm64), 윈도우(x86_64)를 지원한다. CMake, Boehm GC, LLVM 23이 필요하다. 윈도우에서는 MSYS2의 CLANG64로 설치한다. 설치 방법은 [개발 안내](docs/development.md#준비)에 있다.
 
 ```bash
 cmake -S . -B build
