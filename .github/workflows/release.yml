@@ -37,6 +37,8 @@ jobs:
             target: linux-arm64
           - os: macos-latest
             target: macos-arm64
+          - os: windows-latest
+            target: windows-x86_64
     runs-on: ${{ matrix.os }}
     env:
       TAG: ${{ github.ref_name }}
@@ -52,6 +54,7 @@ jobs:
 
       # 태그와 CMakeLists.txt의 버전이 다르면 qylang --version이 틀린 묶음이 나온다
       - name: Check version
+        shell: bash
         run: |
           actual="$(build/qylang --version)"
           if [ "$actual" != "qylang ${TAG#v}" ]; then
@@ -60,28 +63,42 @@ jobs:
           fi
 
       - name: Test
-        run: |
-          python3 tests/run.py
-          python3 tests/run.py -g
+        run: python3 tests/run.py
 
+      - name: Test with -g
+        run: python3 tests/run.py -g
+
+      # 윈도우의 bash에는 zip과 shasum이 없어 cmake -E로 대신한다
       - name: Package
+        shell: bash
         run: |
           name="qylang-${TAG#v}-${{ matrix.target }}"
           cmake --install build --prefix "dist/$name"
-          tar -C dist -czf "dist/$name.tar.gz" "$name"
-          (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
+          cd dist
+          if [ "$RUNNER_OS" = Windows ]; then
+            archive="$name.zip"
+            cmake -E tar cf "$archive" --format=zip "$name"
+          else
+            archive="$name.tar.gz"
+            tar -czf "$archive" "$name"
+          fi
+          cmake -E sha256sum "$archive" > "$archive.sha256"
           echo "NAME=$name" >> "$GITHUB_ENV"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
 
       # 저장소와 빌드 폴더 밖에 풀어서, 묶음만으로 프로그램을 빌드하고 실행하는지 본다
       - name: Check package
+        shell: bash
         run: |
           check="$RUNNER_TEMP/check"
           mkdir -p "$check"
-          tar -C "$check" -xzf "dist/$NAME.tar.gz"
+          cp "dist/$ARCHIVE" "$check"
+          (cd "$check" && cmake -E tar xf "$ARCHIVE")
           "$check/$NAME/bin/qylang" build tests/home/hello.qy -o "$check/hello"
           "$check/hello"
 
       - name: Upload to release
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "dist/$NAME.tar.gz" "dist/$NAME.tar.gz.sha256" --clobber
+        run: gh release upload "$TAG" "dist/$ARCHIVE" "dist/$ARCHIVE.sha256" --clobber

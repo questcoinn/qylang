@@ -165,7 +165,7 @@ GitHub Actions([.github/workflows/ci.yml](../.github/workflows/ci.yml))가 `main
 
 워크플로가 하는 일:
 
-- **묶음:** Linux x86_64와 arm64는 가장 오래된 Ubuntu에서, macOS arm64는 GitHub의 최신 macOS에서 Release로 빌드한다. `cmake --install`로 만든 [설치](#설치) 묶음을 `qylang-<버전>-<OS>-<CPU>.tar.gz`로 압축하고, SHA-256 체크섬 파일(`.sha256`)과 함께 올린다.
+- **묶음:** Linux x86_64와 arm64는 가장 오래된 Ubuntu에서, macOS arm64와 윈도우 x86_64는 GitHub의 최신 macOS와 윈도우에서 Release로 빌드한다. `cmake --install`로 만든 [설치](#설치) 묶음을 `qylang-<버전>-<OS>-<CPU>.tar.gz`(윈도우는 `.zip`)로 압축하고, SHA-256 체크섬 파일(`.sha256`)과 함께 올린다.
 - **가장 오래된 Ubuntu에서 빌드하는 까닭:** 묶음의 `qylang`과 런타임 라이브러리는 빌드한 배포판보다 오래된 glibc에서 돌지 않는다. 그래서 GitHub 러너가 있고 apt.llvm.org가 LLVM 23을 내는 Ubuntu 가운데 가장 오래된 것에서 빌드한다. 지금 쓰는 버전은 release.yml의 `os`에 있다. GitHub가 그 러너를 없애면 그때 남은 가장 오래된 Ubuntu로 바꾼다.
 - **검사:** 태그와 `qylang --version`이 다르면 멈춘다. 묶음을 올리기 전에 `python3 tests/run.py`, `python3 tests/run.py -g`를 돌리고, 묶음을 저장소 밖에 풀어 hello를 빌드해 실행해 본다.
 - 같은 태그로 다시 돌리면 이미 있는 draft 릴리스에 묶음을 덮어쓴다.
