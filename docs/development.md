@@ -140,7 +140,7 @@ Python 3.9 이상이 필요하다. 윈도우에서는 PowerShell에서도 그대
 
 GitHub Actions([.github/workflows/ci.yml](../.github/workflows/ci.yml))가 `main`에 푸시할 때와 풀 리퀘스트마다 다음을 돌린다.
 
-- **컴파일러:** Ubuntu(x86_64, arm64)와 macOS(arm64)에서 위의 준비 방법대로 의존성을 설치하고([.github/actions/install-deps](../.github/actions/install-deps/action.yml). 릴리스 워크플로도 쓴다) 빌드한 뒤, `python3 tests/run.py`와 `python3 tests/run.py -g`를 돌린다. 모두 돌리는 까닭은 OS마다 LLVM 패키지와 C 컴파일러(gcc, clang)가 다르고, CPU마다 기계어와 호출 규약이 달라 한쪽에서만 깨질 수 있기 때문이다. arm64 Linux는 C의 `char`에 부호가 없는 점도 나머지 둘과 다르다.
+- **컴파일러:** Ubuntu(x86_64, arm64), macOS(arm64), 윈도우(x86_64)에서 위의 준비 방법대로 의존성을 설치하고([.github/actions/install-deps](../.github/actions/install-deps/action.yml). 릴리스 워크플로도 쓴다) 빌드한 뒤, `python3 tests/run.py`와 `python3 tests/run.py -g`를 돌린다. 모두 돌리는 까닭은 OS마다 LLVM 패키지와 C 컴파일러(gcc, clang)가 다르고, CPU마다 기계어와 호출 규약이 달라 한쪽에서만 깨질 수 있기 때문이다. arm64 Linux는 C의 `char`에 부호가 없는 점도 나머지 둘과 다르다.
 - **에디터 문법:** `editors/vscode/`와 `editors/tree-sitter-qylang/`에서 `npm ci`와 `npm test`를 돌린다. tree-sitter는 테스트하면서 `grammar.js`로 `src/`를 다시 만드므로, 그 뒤 `src/`에 차이가 있으면 실패한다. `grammar.js`만 고치고 만든 파서를 커밋하지 않은 경우를 잡는다.
 
 벤치마크는 실행 시간이 기계마다 달라 CI에서 돌리지 않는다.

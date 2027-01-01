@@ -34,3 +34,24 @@ runs:
       if: runner.os == 'macOS'
       shell: bash
       run: brew install bdw-gc llvm@23
+
+    # 윈도우는 MSYS2의 CLANG64로 빌드하고 링크한다 (docs/decisions/d12-windows-msys2-clang64.md)
+    - name: Install dependencies (Windows)
+      if: runner.os == 'Windows'
+      id: msys2
+      uses: msys2/setup-msys2@v2
+      with:
+        msystem: CLANG64
+        update: true
+        install: >-
+          mingw-w64-clang-x86_64-clang
+          mingw-w64-clang-x86_64-lld
+          mingw-w64-clang-x86_64-llvm
+          mingw-w64-clang-x86_64-gc
+          mingw-w64-clang-x86_64-cmake
+          mingw-w64-clang-x86_64-ninja
+
+    - name: Add CLANG64 to PATH (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: Add-Content $env:GITHUB_PATH "${{ steps.msys2.outputs.msys2-location }}\clang64\bin"

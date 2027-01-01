@@ -17,11 +17,12 @@ function collect(dir, out) {
 }
 
 const files = dirs.flatMap((d) => collect(path.join(root, d), []));
-const cli = path.join(__dirname, '..', 'node_modules', '.bin', 'tree-sitter');
+// node_modules/.bin/tree-sitter는 윈도우에서 바로 실행할 수 없는 셸 스크립트라, 그 스크립트가 부르는 cli.js를 node로 실행한다
+const cli = path.join(__dirname, '..', 'node_modules', 'tree-sitter-cli', 'cli.js');
 let failed = 0;
 for (const file of files) {
   try {
-    execFileSync(cli, ['parse', '--quiet', file], { cwd: path.join(__dirname, '..'), stdio: 'pipe' });
+    execFileSync(process.execPath, [cli, 'parse', '--quiet', file], { cwd: path.join(__dirname, '..'), stdio: 'pipe' });
   } catch (e) {
     failed++;
     console.log(String(e.stdout).trim() || `${path.relative(root, file)}: parse failed`);
