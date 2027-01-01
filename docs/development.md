@@ -4,7 +4,7 @@ qylang 컴파일러를 빌드하고, 테스트하고, 고칠 때 필요한 것�
 
 ## 준비
 
-macOS와 Linux를 지원한다. C 컴파일러(`cc`, clang 또는 gcc), CMake, Boehm GC, LLVM 23 개발 패키지가 필요하다. C 컴파일러는 컴파일러를 빌드할 때 런타임을 컴파일하고, qylang 프로그램을 빌드할 때 실행 파일을 링크하는 데 쓴다.
+macOS(arm64)와 Linux(x86_64, arm64)를 지원한다. C 컴파일러(`cc`, clang 또는 gcc), CMake, Boehm GC, LLVM 23 개발 패키지가 필요하다. C 컴파일러는 컴파일러를 빌드할 때 런타임을 컴파일하고, qylang 프로그램을 빌드할 때 실행 파일을 링크하는 데 쓴다.
 
 LLVM은 23.1만 쓴다([D10](decisions/d10-pin-llvm-23.md)). 다른 버전이 있으면 CMake가 설정 단계에서 멈춘다.
 
@@ -51,7 +51,7 @@ cmake --build build
 cmake --install build --prefix ~/.local
 ```
 
-`<prefix>/bin/qylang`과 [라이브러리 폴더](internals/pipeline.md#라이브러리-폴더) `<prefix>/lib/qylang/`을 만든다. 이 둘을 함께 옮기면 다른 폴더나 같은 OS의 다른 기계에서도 쓸 수 있다. 그 기계에는 LLVM 23.1이 빌드한 기계와 같은 경로에 있어야 하고, 링크할 C 컴파일러가 있어야 한다. `--prefix`를 빼면 `/usr/local`에 설치한다.
+`<prefix>/bin/qylang`과 [라이브러리 폴더](internals/pipeline.md#라이브러리-폴더) `<prefix>/lib/qylang/`을 만든다. 이 둘을 함께 옮기면 다른 폴더나 OS와 CPU가 같은 다른 기계에서도 쓸 수 있다. 그 기계에는 LLVM 23.1이 빌드한 기계와 같은 경로에 있어야 하고, 링크할 C 컴파일러가 있어야 한다. `--prefix`를 빼면 `/usr/local`에 설치한다.
 
 지울 때는 두 곳을 지운다. CMake가 남기는 `build/install_manifest.txt`는 쓰지 않는다. `tests/run.sh`가 테스트 폴더에 설치하면서 이 파일을 덮어쓴다.
 
@@ -119,14 +119,14 @@ tests/run.sh
 
 GitHub Actions([.github/workflows/ci.yml](../.github/workflows/ci.yml))가 `main`에 푸시할 때와 풀 리퀘스트마다 다음을 돌린다.
 
-- **컴파일러:** Ubuntu와 macOS에서 위의 준비 방법대로 의존성을 설치하고([.github/actions/install-deps](../.github/actions/install-deps/action.yml). 릴리스 워크플로도 쓴다) 빌드한 뒤, `tests/run.sh`와 `DEBUG=1 tests/run.sh`를 돌린다. 두 플랫폼을 다 돌리는 까닭은 LLVM 패키지와 C 컴파일러(gcc, clang)가 달라 한쪽에서만 깨질 수 있기 때문이다.
+- **컴파일러:** Ubuntu(x86_64, arm64)와 macOS(arm64)에서 위의 준비 방법대로 의존성을 설치하고([.github/actions/install-deps](../.github/actions/install-deps/action.yml). 릴리스 워크플로도 쓴다) 빌드한 뒤, `tests/run.sh`와 `DEBUG=1 tests/run.sh`를 돌린다. 모두 돌리는 까닭은 OS마다 LLVM 패키지와 C 컴파일러(gcc, clang)가 다르고, CPU마다 기계어와 호출 규약이 달라 한쪽에서만 깨질 수 있기 때문이다. arm64 Linux는 C의 `char`에 부호가 없는 점도 나머지 둘과 다르다.
 - **에디터 문법:** `editors/vscode/`와 `editors/tree-sitter-qylang/`에서 `npm ci`와 `npm test`를 돌린다. tree-sitter는 테스트하면서 `grammar.js`로 `src/`를 다시 만드므로, 그 뒤 `src/`에 차이가 있으면 실패한다. `grammar.js`만 고치고 만든 파서를 커밋하지 않은 경우를 잡는다.
 
 벤치마크는 실행 시간이 기계마다 달라 CI에서 돌리지 않는다.
 
 ## 릴리스
 
-`v`로 시작하는 태그를 push하면 [.github/workflows/release.yml](../.github/workflows/release.yml)이 OS별 설치 묶음을 만들어 draft 릴리스에 올린다.
+`v`로 시작하는 태그를 push하면 [.github/workflows/release.yml](../.github/workflows/release.yml)이 OS와 CPU별 설치 묶음을 만들어 draft 릴리스에 올린다.
 
 1. `CMakeLists.txt`의 `project(qylang VERSION ...)`을 릴리스할 버전으로 바꿔 main에 합친다. 이 값이 `qylang --version`이 된다.
 2. main의 CI가 통과하면 그 커밋에 태그를 달고 push한다.
@@ -144,7 +144,7 @@ GitHub Actions([.github/workflows/ci.yml](../.github/workflows/ci.yml))가 `main
 
 워크플로가 하는 일:
 
-- **묶음:** Linux x86_64는 가장 오래된 Ubuntu에서, macOS arm64는 GitHub의 최신 macOS에서 Release로 빌드한다. `cmake --install`로 만든 [설치](#설치) 묶음을 `qylang-<버전>-<OS>-<CPU>.tar.gz`로 압축하고, SHA-256 체크섬 파일(`.sha256`)과 함께 올린다.
+- **묶음:** Linux x86_64와 arm64는 가장 오래된 Ubuntu에서, macOS arm64는 GitHub의 최신 macOS에서 Release로 빌드한다. `cmake --install`로 만든 [설치](#설치) 묶음을 `qylang-<버전>-<OS>-<CPU>.tar.gz`로 압축하고, SHA-256 체크섬 파일(`.sha256`)과 함께 올린다.
 - **가장 오래된 Ubuntu에서 빌드하는 까닭:** 묶음의 `qylang`과 런타임 라이브러리는 빌드한 배포판보다 오래된 glibc에서 돌지 않는다. 그래서 GitHub 러너가 있고 apt.llvm.org가 LLVM 23을 내는 Ubuntu 가운데 가장 오래된 것에서 빌드한다. 지금 쓰는 버전은 release.yml의 `os`에 있다. GitHub가 그 러너를 없애면 그때 남은 가장 오래된 Ubuntu로 바꾼다.
 - **검사:** 태그와 `qylang --version`이 다르면 멈춘다. 묶음을 올리기 전에 `tests/run.sh`, `DEBUG=1 tests/run.sh`를 돌리고, 묶음을 저장소 밖에 풀어 hello를 빌드해 실행해 본다.
 - 같은 태그로 다시 돌리면 이미 있는 draft 릴리스에 묶음을 덮어쓴다.
