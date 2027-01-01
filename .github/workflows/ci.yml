@@ -41,11 +41,11 @@ jobs:
           cmake --build build -j
 
       - name: Test
-        run: tests/run.sh
+        run: python3 tests/run.py
 
       # 코드 생성, 디버그 정보, 오버플로 검사, 패닉의 호출 경로는 -g 빌드에서 따로 검사한다
       - name: Test with -g
-        run: DEBUG=1 tests/run.sh
+        run: python3 tests/run.py -g
 
   editors:
     name: editors (${{ matrix.dir }})

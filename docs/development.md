@@ -69,7 +69,7 @@ cmake --install build --prefix "$HOME\qylang"
 
 `$HOME\qylang\bin`과 `C:\msys64\clang64\bin`을 `PATH`에 넣는다. 뒤의 폴더에는 `qylang.exe`가 쓰는 DLL(`libLLVM-23.dll`, `libc++.dll`)과 링크할 `cc`가 있다. 설치 묶음에는 DLL을 넣지 않는다. 링크하려면 어차피 MSYS2가 필요하기 때문이다. DLL을 찾지 못하면 PowerShell에서는 `qylang`이 에러 메시지 없이 끝난다.
 
-지울 때는 두 곳을 지운다. CMake가 남기는 `build/install_manifest.txt`는 쓰지 않는다. `tests/run.sh`가 테스트 폴더에 설치하면서 이 파일을 덮어쓴다.
+지울 때는 두 곳을 지운다. CMake가 남기는 `build/install_manifest.txt`는 쓰지 않는다. `tests/run.py`가 테스트 폴더에 설치하면서 이 파일을 덮어쓴다.
 
 ```bash
 rm ~/.local/bin/qylang
@@ -120,24 +120,27 @@ gdb ./arith
 ## 테스트
 
 ```bash
-tests/run.sh
+python tests/run.py
 ```
 
-- `tests/run/*.qy`: 컴파일·실행한 표준 출력과 표준 에러를 합쳐 같은 이름의 `.expected`와 비교한다. 합쳐 받아야 두 출력이 섞이는 순서도 검사할 수 있다. 종료 코드가 0이 아니면 끝에 `[exit code N]` 줄이 붙는다. 같은 이름의 `.stderr`가 있으면 표준 에러만 따로 받아 그 파일과도 비교한다. 같은 이름의 `.stdin`은 표준 입력으로, `.args`는 한 줄에 하나씩 명령행 인자로 넘긴다. `.flags`가 있으면 그 내용(예: `-g`, `#` 뒤는 주석)을 빌드 옵션으로 쓰고 `DEBUG=1`을 따르지 않는다. 오버플로를 감싸는지, 패닉하는지 보는 테스트가 쓴다. 테스트 프로그램은 저장소 루트에서 실행된다.
+Python 3.9 이상이 필요하다. 윈도우에서는 PowerShell에서도 그대로 돌린다(`PATH`에 `C:\msys64\clang64\bin`이 있어야 한다). macOS와 Linux에서 `python`이 없으면 `python3`으로 쓴다. 테스트는 CPU 수만큼 동시에 돌린다.
+
+- `tests/run/*.qy`: 컴파일·실행한 표준 출력과 표준 에러를 합쳐 같은 이름의 `.expected`와 비교한다. 합쳐 받아야 두 출력이 섞이는 순서도 검사할 수 있다. 종료 코드가 0이 아니면 끝에 `[exit code N]` 줄이 붙는다. 같은 이름의 `.stderr`가 있으면 표준 에러만 따로 받아 그 파일과도 비교한다. 같은 이름의 `.stdin`은 표준 입력으로, `.args`는 한 줄에 하나씩 명령행 인자로 넘긴다. `.flags`가 있으면 그 내용(예: `-g`, `#` 뒤는 주석)을 빌드 옵션으로 쓰고 `-g` 실행을 따르지 않는다. 오버플로를 감싸는지, 패닉하는지 보는 테스트가 쓴다. 테스트 프로그램은 저장소 루트에서 실행된다.
 - `tests/errors/*.qy`: 컴파일이 실패해야 하며, 에러 메시지를 `.expected`와 비교한다.
 - `tests/warnings/*.qy`: 컴파일이 성공해야 하며, 경고 메시지를 `.expected`와 비교한다.
-- `tests/lsp/*.jsonl`: 한 줄에 하나씩 쓴 LSP 메시지를 `qylang lsp`에 보내고, 받은 메시지와 종료 코드를 `.expected`와 비교한다. `#`으로 시작하는 줄은 주석이다. `{{ROOT}}`는 저장소 경로로, `{{FILE:경로}}`는 그 파일의 내용(JSON 문자열 안에 넣을 수 있게 이스케이프한 것)으로 바뀐다. `DEBUG=1`과 상관없다.
-- `tests/home/`: 컴파일러를 테스트 폴더로 복사해 `hello.qy`를 빌드하고 실행한 출력을 `.expected`와 비교한다. 컴파일러가 있는 빌드 폴더에서 `cmake --install`을 실행해 설치된 파일 목록을 `install_files.expected`와 비교하고, 설치한 컴파일러(일반, `-g`), 실행 파일의 심볼릭 링크, `QY_HOME`, 묶음이 빠졌을 때의 에러를 본다. 설치한 컴파일러의 LSP로 저장소의 `std/` 파일을 여는 경우(`tests/lsp/std_files.jsonl`)도 본다. 출력의 테스트 폴더 경로는 `{{OUT}}`으로 바뀐다.
-- `tests/run.sh fib`처럼 이름 일부를 주면 해당 테스트만 실행한다.
-- `UPDATE=1 tests/run.sh`는 실제 출력으로 `.expected`를 덮어쓴다.
-- `DEBUG=1 tests/run.sh`로 모든 테스트를 `-g`로 빌드한다. `-g` 빌드는 패닉할 때 호출 경로를 출력하므로, `.flags`가 없는 테스트는 호출 경로 줄(`  at ...`, `  ... N frames omitted`)을 빼고 비교한다. 그래야 같은 `.expected`를 두 빌드에 쓸 수 있다. 호출 경로는 `.flags`로 `-g`를 정한 `tests/run/trace_*.qy`가 검사한다.
-- `QY_CC=clang tests/run.sh`처럼 C 컴파일러를 바꿔 돌릴 수 있다.
+- `tests/lsp/*.jsonl`: 한 줄에 하나씩 쓴 LSP 메시지를 `qylang lsp`에 보내고, 받은 메시지와 종료 코드를 `.expected`와 비교한다. `#`으로 시작하는 줄은 주석이다. `{{ROOT}}`는 저장소 경로로, `{{FILE:경로}}`는 그 파일의 내용(JSON 문자열 안에 넣을 수 있게 이스케이프한 것)으로 바뀐다. `-g`와 상관없다.
+- `tests/home/`: 컴파일러를 테스트 폴더로 복사해 `hello.qy`를 빌드하고 실행한 출력을 `.expected`와 비교한다. 컴파일러가 있는 빌드 폴더에서 `cmake --install`을 실행해 설치된 파일 목록을 `install_files.expected`와 비교하고, 설치한 컴파일러(일반, `-g`), 실행 파일의 심볼릭 링크(윈도우에서 개발자 모드나 관리자 권한이 없어 링크를 만들지 못하면 건너뛴다), `QY_HOME`, 묶음이 빠졌을 때의 에러를 본다. 설치한 컴파일러의 LSP로 저장소의 `std/` 파일을 여는 경우(`tests/lsp/std_files.jsonl`)도 본다. 출력의 테스트 폴더 경로는 `{{OUT}}`으로 바뀐다.
+- `python tests/run.py fib`처럼 이름 일부를 주면 해당 테스트만 실행한다.
+- `python tests/run.py --update`는 실제 출력으로 `.expected`를 덮어쓴다.
+- `python tests/run.py -g`로 모든 테스트를 `-g`로 빌드한다. `-g` 빌드는 패닉할 때 호출 경로를 출력하므로, `.flags`가 없는 테스트는 호출 경로 줄(`  at ...`, `  ... N frames omitted`)을 빼고 비교한다. 그래야 같은 `.expected`를 두 빌드에 쓸 수 있다. 호출 경로는 `.flags`로 `-g`를 정한 `tests/run/trace_*.qy`가 검사한다.
+- 다른 폴더에 빌드한 컴파일러는 `--qylang build-tmp/qylang`처럼 지정한다.
+- 환경 변수 `QY_CC`로 C 컴파일러를 바꿔 돌릴 수 있다.
 
 ### CI
 
 GitHub Actions([.github/workflows/ci.yml](../.github/workflows/ci.yml))가 `main`에 푸시할 때와 풀 리퀘스트마다 다음을 돌린다.
 
-- **컴파일러:** Ubuntu(x86_64, arm64)와 macOS(arm64)에서 위의 준비 방법대로 의존성을 설치하고([.github/actions/install-deps](../.github/actions/install-deps/action.yml). 릴리스 워크플로도 쓴다) 빌드한 뒤, `tests/run.sh`와 `DEBUG=1 tests/run.sh`를 돌린다. 모두 돌리는 까닭은 OS마다 LLVM 패키지와 C 컴파일러(gcc, clang)가 다르고, CPU마다 기계어와 호출 규약이 달라 한쪽에서만 깨질 수 있기 때문이다. arm64 Linux는 C의 `char`에 부호가 없는 점도 나머지 둘과 다르다.
+- **컴파일러:** Ubuntu(x86_64, arm64)와 macOS(arm64)에서 위의 준비 방법대로 의존성을 설치하고([.github/actions/install-deps](../.github/actions/install-deps/action.yml). 릴리스 워크플로도 쓴다) 빌드한 뒤, `python3 tests/run.py`와 `python3 tests/run.py -g`를 돌린다. 모두 돌리는 까닭은 OS마다 LLVM 패키지와 C 컴파일러(gcc, clang)가 다르고, CPU마다 기계어와 호출 규약이 달라 한쪽에서만 깨질 수 있기 때문이다. arm64 Linux는 C의 `char`에 부호가 없는 점도 나머지 둘과 다르다.
 - **에디터 문법:** `editors/vscode/`와 `editors/tree-sitter-qylang/`에서 `npm ci`와 `npm test`를 돌린다. tree-sitter는 테스트하면서 `grammar.js`로 `src/`를 다시 만드므로, 그 뒤 `src/`에 차이가 있으면 실패한다. `grammar.js`만 고치고 만든 파서를 커밋하지 않은 경우를 잡는다.
 
 벤치마크는 실행 시간이 기계마다 달라 CI에서 돌리지 않는다.
@@ -164,7 +167,7 @@ GitHub Actions([.github/workflows/ci.yml](../.github/workflows/ci.yml))가 `main
 
 - **묶음:** Linux x86_64와 arm64는 가장 오래된 Ubuntu에서, macOS arm64는 GitHub의 최신 macOS에서 Release로 빌드한다. `cmake --install`로 만든 [설치](#설치) 묶음을 `qylang-<버전>-<OS>-<CPU>.tar.gz`로 압축하고, SHA-256 체크섬 파일(`.sha256`)과 함께 올린다.
 - **가장 오래된 Ubuntu에서 빌드하는 까닭:** 묶음의 `qylang`과 런타임 라이브러리는 빌드한 배포판보다 오래된 glibc에서 돌지 않는다. 그래서 GitHub 러너가 있고 apt.llvm.org가 LLVM 23을 내는 Ubuntu 가운데 가장 오래된 것에서 빌드한다. 지금 쓰는 버전은 release.yml의 `os`에 있다. GitHub가 그 러너를 없애면 그때 남은 가장 오래된 Ubuntu로 바꾼다.
-- **검사:** 태그와 `qylang --version`이 다르면 멈춘다. 묶음을 올리기 전에 `tests/run.sh`, `DEBUG=1 tests/run.sh`를 돌리고, 묶음을 저장소 밖에 풀어 hello를 빌드해 실행해 본다.
+- **검사:** 태그와 `qylang --version`이 다르면 멈춘다. 묶음을 올리기 전에 `python3 tests/run.py`, `python3 tests/run.py -g`를 돌리고, 묶음을 저장소 밖에 풀어 hello를 빌드해 실행해 본다.
 - 같은 태그로 다시 돌리면 이미 있는 draft 릴리스에 묶음을 덮어쓴다.
 
 ## 벤치마크

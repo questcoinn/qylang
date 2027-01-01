@@ -72,6 +72,6 @@ JSON은 외부 라이브러리 없이 직접 읽고 쓴다. 필요한 기능(값
 
 ## 테스트
 
-`tests/lsp/*.jsonl`은 한 줄에 메시지 하나씩 쓴 입력이다. `tests/run.sh`가 헤더를 붙여 `qylang lsp`에 보내고, 받은 메시지를 한 줄에 하나씩 `.expected`와 비교한다([development.md](../development.md#테스트)). 테스트가 읽는 qylang 파일은 `tests/lsp/files/`에 있다.
+`tests/lsp/*.jsonl`은 한 줄에 메시지 하나씩 쓴 입력이다. `tests/run.py`가 헤더를 붙여 `qylang lsp`에 보내고, 받은 메시지를 한 줄에 하나씩 `.expected`와 비교한다([development.md](../development.md#테스트)). 테스트가 읽는 qylang 파일은 `tests/lsp/files/`에 있다.
 
 `definition.jsonl`은 요청마다 위에 `#` 주석으로 무엇을 확인하는지 적었다. 응답은 줄과 열 번호뿐이라, 위치를 바꿀 때는 그 줄을 파일에서 찾아 선언 이름이 맞는지 확인한다.
